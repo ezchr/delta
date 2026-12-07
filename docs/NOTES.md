@@ -829,3 +829,37 @@ What a Java client does by itself for a living mob, and cannot for one drawn wit
   default for require_self_signed_id_match became false on 2026-11-05. Delta passes 1 explicitly.
 - Tested: Endstone 0.11.16 + BDS 1.26.65.1, account_mode = hybrid, jbbot joined twice with the
   same derived XUID.
+
+## How BDS decides to correct (ServerCorrectionPolicy::shouldCorrectMovement)
+
+Read from the 26.63 client, which has the same code (BDS twin, identical body). Defaults from
+PropertiesSettings (`player-position-acceptance-threshold` is the first threshold):
+
+| field | default |
+|---|---|
+| position threshold (squared distance) | 0.5 (about 0.71 blocks) |
+| position acceptance | 0.0 |
+| position persuasion (blocks per tick) | 0.005 |
+| min / max correction delay (ticks) | 5 / 10 |
+| history size | 40 |
+
+Per input, d2 = squared distance between the input's position and the server's own simulated one:
+- no correction within min delay of the last one, nor within 21 ticks of an external correction
+  (server-made motion: knockback, teleport);
+- d2 > threshold: corrected at once;
+- d2 <= 1e-7 (an exact match): fine, the divergence counter goes back to 0;
+- otherwise (acceptance is 0, so never "accepted"): not strict, the server moves its position at most
+  0.005 blocks toward the client's and counts; when the counter reaches the max delay (10 ticks)
+  it corrects. Strict movement corrects at once.
+
+So any drift that lasts 10 inputs is corrected, however small (the 0.3-0.4 block corrections), and
+a jump BDS makes one tick early (0.7 blocks) is corrected at once. Bit 45 of the input flags (the
+rotation check) is ClientPredictedVehicle: riding only.
+
+- Held jump key: the Java client waits 10 ticks (noJumpDelay) before jumping again after landing;
+  BDS jumped in the first input with Jumping, 0.7 blocks above the client, corrected twice per hop.
+  The jump flags now go only with inputs where the client may go up (movement.go, heldOnGround).
+  Checked in the client (MobJumpFromGroundSystemImpl::doLocalPlayerJumpFromGround): a player jumps
+  whenever canJump passes; MobJumpSystem::doResetNoJumpDelaySystem zeroes the delay, so BDS has no
+  jump delay for players. Jump: 0.42 up (x0.6 on a jump-preventing block, e.g. honey; Java uses its
+  own jump factor), +0.1 per Jump Boost level, sprint boost 0.2 along the look: same as Java.

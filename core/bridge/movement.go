@@ -612,7 +612,13 @@ func (p *Player) sendInput() {
 	}
 
 	jumpKey := m.keys&keyJump != 0
-	if jumpKey {
+	// A held jump key on a tick the client stayed on the ground: the Java client waits 10 ticks
+	// (noJumpDelay) before it jumps again after a landing, BDS jumps again in the first input
+	// with Jumping. It jumped 1-2 ticks early, 0.7 blocks above the client, and was corrected
+	// twice per hop (ServerCorrectionPolicy: off by more than the threshold). So BDS hears the
+	// jump key only on ticks the client may actually go up.
+	heldOnGround := jumpKey && m.wasOnGround && m.onGround && !p.self.flying && delta[1] <= 0
+	if jumpKey && !heldOnGround {
 		// BDS toggles the flight of a player that may fly itself when JumpDown comes on twice
 		// within a few ticks (Bedrock's double tap), without saying so in its abilities. The Java
 		// client's own double tap already toggles it (player_abilities, RequestAbility): with
