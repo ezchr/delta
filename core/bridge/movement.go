@@ -679,10 +679,7 @@ func (p *Player) sendInput() {
 		flags.Set(packet.InputFlagWantDownSlow)
 	}
 	sprinting := m.sprinting
-	// The Java client stops sprinting when it runs into the side of a block, in the air too. BDS
-	// keeps its sprint through a stop sent in the air (and the landing after it), but holding the
-	// stop back until the player is on the ground was worse at block corners in bot tests (2x2
-	// pillar: 2.5 vs 1-2 corrections per pass; along a wall both ~9 per 8 s), so it is sent at once.
+	cutSprint := false
 	if sprinting {
 		flags.Set(packet.InputFlagSprinting)
 		flags.Set(packet.InputFlagSprintDown)
@@ -695,6 +692,13 @@ func (p *Player) sendInput() {
 		// included), so the client is left as it is and the correction (nudge: position and
 		// velocity) settles it in one step.
 		flags.Set(packet.InputFlagStopSprinting)
+		// BDS decides the sprint itself and takes no sprint stop from the client: it ends it only
+		// when the move input is under 0.7071 forward (or over it sideways), the player cannot
+		// sprint, or the axis it moved most along last tick is blocked. Along a wall that axis
+		// still moves, so it sprints on for ~20 ticks while the Java client has stopped. A move
+		// input cut to 0.70 for this one input ends it there; in the air that input changes the
+		// speed by under 0.01 blocks.
+		cutSprint = m.srvSprint
 	}
 	m.wasSprinting = sprinting
 	if m.onGround {
@@ -727,6 +731,9 @@ func (p *Player) sendInput() {
 	// input just over BDS's 0.01 dead zone, alternating in sign so that it adds no speed, keeps
 	// BDS gliding with it.
 	inMv := mv
+	if cutSprint && inMv.Len() > 0.7071 {
+		inMv = inMv.Mul(0.70 / inMv.Len())
+	}
 	if p.self.flying && mv == (mgl32.Vec2{}) && delta.Len() > 1e-4 {
 		if m.glideSign >= 0 {
 			m.glideSign = -1

@@ -58,14 +58,18 @@ where the code is, and how to test it.
 
 ## Movement
 
-- **BDS ignores a sprint stop sent while the player is in the air**, and on the landing input; it
-  drops the sprint boost about 20 ticks later. A Java client stops sprinting when it runs into a
-  wall, so BDS keeps sprinting, gives the next jump the sprint boost Java didn't, and corrects the
-  player 0.3 to 0.9 blocks: the stutter at block corners (2x2 gens). Holding the stop back until
-  the player is on the ground made it worse at corners in bot tests (past a 2x2 pillar corner: 2.5
-  vs 1-2 corrections per pass; diagonal jumps along a wall: about 9 per 8 s either way), so the
-  stop is sent at once.
-  Still open: the server rule that holds the sprint.
+- **BDS decides the sprint itself; the client's StartSprinting/StopSprinting only get compared**
+  (ValidateClientPlayerActionSystem; on a mismatch BDS re-sends the movement speed). Its rule, for
+  a keyboard player: it ends the sprint when the move input is under 0.7071 forward or over 0.7071
+  sideways, the player cannot sprint (hunger, blindness, item use), it swims out of water or jumps
+  in it, or the axis the player moved most along last tick did not move (blocked). The sprint key
+  plays no part. A Java client stops sprinting at any wall hit steeper than ~8 degrees, so along a
+  wall or at a block corner (2x2 gens) BDS sprinted on for ~20 ticks and corrected the player
+  0.3 to 0.9 blocks. The move input comes from the analogue vector when it is not zero (else the
+  direction flags), so the bridge sends it at 0.70 for the one input where the Java client stops
+  sprinting and BDS still sprints: BDS ends the sprint there (in the air that input changes the
+  speed by under 0.01 blocks). Bot tests: wall-diagonal jumps 9 -> 0 corrections per 8 s, 2x2
+  pillar corner 2-4 -> 0, flat, stairs, head-on and shallow walls 0.
 - Java 26.x keeps sprinting while crouching; BDS ends the sprint. When a player starts sneaking on
   the ground BDS stops them dead: the bridge stops the Java client too.
 - Bedrock resolves collisions in the order Y, X, Z; Java does the larger horizontal axis first.
