@@ -153,31 +153,18 @@ func TestSprintEndsWhenCrouching(t *testing.T) {
 	}
 }
 
-// TestSprintStopOnLanding: BDS ignores a sprint stop in an input that starts in the air, so a
-// Java client that stops sprinting in the air (it ran into a block side) is reported sprinting
-// until an input that starts on the ground, which carries the stop.
-func TestSprintStopOnLanding(t *testing.T) {
+// TestSprintStopInAir: a Java client that stops sprinting in the air (it ran into a block side)
+// has the stop told to the server in that input, not held back until it lands.
+func TestSprintStopInAir(t *testing.T) {
 	p, take := movePlayer(t)
 	javaIn(t, p, v777.ServerboundPlayPlayerCommand, func(w *wire.Writer) { w.VarInt(SelfEntityID); w.VarInt(1); w.VarInt(0) })
 	tick(t, p, keyForward|keyJump, mgl64.Vec3{0.5, 64.42, 0.8}, 0, 0, false)
 	p.mv.srvSprint = true // the server's attribute: sprinting
 	take()
 	javaIn(t, p, v777.ServerboundPlayPlayerCommand, func(w *wire.Writer) { w.VarInt(SelfEntityID); w.VarInt(2); w.VarInt(0) })
-	for i := range 3 {
-		tick(t, p, keyForward|keyJump, mgl64.Vec3{0.5, 64.6, 0.8}, 0, 0, false)
-		in := take()[0]
-		if !in.InputData.Load(packet.InputFlagSprinting) || in.InputData.Load(packet.InputFlagStopSprinting) {
-			t.Errorf("in the air %d after the sprint stop: Sprinting %v StopSprinting %v", i, in.InputData.Load(packet.InputFlagSprinting),
-				in.InputData.Load(packet.InputFlagStopSprinting))
-		}
-	}
-	tick(t, p, keyForward|keyJump, mgl64.Vec3{0.5, 64, 0.8}, 0, 0, true)
-	if in := take()[0]; !in.InputData.Load(packet.InputFlagSprinting) {
-		t.Error("landing input (starts in the air): sprint stop already told")
-	}
-	tick(t, p, keyForward|keyJump, mgl64.Vec3{0.5, 64.42, 0.8}, 0, 0, false)
+	tick(t, p, keyForward|keyJump, mgl64.Vec3{0.5, 64.6, 0.8}, 0, 0, false)
 	if in := take()[0]; !in.InputData.Load(packet.InputFlagStopSprinting) || in.InputData.Load(packet.InputFlagSprinting) {
-		t.Error("the input after the landing (the hop): no StopSprinting")
+		t.Error("in the air: no StopSprinting in the input the Java client stopped in")
 	}
 	tick(t, p, keyForward|keyJump, mgl64.Vec3{0.5, 64.7, 0.8}, 0, 0, false)
 	if in := take()[0]; in.InputData.Load(packet.InputFlagStopSprinting) || in.InputData.Load(packet.InputFlagSprinting) {

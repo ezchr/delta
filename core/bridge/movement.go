@@ -552,7 +552,6 @@ func (p *Player) sendInput() {
 	r := p.rem
 	m.lastInput = time.Now()
 	flags := protocol.NewInputFlags(packet.InputFlagCount)
-	prevGround := m.wasOnGround // the server's player is on the ground as this input starts
 	pos := m.pos
 	if p.self.sleeping {
 		pos = m.sleepAt.Sub(mgl64.Vec3{0, eyeHeight, 0})
@@ -680,16 +679,10 @@ func (p *Player) sendInput() {
 		flags.Set(packet.InputFlagWantDownSlow)
 	}
 	sprinting := m.sprinting
-	if !sprinting && m.wasSprinting && m.srvSprint && !prevGround {
-		// The Java client stops sprinting when it runs into the side of a block (not when it
-		// only grazes it), in the air or as it lands. BDS ignores a sprint stop in an input
-		// that starts with the player in the air (the landing input too) and sprints on
-		// (sprint speed, the next jump's boost: 0.3-0.9 blocks off within a jump, the stutter
-		// at block corners), and a StopSprinting sent again later does not count either. So
-		// the server is told the sprint goes on until an input that starts on the ground (the
-		// one after the landing, a hop's jump input too), where the stop counts.
-		sprinting = true
-	}
+	// The Java client stops sprinting when it runs into the side of a block, in the air too. BDS
+	// keeps its sprint through a stop sent in the air (and the landing after it), but holding the
+	// stop back until the player is on the ground was worse at block corners in bot tests (2x2
+	// pillar: 2.5 vs 1-2 corrections per pass; along a wall both ~9 per 8 s), so it is sent at once.
 	if sprinting {
 		flags.Set(packet.InputFlagSprinting)
 		flags.Set(packet.InputFlagSprintDown)

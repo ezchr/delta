@@ -58,11 +58,14 @@ where the code is, and how to test it.
 
 ## Movement
 
-- **BDS ignores a sprint stop sent while the player is in the air**, and on the landing input. A Java
-  client stops sprinting when it runs into a wall, so BDS keeps sprinting, gives the next jump the
-  sprint boost Java didn't, and corrects the player 0.3 to 0.9 blocks: the stutter at block corners
-  (2x2 gens). Not fixed yet; `JB_DEBUG_MOVE=1` logs every input tick to find which input BDS takes
-  the stop on.
+- **BDS ignores a sprint stop sent while the player is in the air**, and on the landing input; it
+  drops the sprint boost about 20 ticks later. A Java client stops sprinting when it runs into a
+  wall, so BDS keeps sprinting, gives the next jump the sprint boost Java didn't, and corrects the
+  player 0.3 to 0.9 blocks: the stutter at block corners (2x2 gens). Holding the stop back until
+  the player is on the ground made it worse at corners in bot tests (past a 2x2 pillar corner: 2.5
+  vs 1-2 corrections per pass; diagonal jumps along a wall: about 9 per 8 s either way), so the
+  stop is sent at once.
+  Still open: the server rule that holds the sprint.
 - Java 26.x keeps sprinting while crouching; BDS ends the sprint. When a player starts sneaking on
   the ground BDS stops them dead: the bridge stops the Java client too.
 - Bedrock resolves collisions in the order Y, X, Z; Java does the larger horizontal axis first.
