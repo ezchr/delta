@@ -863,3 +863,12 @@ rotation check) is ClientPredictedVehicle: riding only.
   whenever canJump passes; MobJumpSystem::doResetNoJumpDelaySystem zeroes the delay, so BDS has no
   jump delay for players. Jump: 0.42 up (x0.6 on a jump-preventing block, e.g. honey; Java uses its
   own jump factor), +0.1 per Jump Boost level, sprint boost 0.2 along the look: same as Java.
+- Measured with a Java bot (sprint-jump at 45 degrees into a wall, sliding along it): 10
+  corrections in 8 s, 0.2-0.75 blocks along the wall, heights equal. The Java client stops
+  sprinting against the wall in the tick it jumps again (StopSprint + StartJump in one input,
+  starting on the ground); BDS keeps the sprint (the next movement attribute still has the sprint
+  boost) and moves about 0.19 blocks per tick in the air against Java's 0.15, so it is corrected
+  4-5 ticks later. In the client, SprintTriggerSystem::setSprinting only adds or removes the
+  SPRINTING_BOOST modifier (no ground check), so what drops the stop is earlier in the input
+  handling: not found yet. Straight sprint-jumping on flat ground and hopping up stairs: 0
+  corrections.
