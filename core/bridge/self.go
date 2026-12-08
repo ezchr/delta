@@ -580,3 +580,34 @@ func (p *Player) sendSelfTeam() {
 	w.String(p.name)
 	p.send(v777.ClientboundPlaySetPlayerTeam, w)
 }
+
+// Water gravity states (movement.go).
+const (
+	waterOut byte = iota
+	waterSurface
+	waterUnder
+)
+
+// waterGravityAt is the water state at a feet position as BDS's water gravity sees it
+// (MobMovementGravity::tickMobWaterGravity checks 0.9 below and 0.9 above): out (feet not in
+// water), under (both in water: no pull) or surface (one in water: 0.02 a tick down). The Java
+// client pulls gravity / 16 in all of them; matching it through the gravity attribute failed in
+// bot tests (the client gets it a tick late and overshoots each time it leaves the water).
+func (p *Player) waterGravityAt(pos mgl64.Vec3) byte {
+	if !p.isWater(pos.Add(mgl64.Vec3{0, 0.01, 0})) {
+		return waterOut
+	}
+	if p.isWater(pos.Add(mgl64.Vec3{0, -0.9, 0})) && p.isWater(pos.Add(mgl64.Vec3{0, 0.9, 0})) {
+		return waterUnder
+	}
+	return waterSurface
+}
+
+// isWater reports whether the block at a position is water.
+func (p *Player) isWater(pos mgl64.Vec3) bool {
+	if p.world == nil || p.rem == nil {
+		return false
+	}
+	i, ok := p.world.Block(blockPosOf(pos))
+	return ok && p.rem.pal.IsWater(i)
+}

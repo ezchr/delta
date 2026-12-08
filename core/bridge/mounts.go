@@ -53,7 +53,7 @@ func init() {
 	OnJava(v777.ServerboundPlayPlayerCommand, func(p *Player, r *wireReader) error {
 		r.VarInt()
 		action := r.VarInt()
-		if r.Err != nil || p.rem == nil || p.inWaiting || action != 5 { // 5: open_inventory
+		if r.Err != nil || p.rem == nil || p.inWaiting || action != v777.PlayerCommandOpenInventory {
 			return r.Err
 		}
 		if p.ents.ride.uniq != 0 {

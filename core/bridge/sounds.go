@@ -490,6 +490,13 @@ func (p *Player) levelSound(pk *packet.LevelSoundEvent) {
 	case "throw":
 		p.throwSound(pk, e, pos, self)
 		return
+	case "launch":
+		// BDS sends launch for a firework rocket going up (a dispenser firing is a level event,
+		// LevelEventSoundLaunch): without this it played the dispenser sound.
+		if java == "" {
+			p.sendSound("entity.firework_rocket.launch", srcAmbient, pos, 3, 1)
+			return
+		}
 	case "splash", "swim":
 		if e != nil || java != "" {
 			p.swimSound(ev, pk, e, java, pos)
@@ -784,6 +791,8 @@ func (p *Player) throwSound(pk *packet.LevelSoundEvent, e *entity, pos mgl64.Vec
 		s = "entity.wind_charge.throw"
 	case "ender_eye":
 		s = "entity.ender_eye.launch"
+	case "firework_rocket":
+		s = "entity.firework_rocket.launch"
 	}
 	pitch := 0.4 / (rnd()*0.4 + 0.8)
 	switch {

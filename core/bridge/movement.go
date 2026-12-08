@@ -37,8 +37,10 @@ type movement struct {
 	yaw, pitch float32
 	onGround   bool
 	hCollision bool
-	keys       byte // Java player_input flags
-	sprinting  bool
+	// waterGrav: the player's water state (waterOut/Surface/Under) as BDS sees it, sendInput.
+	waterGrav byte
+	keys      byte // Java player_input flags
+	sprinting bool
 
 	tick    uint64
 	lastPos mgl64.Vec3 // position of the last input
@@ -53,11 +55,15 @@ type movement struct {
 	held *heldTeleport
 
 	wasOnGround, wasJumpKey, wasSneaking, wasSprinting bool
-	glideSign                                          float32   // flight glide move input (sendInput)
-	flyChange                                          int       // 1 started flying, -1 stopped
-	flyRequested                                       time.Time // when the client last asked to fly (RequestAbility)
-	swungAtAir                                         bool
-	swingDidSomething                                  bool // a dig, use or hit since the last input (swingair.go)
+	glideSign                                          float32 // flight glide move input (sendInput)
+	flyChange                                          int     // 1 started flying, -1 stopped
+	// glideStart: the Java client opened its elytra (player_command start_fall_flying) and the next
+	// input tells BDS; gliding: BDS was told it glides. The Java client ends a glide by itself (on
+	// the ground, in water, flying) without a packet, so sendInput tells BDS then.
+	glideStart, gliding bool
+	flyRequested        time.Time // when the client last asked to fly (RequestAbility)
+	swungAtAir          bool
+	swingDidSomething   bool // a dig, use or hit since the last input (swingair.go)
 
 	// shiftKey is the shift key of the last input sent: the Java client crouches by the key of
 	// the tick before, the sprint ends then (sendInput).
@@ -182,12 +188,14 @@ func init() {
 	OnJava(v777.ServerboundPlayPlayerCommand, func(p *Player, r *wireReader) error {
 		r.VarInt() // entity id
 		switch r.VarInt() {
-		case 0: // STOP_SLEEPING: the bed screen's leave button
+		case v777.PlayerCommandStopSleeping: // the bed screen's leave button
 			p.leaveBed()
-		case 1:
+		case v777.PlayerCommandStartSprinting:
 			p.mv.sprinting = true
-		case 2:
+		case v777.PlayerCommandStopSprinting:
 			p.mv.sprinting = false
+		case v777.PlayerCommandStartFallFlying: // the client opened its elytra
+			p.mv.glideStart = true
 		}
 		return r.Err
 	})
@@ -557,6 +565,7 @@ func (p *Player) sendInput() {
 		pos = m.sleepAt.Sub(mgl64.Vec3{0, eyeHeight, 0})
 		m.lastPos = pos
 	}
+	m.waterGrav = p.waterGravityAt(pos)
 	if m.sjTick != 0 && m.tick >= m.sjTick+sprintJumpWait {
 		m.sjTick = 0 // no word from the server: leave it to its correction
 	}
@@ -642,7 +651,9 @@ func (p *Player) sendInput() {
 	// a low ceiling, after a short fall); BDS does not jump once it flies, so that take-off is
 	// told one input later (below) and BDS gets the jump and its sprint boost first.
 	jumped := jumpKey && m.wasOnGround && !m.onGround && delta[1] > 0
-	if jumped && (!p.self.flying || m.flyChange == 1) {
+	// In water the Java client does no ground jump (it swims up), so BDS must not get one either:
+	// a StartJump from the pool floor made it jump 0.42 and land 0.4 blocks above the client.
+	if jumped && m.waterGrav == waterOut && (!p.self.flying || m.flyChange == 1) {
 		flags.Set(packet.InputFlagStartJumping)
 	}
 	m.wasJumpKey = jumpKey
@@ -714,6 +725,22 @@ func (p *Player) sendInput() {
 	flags.Set(packet.InputFlagBlockBreakingDelayEnabled)
 	// BDS only flies the player after a RequestAbility (as a Bedrock client sends it); the
 	// StartFlying/StopFlying input flags alone are ignored and it simulates a fall.
+	// Elytra: without StartGliding BDS simulates a fall and corrected gliding players by metres, and
+	// it does not boost (nor use up) a rocket for a player that does not glide, so the Java client's
+	// rocket came back when BDS sent the inventory.
+	if m.glideStart {
+		m.glideStart = false
+		if !m.gliding {
+			flags.Set(packet.InputFlagStartGliding)
+			m.gliding = true
+		}
+	} else if m.gliding && (m.onGround || m.waterGrav != waterOut || p.self.flying) {
+		flags.Set(packet.InputFlagStopGliding)
+		m.gliding = false
+		// A Java server ends the glide: the client keeps it (and its diving pose, on the ground too)
+		// until the server's entity data clears the fall-flying bit.
+		p.sendSelfSharedFlags()
+	}
 	if m.flyChange != 0 && !(m.flyChange == 1 && jumped) {
 		if m.flyChange == 1 {
 			flags.Set(packet.InputFlagStartFlying)

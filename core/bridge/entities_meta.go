@@ -33,6 +33,7 @@ const (
 	serDirection     = 12
 	serOptBlockState = 15
 	serVillagerData  = 18
+	serOptUInt       = 19
 	serPose          = 20
 	serCatVariant    = 21
 	serWolfVariant   = 25
@@ -365,6 +366,13 @@ func (p *Player) writeEntityData(d dataWriter, e *entity) {
 			d.head(8, serItemStack)
 			js.EncodeFor(d.w, jitem.For(p.ver()))
 		}
+	case e.bedrock == "minecraft:fireworks_rocket":
+		// An elytra rocket: the Java rocket boosts the gliding entity it is attached to (data 9,
+		// optional entity id) every tick until it goes, the same push BDS gives the shooter. Not
+		// attached, the Java client did not boost at all and only BDS corrections pulled it along.
+		if id, ok := p.fireworkAttached(m); ok {
+			d.varVal(v777.DataFireworkAttached, v777.SerializerOptionalUnsignedInt, id+1)
+		}
 	case e.bedrock == "minecraft:xp_orb":
 		d.intVal(8, max(1, metaInt(m, protocol.EntityDataKeyValue)))
 	case e.bedrock == "minecraft:tnt":
@@ -672,4 +680,26 @@ func (p *Player) sendSaddle(e *entity) {
 		jitem.WriteEmpty(w)
 	}
 	p.send(v777.ClientboundPlaySetEquipment, w)
+}
+
+// fireworkAttached is the Java id of the gliding player a rocket was fired by (its shooter, when
+// that player glides): the entity it boosts.
+func (p *Player) fireworkAttached(m protocol.EntityMetadata) (int32, bool) {
+	shooter, ok := m[protocol.EntityDataKeyFireworkShooterID].(int64)
+	if !ok || shooter == 0 || shooter == -1 {
+		return 0, false
+	}
+	glide := int64(1) << protocol.EntityDataFlagGliding
+	if shooter == p.rem.gd.EntityUniqueID {
+		return SelfEntityID, p.mv.gliding || p.self.bflags&glide != 0
+	}
+	r, ok := p.ents.RuntimeOf(shooter)
+	if !ok {
+		return 0, false
+	}
+	o, ok := p.ents.shown[r]
+	if !ok || o.flags&glide == 0 {
+		return 0, false
+	}
+	return p.ents.JavaID(r), true
 }

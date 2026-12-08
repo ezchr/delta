@@ -532,9 +532,8 @@ func (p *Player) stopJavaSprint() {
 	if f&(1<<protocol.EntityDataFlagInvisible) != 0 {
 		v |= 0x20
 	}
-	if f&(1<<protocol.EntityDataFlagGliding) != 0 {
-		v |= 0x80
-	}
+	// Not the gliding bit (0x80): the Java client keeps its own elytra state, and a set bit from
+	// the server holds it in the glide on the ground (BDS clears its flag later than the client).
 	w := p.pk()
 	w.VarInt(SelfEntityID)
 	w.Byte(0)
@@ -544,4 +543,34 @@ func (p *Player) stopJavaSprint() {
 	p.send(v777.ClientboundPlaySetEntityData, w)
 	p.mv.sprinting = false
 	p.sendMovementAttributes()
+}
+
+// sendSelfSharedFlags sends the Java client its own shared flags (entity data 0) as the bridge
+// sees them: on fire, crouching, sprinting, swimming, invisible, and not gliding. It ends the
+// client's elytra glide, which only the server's data does.
+func (p *Player) sendSelfSharedFlags() {
+	f := p.self.bflags
+	var v byte
+	if f&(1<<protocol.EntityDataFlagOnFire) != 0 {
+		v |= 0x01
+	}
+	if p.mv.keys&keyShift != 0 && !p.self.flying {
+		v |= 0x02
+	}
+	if p.mv.sprinting {
+		v |= 0x08
+	}
+	if f&(1<<protocol.EntityDataFlagSwimming) != 0 {
+		v |= 0x10
+	}
+	if f&(1<<protocol.EntityDataFlagInvisible) != 0 {
+		v |= 0x20
+	}
+	w := p.pk()
+	w.VarInt(SelfEntityID)
+	w.Byte(0)
+	w.VarInt(serByte)
+	w.Byte(v)
+	w.Byte(0xff)
+	p.send(v777.ClientboundPlaySetEntityData, w)
 }

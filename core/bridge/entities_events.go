@@ -78,6 +78,8 @@ func init() {
 			}
 		case packet.AnimateActionCriticalHit:
 			p.sendAnimate(e.id, 1)
+			// Java plays the crit sound apart from the particles (Player.attack); BDS sends none.
+			p.sendSound("entity.player.attack.crit", srcPlayers, e.pos, 1, 1)
 		case packet.AnimateActionMagicCriticalHit:
 			p.sendAnimate(e.id, 2)
 		case packet.AnimateActionStopSleep:

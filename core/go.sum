@@ -14,6 +14,8 @@ github.com/df-mc/worldupgrader v1.0.22 h1:Wt1T0imJ9avprhp3vhr21iYLDZ6LqxVqH7LMiq
 github.com/df-mc/worldupgrader v1.0.22/go.mod h1:tsSOLTRm9mpG7VHvYpAjjZrkRHWmSbKZAm9bOLNnlDk=
 github.com/ezchr/go-mcjava v0.1.3 h1:wgVQbqU8006zOCSBItIsF/S0NBrsfWc04G6JDYufO48=
 github.com/ezchr/go-mcjava v0.1.3/go.mod h1:HOaSPx0QM+jt5w6VgvlYxgZu1PpyQX0h6BR+bZ/XES0=
+github.com/ezchr/go-mcjava v0.1.4-0.20261208021015-bc4c748d2667 h1:+whBqC1N4q8ADW03E5ZmHA8pd+EEZ7kCZ1cg79IojHc=
+github.com/ezchr/go-mcjava v0.1.4-0.20261208021015-bc4c748d2667/go.mod h1:HOaSPx0QM+jt5w6VgvlYxgZu1PpyQX0h6BR+bZ/XES0=
 github.com/go-gl/mathgl v1.2.0 h1:v2eOj/y1B2afDxF6URV1qCYmo1KW08lAMtTbOn3KXCY=
 github.com/go-gl/mathgl v1.2.0/go.mod h1:pf9+b5J3LFP7iZ4XXaVzZrCle0Q/vNpB/vDe5+3ulRE=
 github.com/go-jose/go-jose/v4 v4.1.4 h1:moDMcTHmvE6Groj34emNPLs/qtYXRVcd6S7NHbHz3kA=
