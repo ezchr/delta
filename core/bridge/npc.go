@@ -5,9 +5,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/df-mc/dragonfly/server/java/protocol/text"
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
-	"github.com/df-mc/dragonfly/server/java/protocol/wire"
+	"github.com/ezchr/go-mcjava/text"
+	"github.com/ezchr/go-mcjava/v778"
+	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -85,7 +85,7 @@ type npcActionEntry struct {
 
 func init() {
 	OnBedrock(packet.IDNPCDialogue, (*Player).handleNPCDialogue)
-	OnJavaStop(v777.ServerboundPlayCustomClickAction, func(p *Player, r *wireReader) (bool, error) {
+	OnJavaStop(v778.ServerboundPlayCustomClickAction, func(p *Player, r *wireReader) (bool, error) {
 		id := r.String(32767)
 		if r.Err != nil || id != npcAction {
 			return false, nil
@@ -96,7 +96,7 @@ func init() {
 	OnTick((*Player).npcTick)
 	OnReset(func(p *Player, newConn bool) {
 		if p.npc.open {
-			p.send(v777.ClientboundPlayClearDialog, p.pk())
+			p.send(v778.ClientboundPlayClearDialog, p.pk())
 		}
 		id := p.npc.id
 		p.npc = npcState{id: id}
@@ -229,7 +229,7 @@ func (p *Player) showNPCDialog() {
 	text.Key(w, text.TagCompound, "exit_action")
 	writeNPCButton(w, text.Translatable("gui.cancel"), n.id, -2)
 	w.Byte(text.TagEnd)
-	p.send(v777.ClientboundPlayShowDialog, w)
+	p.send(v778.ClientboundPlayShowDialog, w)
 }
 
 // writeNPCButton is writeButton (forms.go) with the NPC action: payload {n: dialog, b: button}
@@ -286,7 +286,7 @@ func (p *Player) npcEnd(closing bool) {
 	if closing {
 		p.npcRequest(packet.NPCRequestActionExecuteClosingCommands, 0)
 	}
-	p.send(v777.ClientboundPlayClearDialog, p.pk())
+	p.send(v778.ClientboundPlayClearDialog, p.pk())
 	n.open, n.buttons, n.waitUntil = false, nil, time.Time{}
 }
 

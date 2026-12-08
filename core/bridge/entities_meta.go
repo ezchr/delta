@@ -7,10 +7,10 @@ import (
 
 	"javabridge/core/internal/javamap"
 
-	jitem "github.com/df-mc/dragonfly/server/java/protocol/item"
-	"github.com/df-mc/dragonfly/server/java/protocol/text"
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
-	"github.com/df-mc/dragonfly/server/java/protocol/wire"
+	jitem "github.com/ezchr/go-mcjava/item"
+	"github.com/ezchr/go-mcjava/text"
+	"github.com/ezchr/go-mcjava/v778"
+	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -239,7 +239,7 @@ func (p *Player) sendEntityData(e *entity, full bool) {
 		w.Raw(s.B[t.start[i]:en])
 	}
 	w.Byte(0xff)
-	p.send(v777.ClientboundPlaySetEntityData, w)
+	p.send(v778.ClientboundPlaySetEntityData, w)
 }
 
 // writeEntityData writes e's entity data entries.
@@ -625,7 +625,7 @@ func (p *Player) sendEquipment(e *entity) {
 		}
 		p.writeItem(w, e.equip[slot])
 	}
-	p.send(v777.ClientboundPlaySetEquipment, w)
+	p.send(v778.ClientboundPlaySetEquipment, w)
 	p.sendSaddle(e)
 }
 
@@ -654,10 +654,10 @@ func (p *Player) sendSaddle(e *entity) {
 	w.Byte(slotSaddle)
 	if e.flag(protocol.EntityDataFlagSaddled) {
 		var js jitem.Stack
-		js.ID, js.Count = v777.BuiltinID("minecraft:item", "minecraft:saddle"), 1
+		js.ID, js.Count = v778.BuiltinID("minecraft:item", "minecraft:saddle"), 1
 		js.EncodeFor(w, jitem.For(p.ver()))
 	} else {
 		jitem.WriteEmpty(w)
 	}
-	p.send(v777.ClientboundPlaySetEquipment, w)
+	p.send(v778.ClientboundPlaySetEquipment, w)
 }

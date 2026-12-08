@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"github.com/ezchr/go-mcjava/version"
 	"testing"
 
 	"javabridge/core/internal/blocks"
@@ -57,7 +58,8 @@ func TestDoorHalves(t *testing.T) {
 	}
 }
 
-// TestJavaAction: 26.3 inserted CHANGE_DESTROY_DIRECTION at 1 in player_action; a 26.3 STOP (3)
+// TestJavaAction: 26.3 inserted CHANGE_DESTROY_DIRECTION at 1 in player_action, 26.4
+// CANCEL_USE_ITEM at 7; a 26.3 STOP (3)
 // is a finished dig, not "drop the whole stack".
 func TestJavaAction(t *testing.T) {
 	cases := []struct {
@@ -67,11 +69,12 @@ func TestJavaAction(t *testing.T) {
 		{777, 0, digStart, true}, {777, 1, 0, false}, {777, 2, digAbort, true}, {777, 3, digFinish, true},
 		{777, 4, dropStack, true}, {777, 5, dropOne, true}, {777, 6, releaseUse, true}, {777, 7, swapHands, true},
 		{777, 8, 0, false},
+		{778, 6, releaseUse, true}, {778, 7, 0, false}, {778, 8, swapHands, true}, {778, 9, 0, false},
 		{776, 0, digStart, true}, {776, 1, digAbort, true}, {776, 2, digFinish, true}, {776, 3, dropStack, true},
 		{776, 6, swapHands, true}, {776, 7, 0, false},
 	}
 	for _, c := range cases {
-		got, ok := javaAction(c.proto, c.raw)
+		got, ok := javaAction(version.ByProtocol(c.proto), c.raw)
 		if ok != c.ok || (ok && got != c.want) {
 			t.Errorf("javaAction(%d, %d) = %d, %v; want %d, %v", c.proto, c.raw, got, ok, c.want, c.ok)
 		}

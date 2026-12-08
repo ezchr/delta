@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	jserver "github.com/df-mc/dragonfly/server/java/protocol/server"
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
-	"github.com/df-mc/dragonfly/server/java/protocol/wire"
+	jserver "github.com/ezchr/go-mcjava/server"
+	"github.com/ezchr/go-mcjava/v778"
+	"github.com/ezchr/go-mcjava/wire"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/google/uuid"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -65,7 +65,7 @@ func init() {
 				w.VarInt(1)
 				w.UUID(te.id)
 				w.VarInt(te.gameMode)
-				p.send(v777.ClientboundPlayPlayerInfoUpdate, w)
+				p.send(v778.ClientboundPlayPlayerInfoUpdate, w)
 			}
 		}
 	})
@@ -196,7 +196,7 @@ func (p *Player) sendTabAdd(te *tabEntry) {
 	te.sent = true
 	w := p.pk()
 	writeTabAdd(w, te)
-	p.send(v777.ClientboundPlayPlayerInfoUpdate, w)
+	p.send(v778.ClientboundPlayPlayerInfoUpdate, w)
 }
 
 // writeTabAdd writes the player_info_update that adds a tab entry: profile (name, skin),
@@ -230,7 +230,7 @@ func (p *Player) sendTabListed(te *tabEntry) {
 	w.VarInt(1)
 	w.UUID(te.id)
 	w.Bool(te.listed)
-	p.send(v777.ClientboundPlayPlayerInfoUpdate, w)
+	p.send(v778.ClientboundPlayPlayerInfoUpdate, w)
 }
 
 // removeTab removes tab entries from the client.
@@ -243,7 +243,7 @@ func (p *Player) removeTab(ids ...uuid.UUID) {
 	for _, id := range ids {
 		w.UUID(id)
 	}
-	p.send(v777.ClientboundPlayPlayerInfoRemove, w)
+	p.send(v778.ClientboundPlayPlayerInfoRemove, w)
 }
 
 // playerShown reports whether a player entity with this UUID is tracked.
@@ -329,7 +329,7 @@ func (p *Player) revivePlayer(e *entity) {
 	w := p.pk()
 	w.VarInt(1)
 	w.VarInt(e.id)
-	p.send(v777.ClientboundPlayRemoveEntities, w)
+	p.send(v778.ClientboundPlayRemoveEntities, w)
 	p.showEntity(e)
 }
 

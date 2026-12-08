@@ -3,8 +3,8 @@ package bridge
 import (
 	"strings"
 
-	"github.com/df-mc/dragonfly/server/java/protocol/text"
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
+	"github.com/ezchr/go-mcjava/text"
+	"github.com/ezchr/go-mcjava/v778"
 	"github.com/google/uuid"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
@@ -44,7 +44,7 @@ func init() {
 		p.text.deathMessage = translate(pk.Cause, pk.Messages)
 	})
 
-	OnJava(v777.ServerboundPlayChat, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayChat, func(p *Player, r *wireReader) error {
 		msg := r.String(256)
 		if r.Err != nil {
 			return nil // signed chat fields after the message are not needed

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
+	"github.com/ezchr/go-mcjava/v778"
 	"github.com/google/uuid"
 	"github.com/sandertv/gophertunnel/minecraft"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -158,7 +158,7 @@ func (p *Player) updateTabPing() {
 	w.VarInt(1)
 	w.UUID(p.profile.UUID)
 	w.VarInt(int32(ms))
-	p.send(v777.ClientboundPlayPlayerInfoUpdate, w)
+	p.send(v778.ClientboundPlayPlayerInfoUpdate, w)
 }
 
 // pingText is "Your ping: 42 ms" or "<name>'s ping: 42 ms".

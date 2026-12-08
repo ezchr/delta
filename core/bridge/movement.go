@@ -4,7 +4,7 @@ import (
 	"math"
 	"time"
 
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
+	"github.com/ezchr/go-mcjava/v778"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -127,7 +127,7 @@ func OnInput(h InputHook) { inputHooks = append(inputHooks, h) }
 func (p *Player) AfterInput(pk packet.Packet) { p.afterInput = append(p.afterInput, pk) }
 
 func init() {
-	OnJava(v777.ServerboundPlayAcceptTeleportation, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayAcceptTeleportation, func(p *Player, r *wireReader) error {
 		id := r.VarInt()
 		m := &p.mv
 		for len(m.pending) > 0 && m.pending[0].id <= id {
@@ -139,7 +139,7 @@ func init() {
 		}
 		return r.Err
 	})
-	OnJava(v777.ServerboundPlayMovePlayerPos, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayMovePlayerPos, func(p *Player, r *wireReader) error {
 		x, y, z := r.Float64(), r.Float64(), r.Float64()
 		flags := r.Byte()
 		if r.Err == nil {
@@ -147,7 +147,7 @@ func init() {
 		}
 		return r.Err
 	})
-	OnJava(v777.ServerboundPlayMovePlayerPosRot, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayMovePlayerPosRot, func(p *Player, r *wireReader) error {
 		x, y, z := r.Float64(), r.Float64(), r.Float64()
 		yaw, pitch := r.Float32(), r.Float32()
 		flags := r.Byte()
@@ -156,7 +156,7 @@ func init() {
 		}
 		return r.Err
 	})
-	OnJava(v777.ServerboundPlayMovePlayerRot, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayMovePlayerRot, func(p *Player, r *wireReader) error {
 		yaw, pitch := r.Float32(), r.Float32()
 		flags := r.Byte()
 		if r.Err == nil {
@@ -164,18 +164,18 @@ func init() {
 		}
 		return r.Err
 	})
-	OnJava(v777.ServerboundPlayMovePlayerStatusOnly, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayMovePlayerStatusOnly, func(p *Player, r *wireReader) error {
 		flags := r.Byte()
 		if r.Err == nil {
 			p.clientMove(nil, nil, flags)
 		}
 		return r.Err
 	})
-	OnJava(v777.ServerboundPlayPlayerInput, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayPlayerInput, func(p *Player, r *wireReader) error {
 		p.mv.keys = r.Byte()
 		return r.Err
 	})
-	OnJava(v777.ServerboundPlayPlayerCommand, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayPlayerCommand, func(p *Player, r *wireReader) error {
 		r.VarInt() // entity id
 		switch r.VarInt() {
 		case 1:
@@ -185,13 +185,13 @@ func init() {
 		}
 		return r.Err
 	})
-	OnJava(v777.ServerboundPlayClientTickEnd, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayClientTickEnd, func(p *Player, r *wireReader) error {
 		if p.rem != nil && !p.inWaiting {
 			p.sendInput()
 		}
 		return nil
 	})
-	OnJava(v777.ServerboundPlayPlayerAbilities, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayPlayerAbilities, func(p *Player, r *wireReader) error {
 		flying := r.Byte()&2 != 0
 		s := &p.self
 		if !s.canFly() || flying == s.flying {
@@ -210,12 +210,12 @@ func init() {
 		}
 		return r.Err
 	})
-	OnJava(v777.ServerboundPlayPunch, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayPunch, func(p *Player, r *wireReader) error {
 		p.mv.swungAtAir = true
 		p.Write(&packet.Animate{ActionType: packet.AnimateActionSwingArm, EntityRuntimeID: p.rem.gd.EntityRuntimeID})
 		return nil
 	})
-	OnJava(v777.ServerboundPlayPlayerLoaded, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayPlayerLoaded, func(p *Player, r *wireReader) error {
 		p.javaLoaded = true
 		if p.rem != nil {
 			p.rem.finishLoading()
@@ -252,7 +252,7 @@ func init() {
 		w := p.pk()
 		w.VarInt(SelfEntityID)
 		w.LpVec3(float64(pk.Velocity[0]), float64(pk.Velocity[1]), float64(pk.Velocity[2]))
-		p.send(v777.ClientboundPlaySetEntityMotion, w)
+		p.send(v778.ClientboundPlaySetEntityMotion, w)
 		return true
 	})
 }
@@ -542,7 +542,7 @@ func (p *Player) sendInput() {
 			w := p.pk()
 			w.VarInt(SelfEntityID)
 			w.LpVec3(0, 0, 0)
-			p.send(v777.ClientboundPlaySetEntityMotion, w)
+			p.send(v778.ClientboundPlaySetEntityMotion, w)
 		}
 	} else if !sneaking && m.wasSneaking {
 		flags.Set(packet.InputFlagStopSneaking)

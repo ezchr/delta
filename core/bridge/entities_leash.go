@@ -1,7 +1,7 @@
 package bridge
 
 import (
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
+	"github.com/ezchr/go-mcjava/v778"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 )
 
@@ -52,7 +52,7 @@ func (p *Player) sendLeash(e *entity) {
 	w := p.pk()
 	w.Int32(e.id)
 	w.Int32(holder)
-	p.send(v777.ClientboundPlaySetEntityLink, w)
+	p.send(v778.ClientboundPlaySetEntityLink, w)
 }
 
 // relinkLeashed sends the leads of the mobs held by h again: h was just shown (a new Java id or a

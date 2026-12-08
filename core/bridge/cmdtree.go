@@ -6,7 +6,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/df-mc/dragonfly/server/java/protocol/wire"
+	"github.com/ezchr/go-mcjava/play"
+	"github.com/ezchr/go-mcjava/version"
+	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -62,6 +64,14 @@ var clockTimeMarkers = []string{"day", "noon", "sunset", "night", "midnight", "s
 
 // compareOperators are /execute if score's operators (Java's minecraft:operation has no <= >=).
 var compareOperators = []string{"<", "<=", "=", ">=", ">"}
+
+// parserNames are the parsers' 26.3 command_argument_type keys.
+var parserNames = map[int32]string{
+	parserFloat: "brigadier:float", parserInteger: "brigadier:integer", parserString: "brigadier:string",
+	parserEntity: "minecraft:entity", parserBlockPos: "minecraft:block_pos", parserVec3: "minecraft:vec3",
+	parserMessage: "minecraft:message", parserOperation: "minecraft:operation", parserAngle: "minecraft:angle",
+	parserScoreHolder: "minecraft:score_holder",
+}
 
 // Brigadier argument parser ids (minecraft:command_argument_type, 26.3).
 const (
@@ -505,7 +515,7 @@ func validLiteral(s string) bool {
 }
 
 // encode writes the commands packet body for a client of version v (parser ids remapped).
-func (t *cmdTree) encode(w *wire.Writer, mapParser func(int32) int32) {
+func (t *cmdTree) encode(w *wire.Writer, v *version.Version) {
 	ask := t.askNodes()
 	w.VarInt(int32(len(t.nodes)))
 	for i, n := range t.nodes {
@@ -534,10 +544,9 @@ func (t *cmdTree) encode(w *wire.Writer, mapParser func(int32) int32) {
 		if n.kind != nodeArgument {
 			continue
 		}
-		w.VarInt(mapParser(n.parser))
-		w.Raw(n.props)
+		play.WriteParser(w, v, parserNames[n.parser], n.props)
 		if ask[i] {
-			w.String("minecraft:ask_server")
+			play.WriteAskServer(w, v)
 		}
 	}
 	w.VarInt(0) // root

@@ -1,7 +1,7 @@
 package bridge
 
 import (
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
+	"github.com/ezchr/go-mcjava/v778"
 )
 
 // A Java 26.3 client sends punch for every arm swing: at the air, but also when it starts breaking
@@ -12,8 +12,8 @@ func init() {
 		p.mv.swingDidSomething = true
 		return nil
 	}
-	OnJava(v777.ServerboundPlayPlayerAction, notAir)
-	OnJava(v777.ServerboundPlayUseItemOn, notAir)
-	OnJava(v777.ServerboundPlayUseItem, notAir)
-	OnJava(v777.ServerboundPlayInteract, notAir)
+	OnJava(v778.ServerboundPlayPlayerAction, notAir)
+	OnJava(v778.ServerboundPlayUseItemOn, notAir)
+	OnJava(v778.ServerboundPlayUseItem, notAir)
+	OnJava(v778.ServerboundPlayInteract, notAir)
 }

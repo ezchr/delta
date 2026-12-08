@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
+	"github.com/ezchr/go-mcjava/v778"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -107,7 +107,7 @@ func (p *Player) setDisplayObjective(pk *packet.SetDisplayObjective) {
 	writeText(w, pk.DisplayName)
 	w.VarInt(0)   // integer render type
 	w.Bool(false) // default number format (styled per slot; scores may set their own)
-	p.send(v777.ClientboundPlaySetObjective, w)
+	p.send(v778.ClientboundPlaySetObjective, w)
 	o.slots[slot] = true
 	p.sendDisplayObjective(slot, pk.ObjectiveName)
 	if mode == 2 && o.negated() != was {
@@ -119,7 +119,7 @@ func (p *Player) sendDisplayObjective(slot int32, name string) {
 	w := p.pk()
 	w.VarInt(slot)
 	w.String(name)
-	p.send(v777.ClientboundPlaySetDisplayObjective, w)
+	p.send(v778.ClientboundPlaySetDisplayObjective, w)
 }
 
 func (p *Player) removeObjective(name string) {
@@ -136,7 +136,7 @@ func (p *Player) removeObjective(name string) {
 	w := p.pk()
 	w.String(name)
 	w.Byte(1)
-	p.send(v777.ClientboundPlaySetObjective, w)
+	p.send(v778.ClientboundPlaySetObjective, w)
 }
 
 func (p *Player) setScore(pk *packet.SetScore) {
@@ -202,7 +202,7 @@ func (p *Player) sendScore(se *scoreEntry) {
 	default:
 		w.Bool(false) // the slot's own style (red in the sidebar, yellow in the tab list)
 	}
-	p.send(v777.ClientboundPlaySetScore, w)
+	p.send(v778.ClientboundPlaySetScore, w)
 }
 
 // resendScores sends every entry of an objective again (its numbers changed sign).
@@ -329,7 +329,7 @@ func (p *Player) resetScore(holder, objective string) {
 	w.String(holder)
 	w.Bool(true)
 	w.String(objective)
-	p.send(v777.ClientboundPlayResetScore, w)
+	p.send(v778.ClientboundPlayResetScore, w)
 }
 
 // clearScoreboard removes every objective (a new server).

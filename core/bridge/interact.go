@@ -5,7 +5,9 @@ import (
 	"time"
 
 	"github.com/df-mc/dragonfly/server/block/cube"
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
+	"github.com/ezchr/go-mcjava/play"
+	"github.com/ezchr/go-mcjava/v778"
+	"github.com/ezchr/go-mcjava/version"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -58,19 +60,27 @@ type crack struct {
 	stage    int
 }
 
-// javaAction maps a player_action of a client protocol to the 26.2 numbering below: 26.3 (777)
-// inserted CHANGE_DESTROY_DIRECTION at 1, moving the rest up by one. ok is false for actions the
-// numbering has no constant for (26.3's CHANGE_DESTROY_DIRECTION, STAB).
-func javaAction(protocol int32, a int32) (action int32, ok bool) {
-	if protocol >= 777 {
-		switch {
-		case a == 1:
-			return 0, false
-		case a > 1:
-			a--
-		}
+// javaAction maps a player_action of a client of version v to the 26.2 numbering below (via the
+// newest numbering, play.PlayerAction). ok is false for actions it has no constant for
+// (CHANGE_DESTROY_DIRECTION, CANCEL_USE_ITEM, STAB).
+func javaAction(v *version.Version, a int32) (action int32, ok bool) {
+	switch a = play.PlayerAction(v, a); a {
+	case play.PlayerActionStartDestroyBlock:
+		return digStart, true
+	case play.PlayerActionAbortDestroyBlock:
+		return digAbort, true
+	case play.PlayerActionStopDestroyBlock:
+		return digFinish, true
+	case play.PlayerActionDropAllItems:
+		return dropStack, true
+	case play.PlayerActionDropItem:
+		return dropOne, true
+	case play.PlayerActionReleaseUseItem:
+		return releaseUse, true
+	case play.PlayerActionSwapItemWithOffhand:
+		return swapHands, true
 	}
-	return a, a >= digStart && a <= swapHands
+	return 0, false
 }
 
 // Java player_action actions (26.2 numbering).
@@ -85,7 +95,7 @@ const (
 )
 
 func init() {
-	OnJava(v777.ServerboundPlayPlayerAction, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayPlayerAction, func(p *Player, r *wireReader) error {
 		raw := r.VarInt()
 		x, y, z := r.Position()
 		face := int32(r.Byte())
@@ -94,7 +104,7 @@ func init() {
 			return r.Err
 		}
 		pos := protocol.BlockPos{int32(x), int32(y), int32(z)}
-		action, ok := javaAction(p.ver().Protocol, raw)
+		action, ok := javaAction(p.ver(), raw)
 		p.log.Debug("java player_action", "raw", raw, "action", action, "known", ok, "pos", pos, "face", face)
 		if !ok {
 			if raw == 1 { // CHANGE_DESTROY_DIRECTION: the same block, hit on another face
@@ -114,7 +124,7 @@ func init() {
 		}
 		return nil
 	})
-	OnJava(v777.ServerboundPlayUseItemOn, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayUseItemOn, func(p *Player, r *wireReader) error {
 		hand := r.VarInt()
 		x, y, z := r.Position()
 		face := r.VarInt()
@@ -145,7 +155,7 @@ func init() {
 		p.awaitAck(seq, pos, protocol.BlockPos{int32(side[0]), int32(side[1]), int32(side[2])})
 		return nil
 	})
-	OnJava(v777.ServerboundPlayUseItem, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayUseItem, func(p *Player, r *wireReader) error {
 		hand := r.VarInt()
 		seq := r.VarInt()
 		if r.Err != nil || p.rem == nil || p.inWaiting {
@@ -166,7 +176,7 @@ func init() {
 		p.awaitAck(seq)
 		return nil
 	})
-	OnJava(v777.ServerboundPlayPickItemFromBlock, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayPickItemFromBlock, func(p *Player, r *wireReader) error {
 		x, y, z := r.Position()
 		data := r.Bool()
 		if r.Err != nil || p.rem == nil || p.inWaiting {
@@ -175,7 +185,7 @@ func init() {
 		p.Write(&packet.BlockPickRequest{Position: protocol.BlockPos{int32(x), int32(y), int32(z)}, AddBlockNBT: data, HotBarSlot: byte(p.win.held)})
 		return nil
 	})
-	OnJava(v777.ServerboundPlaySignUpdate, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlaySignUpdate, func(p *Player, r *wireReader) error {
 		x, y, z := r.Position()
 		// 26.2: front (bool), then the lines; 26.3: the lines, then the side (VarInt, 1 front).
 		v263 := p.ver().Protocol >= 777
@@ -200,7 +210,7 @@ func init() {
 		wr := p.pk()
 		wr.Position(int(pk.Position[0]), int(pk.Position[1]), int(pk.Position[2]))
 		wr.Bool(pk.FrontSide)
-		p.send(v777.ClientboundPlayOpenSignEditor, wr)
+		p.send(v778.ClientboundPlayOpenSignEditor, wr)
 	})
 	OnBedrock(packet.IDLevelEvent, (*Player).crackEvent)
 	OnBedrock(packet.IDBlockEvent, (*Player).blockEvent)
@@ -228,7 +238,7 @@ func init() {
 			clear(a.ackPos)
 			wr := p.pk()
 			wr.VarInt(a.ackSeq)
-			p.send(v777.ClientboundPlayBlockChangedAck, wr)
+			p.send(v778.ClientboundPlayBlockChangedAck, wr)
 		}
 		p.crackTick()
 	})
@@ -525,7 +535,7 @@ func (p *Player) blockEvent(pk *packet.BlockEvent) {
 	default:
 		return
 	}
-	id := v777.BuiltinID("minecraft:block", name)
+	id := v778.BuiltinID("minecraft:block", name)
 	if id < 0 {
 		return
 	}
@@ -534,7 +544,7 @@ func (p *Player) blockEvent(pk *packet.BlockEvent) {
 	wr.Byte(1)
 	wr.Byte(byte(min(max(pk.EventData, 0), 255)))
 	wr.VarInt(id)
-	p.send(v777.ClientboundPlayBlockEvent, wr)
+	p.send(v778.ClientboundPlayBlockEvent, wr)
 }
 
 // copyNBT copies a compound one level deep (nil: a new one).
@@ -607,5 +617,5 @@ func (p *Player) sendCrack(id int32, pos protocol.BlockPos, stage int) {
 		stage = 10
 	}
 	wr.Byte(byte(stage))
-	p.send(v777.ClientboundPlayBlockDestruction, wr)
+	p.send(v778.ClientboundPlayBlockDestruction, wr)
 }

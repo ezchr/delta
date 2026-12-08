@@ -3,9 +3,9 @@ package bridge
 import (
 	"testing"
 
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
-	"github.com/df-mc/dragonfly/server/java/protocol/version"
-	"github.com/df-mc/dragonfly/server/java/protocol/wire"
+	"github.com/ezchr/go-mcjava/v778"
+	"github.com/ezchr/go-mcjava/version"
+	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -21,7 +21,7 @@ func links(t *testing.T, out []outPacket) []entityLink {
 	t.Helper()
 	var l []entityLink
 	for _, o := range out {
-		if o.id != v777.ClientboundPlaySetEntityLink {
+		if o.id != v778.ClientboundPlaySetEntityLink {
 			continue
 		}
 		r := wire.NewReader(o.w.B)

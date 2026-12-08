@@ -3,7 +3,7 @@ package bridge
 import (
 	"strings"
 
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
+	"github.com/ezchr/go-mcjava/v778"
 )
 
 // The player's own item use (eating, drinking, bows, tridents, crossbows...).
@@ -84,5 +84,5 @@ func (p *Player) sendUsingFlags(using bool) {
 	wr.VarInt(serByte)
 	wr.Byte(v)
 	wr.Byte(0xff)
-	p.send(v777.ClientboundPlaySetEntityData, wr)
+	p.send(v778.ClientboundPlaySetEntityData, wr)
 }

@@ -3,7 +3,7 @@ package bridge
 import (
 	"context"
 
-	jserver "github.com/df-mc/dragonfly/server/java/protocol/server"
+	jserver "github.com/ezchr/go-mcjava/server"
 	"github.com/google/uuid"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/login"
 	"golang.org/x/oauth2"

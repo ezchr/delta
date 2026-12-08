@@ -10,9 +10,9 @@ import (
 	"javabridge/core/internal/javamap"
 
 	"github.com/df-mc/dragonfly/server/block/cube"
-	jchunk "github.com/df-mc/dragonfly/server/java/protocol/chunk"
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
 	"github.com/df-mc/dragonfly/server/world/chunk"
+	jchunk "github.com/ezchr/go-mcjava/chunk"
+	"github.com/ezchr/go-mcjava/v778"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/sandertv/gophertunnel/minecraft/nbt"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -128,7 +128,7 @@ func init() {
 		}
 	})
 	OnBedrock(packet.IDNetworkChunkPublisherUpdate, (*Player).publisherUpdate)
-	OnJava(v777.ServerboundPlayChunkBatchReceived, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayChunkBatchReceived, func(p *Player, r *wireReader) error {
 		rate := float64(r.Float32())
 		if rate != rate || rate < 0.01 {
 			rate = 0.01
@@ -304,7 +304,7 @@ func (p *Player) sendChunkBatch() {
 	if len(queue) > n {
 		queue = queue[:n]
 	}
-	p.send(v777.ClientboundPlayChunkBatchStart, p.pk())
+	p.send(v778.ClientboundPlayChunkBatchStart, p.pk())
 	p.batchSeq++
 	sent := 0
 	for _, pos := range queue {
@@ -319,7 +319,7 @@ func (p *Player) sendChunkBatch() {
 	}
 	w2 := p.pk()
 	w2.VarInt(int32(sent))
-	p.send(v777.ClientboundPlayChunkBatchFinished, w2)
+	p.send(v778.ClientboundPlayChunkBatchFinished, w2)
 	p.batchInFlight = true
 }
 
@@ -484,7 +484,7 @@ func (p *Player) sendColumn(pos ChunkPos, col *column) error {
 	if err := p.javaEncoder().Encode(out, jc); err != nil {
 		return err
 	}
-	p.send(v777.ClientboundPlayLevelChunkWithLight, out)
+	p.send(v778.ClientboundPlayLevelChunkWithLight, out)
 	for _, f := range chunkSentHooks {
 		f(p, pos, col)
 	}
@@ -576,7 +576,7 @@ func (p *Player) updateBlocks(changes []blockChange) {
 		for _, e := range entries {
 			wr.VarLong(int64(e))
 		}
-		p.send(v777.ClientboundPlaySectionBlocksUpdate, wr)
+		p.send(v778.ClientboundPlaySectionBlocksUpdate, wr)
 	}
 }
 
@@ -585,7 +585,7 @@ func (p *Player) sendBlockUpdateRaw(x, y, z int, state uint32) {
 	w := p.pk()
 	w.Position(x, y, z)
 	w.VarInt(int32(state))
-	p.send(v777.ClientboundPlayBlockUpdate, w)
+	p.send(v778.ClientboundPlayBlockUpdate, w)
 }
 
 // publisherUpdate is the area the server keeps chunks of: columns outside it are forgotten.

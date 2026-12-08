@@ -3,11 +3,11 @@ package javamap
 import (
 	"sync"
 
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
+	"github.com/ezchr/go-mcjava/v778"
 )
 
 // BiomeID returns the Java biome network id (index in the minecraft:worldgen/biome registry sent during
-// configuration, v777.Registries) for a Bedrock biome id as stored in Dragonfly chunks. Unknown ids map to plains.
+// configuration, v778.Registries) for a Bedrock biome id as stored in Dragonfly chunks. Unknown ids map to plains.
 func BiomeID(bedrockID int) int32 {
 	t := biomeTable()
 	if bedrockID >= 0 && bedrockID < len(t.ids) {
@@ -16,7 +16,6 @@ func BiomeID(bedrockID int) int32 {
 	return t.plains
 }
 
-
 type biomes struct {
 	ids    []int32 // indexed by Bedrock biome id
 	plains int32
@@ -24,7 +23,7 @@ type biomes struct {
 
 var biomeTable = sync.OnceValue(func() biomes {
 	index := map[string]int32{}
-	for i, name := range v777.Registries["minecraft:worldgen/biome"] {
+	for i, name := range v778.Registries["minecraft:worldgen/biome"] {
 		index[name] = int32(i)
 	}
 	plains, ok := index["minecraft:plains"]

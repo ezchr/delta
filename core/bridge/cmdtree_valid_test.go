@@ -7,7 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/df-mc/dragonfly/server/java/protocol/wire"
+	"github.com/ezchr/go-mcjava/version"
+	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
 
@@ -78,7 +79,7 @@ func TestBDSCommandTreeValid(t *testing.T) {
 		tr.addBedrock(pkc)
 		tr.resolve()
 		var w wire.Writer
-		tr.encode(&w, func(id int32) int32 { return id })
+		tr.encode(&w, version.V777)
 		nodes := decodeTree(t, w.B)
 		if s, ok := javaValidate(nodes); !ok {
 			t.Fatalf("%d nodes: the Java client refuses the tree: %s", len(nodes), s)

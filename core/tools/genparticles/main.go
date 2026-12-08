@@ -15,7 +15,7 @@
 // ParticleType iota block of the vendored gophertunnel (level_event.go), level event ids its
 // LevelEvent constants. Bedrock particles Geyser does not map get the hand-picked Java particle in
 // fallbacks.go, or are listed there as having none. Every Java particle, block and item written is
-// checked against the 26.3 registries. With -samples (the vanilla resource pack's particles
+// checked against the 26.4 registries. With -samples (the vanilla resource pack's particles
 // folder), every vanilla particle effect must be mapped or listed as skipped.
 package main
 
@@ -34,7 +34,7 @@ import (
 
 	"javabridge/core/internal/blocks"
 
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
+	"github.com/ezchr/go-mcjava/v778"
 )
 
 func main() {
@@ -138,6 +138,15 @@ func main() {
 		}
 		e.Source = "fallback"
 		named[id] = e
+	}
+	// item_<name> particles (Geyser's 26.3 names) became the item particle of that item in 26.4.
+	for _, m := range []map[int32]entry{legacy, levelEvents} {
+		for id, e := range m {
+			m[id] = itemParticle(e)
+		}
+	}
+	for id, e := range named {
+		named[id] = itemParticle(e)
 	}
 	for id, e := range legacy {
 		check(fmt.Sprint("particle type ", typeNames[id]), e)
@@ -259,14 +268,22 @@ func check(what string, e entry) {
 		log.Fatalf("%s: no Java block %s", what, e.Block)
 	}
 	if e.Item != "" {
-		if _, ok := v777.Builtin["minecraft:item"]["minecraft:"+e.Item]; !ok {
+		if _, ok := v778.Builtin["minecraft:item"]["minecraft:"+e.Item]; !ok {
 			log.Fatalf("%s: no Java item %s", what, e.Item)
 		}
 	}
 }
 
+// itemParticle rewrites a removed item_<name> particle as the item particle of <name>.
+func itemParticle(e entry) entry {
+	if strings.HasPrefix(e.Java, "item_") && !javaParticle(e.Java) && e.Item == "" {
+		e.Java, e.Item = "item", strings.TrimPrefix(e.Java, "item_")
+	}
+	return e
+}
+
 func javaParticle(name string) bool {
-	_, ok := v777.Builtin["minecraft:particle_type"]["minecraft:"+name]
+	_, ok := v778.Builtin["minecraft:particle_type"]["minecraft:"+name]
 	return ok
 }
 

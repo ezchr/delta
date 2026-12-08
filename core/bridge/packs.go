@@ -24,8 +24,8 @@ import (
 	"javabridge/core/internal/blocks"
 	"javabridge/core/internal/javapack"
 
-	jitem "github.com/df-mc/dragonfly/server/java/protocol/item"
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
+	jitem "github.com/ezchr/go-mcjava/item"
+	"github.com/ezchr/go-mcjava/v778"
 	"github.com/google/uuid"
 	"github.com/sandertv/gophertunnel/minecraft"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -199,7 +199,7 @@ func init() {
 		}()
 	}
 	OnTick(packsTick)
-	OnJava(v777.ServerboundPlayResourcePack, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayResourcePack, func(p *Player, r *wireReader) error {
 		id := r.UUID()
 		status := r.VarInt()
 		if r.Err != nil {
@@ -451,7 +451,7 @@ func packsTick(p *Player) {
 		w := p.pk()
 		w.Bool(true)
 		w.UUID(cur.id)
-		p.send(v777.ClientboundPlayResourcePackPop, w)
+		p.send(v778.ClientboundPlayResourcePackPop, w)
 	}
 	p.packs.sent, p.packs.status, p.packs.failed = want, -1, false
 	if want == nil {
@@ -469,7 +469,7 @@ func packsTick(p *Player) {
 	} else {
 		writeText(w, "§e"+targetName(p.rem.target)+"§r has a resource pack with custom items, blocks and mobs.")
 	}
-	p.send(v777.ClientboundPlayResourcePackPush, w)
+	p.send(v778.ClientboundPlayResourcePackPush, w)
 	p.log.Info("sent resource pack", "url", want.url, "required", want.required)
 }
 

@@ -5,10 +5,10 @@ import (
 	"sync"
 	"time"
 
-	jserver "github.com/df-mc/dragonfly/server/java/protocol/server"
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
-	"github.com/df-mc/dragonfly/server/java/protocol/version"
-	"github.com/df-mc/dragonfly/server/java/protocol/wire"
+	jserver "github.com/ezchr/go-mcjava/server"
+	"github.com/ezchr/go-mcjava/v778"
+	"github.com/ezchr/go-mcjava/version"
+	"github.com/ezchr/go-mcjava/wire"
 )
 
 // JavaConn is the Java client's connection in the play state. Packets are queued (never blocking
@@ -156,6 +156,6 @@ func (c *JavaConn) readLoop(ch chan<- javaPacket, done <-chan struct{}) {
 func (c *JavaConn) Disconnect(reason string) {
 	w := c.Packet()
 	writeText(w, reason)
-	c.Queue(v777.ClientboundPlayDisconnect, w)
+	c.Queue(v778.ClientboundPlayDisconnect, w)
 	c.Close()
 }

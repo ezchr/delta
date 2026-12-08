@@ -9,10 +9,10 @@ import (
 	"javabridge/core/internal/javamap"
 
 	"github.com/df-mc/dragonfly/server/block/cube"
-	jitem "github.com/df-mc/dragonfly/server/java/protocol/item"
-	"github.com/df-mc/dragonfly/server/java/protocol/text"
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
-	"github.com/df-mc/dragonfly/server/java/protocol/wire"
+	jitem "github.com/ezchr/go-mcjava/item"
+	"github.com/ezchr/go-mcjava/text"
+	"github.com/ezchr/go-mcjava/v778"
+	"github.com/ezchr/go-mcjava/wire"
 )
 
 // Block entities other than signs (signs.go) and chests (chests.go). Bedrock keeps in a block's
@@ -353,7 +353,7 @@ func (p *Player) sendBlockEntityData(pos cube.Pos, typ string, data []byte) {
 	wr.Position(pos[0], pos[1], pos[2])
 	wr.VarInt(id)
 	wr.Raw(data)
-	p.send(v777.ClientboundPlayBlockEntityData, wr)
+	p.send(v778.ClientboundPlayBlockEntityData, wr)
 }
 
 // bellDirections are the Java 3D direction ids of Bedrock's bell Direction (2D: south, west,
@@ -372,7 +372,7 @@ func (p *Player) ringBell(pos cube.Pos, be map[string]any) {
 	wr.Byte(1)
 	wr.Byte(bellDirections[d])
 	wr.VarInt(id)
-	p.send(v777.ClientboundPlayBlockEvent, wr)
+	p.send(v778.ClientboundPlayBlockEvent, wr)
 }
 
 func init() {

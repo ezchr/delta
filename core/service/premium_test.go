@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	jserver "github.com/df-mc/dragonfly/server/java/protocol/server"
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
-	"github.com/df-mc/dragonfly/server/java/protocol/wire"
+	jserver "github.com/ezchr/go-mcjava/server"
+	"github.com/ezchr/go-mcjava/v778"
+	"github.com/ezchr/go-mcjava/wire"
 	"github.com/google/uuid"
 )
 
@@ -83,7 +83,7 @@ func doOnlineLogin(t *testing.T, addr, handshakeName string) loginResult {
 	hs.String("127.0.0.1")
 	hs.B = append(hs.B, 0x63, 0xdd) // port 25565, big-endian uint16
 	hs.VarInt(2)
-	if err := c.Send(v777.ServerboundHandshakeIntention, hs.B); err != nil {
+	if err := c.Send(v778.ServerboundHandshakeIntention, hs.B); err != nil {
 		t.Fatalf("send handshake: %v", err)
 	}
 
@@ -93,7 +93,7 @@ func doOnlineLogin(t *testing.T, addr, handshakeName string) loginResult {
 	var pu [16]byte
 	_, _ = rand.Read(pu[:])
 	hello.UUID(pu)
-	if err := c.Send(v777.ServerboundLoginHello, hello.B); err != nil {
+	if err := c.Send(v778.ServerboundLoginHello, hello.B); err != nil {
 		t.Fatalf("send hello: %v", err)
 	}
 
@@ -102,10 +102,10 @@ func doOnlineLogin(t *testing.T, addr, handshakeName string) loginResult {
 	if err != nil {
 		t.Fatalf("read after hello: %v", err)
 	}
-	if id == v777.ClientboundLoginLoginDisconnect {
+	if id == v778.ClientboundLoginLoginDisconnect {
 		return loginResult{accepted: false, reason: readDisconnect(body)}
 	}
-	if id != v777.ClientboundLoginHello {
+	if id != v778.ClientboundLoginKey {
 		t.Fatalf("expected encryption hello, got %#x", id)
 	}
 	r := wire.NewReader(body)
@@ -136,7 +136,7 @@ func doOnlineLogin(t *testing.T, addr, handshakeName string) loginResult {
 	var key wire.Writer
 	key.ByteArray(encSecret)
 	key.ByteArray(encToken)
-	if err := c.Send(v777.ServerboundLoginKey, key.B); err != nil {
+	if err := c.Send(v778.ServerboundLoginKey, key.B); err != nil {
 		t.Fatalf("send key: %v", err)
 	}
 	// From here the connection is AES-encrypted with the shared secret (both sides).
@@ -152,10 +152,10 @@ func doOnlineLogin(t *testing.T, addr, handshakeName string) loginResult {
 			t.Fatalf("read after key: %v", err)
 		}
 		switch id {
-		case v777.ClientboundLoginLoginCompression:
+		case v778.ClientboundLoginSetupCompression:
 			cr := wire.NewReader(body)
 			c.SetThreshold(int(cr.VarInt()))
-		case v777.ClientboundLoginLoginFinished:
+		case v778.ClientboundLoginLoginFinished:
 			pr := wire.NewReader(body)
 			u := pr.UUID()
 			name := pr.String(16)
@@ -163,9 +163,9 @@ func doOnlineLogin(t *testing.T, addr, handshakeName string) loginResult {
 				t.Fatalf("read login_finished: %v", pr.Err)
 			}
 			// Acknowledge, then stop (we do not need the configuration state).
-			_ = c.Send(v777.ServerboundLoginLoginAcknowledged, nil)
+			_ = c.Send(v778.ServerboundLoginLoginAcknowledged, nil)
 			return loginResult{accepted: true, profUUID: uuid.UUID(u), profName: name}
-		case v777.ClientboundLoginLoginDisconnect:
+		case v778.ClientboundLoginLoginDisconnect:
 			return loginResult{accepted: false, reason: readDisconnect(body)}
 		default:
 			t.Fatalf("unexpected packet after key: %#x", id)

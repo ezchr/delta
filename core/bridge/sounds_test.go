@@ -9,9 +9,9 @@ import (
 	"javabridge/core/internal/sounds"
 
 	"github.com/df-mc/dragonfly/server/block/cube"
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
-	"github.com/df-mc/dragonfly/server/java/protocol/version"
-	"github.com/df-mc/dragonfly/server/java/protocol/wire"
+	"github.com/ezchr/go-mcjava/v778"
+	"github.com/ezchr/go-mcjava/version"
+	"github.com/ezchr/go-mcjava/wire"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/sandertv/gophertunnel/minecraft"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
@@ -58,7 +58,7 @@ func rid(t *testing.T, p *Player, name string) int32 {
 }
 
 func soundName(id int32) string {
-	for k, v := range v777.Builtin["minecraft:sound_event"] {
+	for k, v := range v778.Builtin["minecraft:sound_event"] {
 		if v == id {
 			return trimNS(k)
 		}
@@ -86,7 +86,7 @@ func decodeSound(t *testing.T, o outPacket) javaSoundPk {
 		s.name = soundName(id - 1)
 	}
 	s.src = r.VarInt()
-	if o.id == v777.ClientboundPlaySoundEntity {
+	if o.id == v778.ClientboundPlaySoundEntity {
 		s.entity = r.VarInt()
 	} else {
 		s.pos = [3]float64{float64(r.Int32()) / 8, float64(r.Int32()) / 8, float64(r.Int32()) / 8}
@@ -101,7 +101,7 @@ func decodeSound(t *testing.T, o outPacket) javaSoundPk {
 
 func onlySound(t *testing.T, out []outPacket, what string) javaSoundPk {
 	t.Helper()
-	if len(out) != 1 || (out[0].id != v777.ClientboundPlaySound && out[0].id != v777.ClientboundPlaySoundEntity) {
+	if len(out) != 1 || (out[0].id != v778.ClientboundPlaySound && out[0].id != v778.ClientboundPlaySoundEntity) {
 		t.Fatalf("%s: want one sound, got %d packets", what, len(out))
 	}
 	return decodeSound(t, out[0])
@@ -158,7 +158,7 @@ func TestSoundsBlocks(t *testing.T) {
 	dirt := rid(t, p, "minecraft:dirt")
 	p.levelEventParticles(&packet.LevelEvent{EventType: packet.LevelEventParticlesDestroyBlock, Position: mgl32.Vec3{-51.5, 220.5, 54.5}, EventData: dirt})
 	out := take()
-	if len(out) != 1 || out[0].id != v777.ClientboundPlayLevelEvent {
+	if len(out) != 1 || out[0].id != v778.ClientboundPlayLevelEvent {
 		t.Fatalf("break: %d packets", len(out))
 	}
 	r := wire.NewReader(out[0].w.B)
@@ -176,7 +176,7 @@ func TestSoundsNoteBlock(t *testing.T) {
 		// BDS: note, ExtraData instrument<<8 | note, at the block's corner.
 		p.levelSound(&packet.LevelSoundEvent{SoundType: "note", Position: mgl32.Vec3{-54, 220, 52}, ExtraData: 1<<8 | 1, EntityUniqueID: -1})
 		out := take()
-		if len(out) != 2 || out[0].id != v777.ClientboundPlaySound || out[1].id != v777.ClientboundPlayLevelParticles {
+		if len(out) != 2 || out[0].id != v778.ClientboundPlaySound || out[1].id != v778.ClientboundPlayLevelParticles {
 			t.Fatalf("%s: %d packets", v.Name, len(out))
 		}
 		if v.Native() {
@@ -197,7 +197,7 @@ func decodeParticle(t *testing.T, v *version.Version, o outPacket) (string, [3]f
 	t.Helper()
 	r := wire.NewReader(o.w.B)
 	pname := func(id int32) string {
-		for k, i := range v777.Builtin["minecraft:particle_type"] {
+		for k, i := range v778.Builtin["minecraft:particle_type"] {
 			if version.Map(v.BuiltinTable("minecraft:particle_type"), i) == id {
 				return trimNS(k)
 			}

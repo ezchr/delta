@@ -17,7 +17,7 @@ var legacy = map[int32]Particle{
 	11:  {Java: "dust"},                                                           // RedDust, geyser
 	12:  {Java: "white_ash"},                                                      // RisingBorderDust, fallback
 	13:  {Java: "item"},                                                           // IconCrack, geyser
-	14:  {Java: "item_snowball"},                                                  // SnowballPoof, geyser
+	14:  {Java: "item", Item: "snowball"},                                         // SnowballPoof, geyser
 	15:  {Java: "explosion"},                                                      // LargeExplode, fallback
 	16:  {Java: "explosion_emitter"},                                              // HugeExplosion, fallback
 	17:  {Java: "flame"},                                                          // MobFlame, fallback

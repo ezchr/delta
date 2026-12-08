@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/df-mc/dragonfly/server/java/protocol/text"
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
-	"github.com/df-mc/dragonfly/server/java/protocol/wire"
+	"github.com/ezchr/go-mcjava/text"
+	"github.com/ezchr/go-mcjava/v778"
+	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -46,13 +46,13 @@ type bedrockForm struct {
 }
 
 type formElement struct {
-	Type        string   `json:"type"`
+	Type        string     `json:"type"`
 	Text        formText   `json:"text"`
-	Default     any      `json:"default"`
+	Default     any        `json:"default"`
 	Placeholder formText   `json:"placeholder"`
-	Min         float64  `json:"min"`
-	Max         float64  `json:"max"`
-	Step        float64  `json:"step"`
+	Min         float64    `json:"min"`
+	Max         float64    `json:"max"`
+	Step        float64    `json:"step"`
 	Options     []formText `json:"options"`
 	Steps       []formText `json:"steps"`
 }
@@ -61,9 +61,9 @@ func init() {
 	OnBedrock(packet.IDModalFormRequest, (*Player).showForm)
 	OnBedrock(packet.IDClientBoundCloseForm, func(p *Player, pk *packet.ClientBoundCloseForm) {
 		clear(p.win.forms.open)
-		p.send(v777.ClientboundPlayClearDialog, p.pk())
+		p.send(v778.ClientboundPlayClearDialog, p.pk())
 	})
-	OnJavaStop(v777.ServerboundPlayCustomClickAction, func(p *Player, r *wireReader) (bool, error) {
+	OnJavaStop(v778.ServerboundPlayCustomClickAction, func(p *Player, r *wireReader) (bool, error) {
 		id := r.String(32767)
 		if r.Err != nil || id != formAction {
 			return false, nil // someone else's
@@ -160,7 +160,7 @@ func (p *Player) showForm(pk *packet.ModalFormRequest) {
 	text.Key(w, text.TagCompound, "exit_action")
 	writeButton(w, text.Translatable("gui.cancel"), id, -2)
 	w.Byte(text.TagEnd)
-	p.send(v777.ClientboundPlayShowDialog, w)
+	p.send(v778.ClientboundPlayShowDialog, w)
 	p.log.Debug("form shown", "id", pk.FormID, "type", bf.Type, "buttons", len(buttons), "inputs", len(inputs))
 }
 

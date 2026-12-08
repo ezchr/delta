@@ -3,7 +3,8 @@ package bridge
 import (
 	"math"
 
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
+	"github.com/ezchr/go-mcjava/play"
+	"github.com/ezchr/go-mcjava/v778"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -121,11 +122,11 @@ func (p *Player) moveEntity(e *entity, pos mgl64.Vec3, yaw, pitch, head float32,
 	e.sentYaw, e.sentPitch, e.sentHead = by, bp, bh
 	if !fits {
 		e.base, e.sinceSync = pos, 0
-		p.sendPositionSync(e.id, pos, yaw, pitch, onGround)
+		p.sendPositionSync(e.id, pos, yaw, pitch, float32(int8(bh))*360/256, onGround)
 		w := p.pk()
 		w.VarInt(e.id)
 		w.Byte(bh)
-		p.send(v777.ClientboundPlayRotateHead, w)
+		p.send(v778.ClientboundPlayRotateHead, w)
 		return
 	}
 	if !moved && !turned && !headTurned {
@@ -139,7 +140,7 @@ func (p *Player) moveEntity(e *entity, pos mgl64.Vec3, yaw, pitch, head float32,
 			e.base[i] = float64(encodeDelta(e.base[i])+d[i]) / 4096
 		}
 	}
-	native := p.ver().Native()
+	native := !p.is262()
 	switch {
 	case moved && turned:
 		w := p.pk()
@@ -155,7 +156,7 @@ func (p *Player) moveEntity(e *entity, pos mgl64.Vec3, yaw, pitch, head float32,
 		if !native {
 			w.Bool(onGround)
 		}
-		p.send(v777.ClientboundPlayMoveEntityPosRot, w)
+		p.send(v778.ClientboundPlayMoveEntityPosRot, w)
 	case moved:
 		w := p.pk()
 		w.VarInt(e.id)
@@ -168,7 +169,7 @@ func (p *Player) moveEntity(e *entity, pos mgl64.Vec3, yaw, pitch, head float32,
 		if !native {
 			w.Bool(onGround)
 		}
-		p.send(v777.ClientboundPlayMoveEntityPos, w)
+		p.send(v778.ClientboundPlayMoveEntityPos, w)
 	case turned:
 		w := p.pk()
 		w.VarInt(e.id)
@@ -181,13 +182,13 @@ func (p *Player) moveEntity(e *entity, pos mgl64.Vec3, yaw, pitch, head float32,
 			w.Byte(bp)
 			w.Bool(onGround)
 		}
-		p.send(v777.ClientboundPlayMoveEntityRot, w)
+		p.send(v778.ClientboundPlayMoveEntityRot, w)
 	}
 	if headTurned {
 		w := p.pk()
 		w.VarInt(e.id)
 		w.Byte(bh)
-		p.send(v777.ClientboundPlayRotateHead, w)
+		p.send(v778.ClientboundPlayRotateHead, w)
 	}
 }
 
@@ -202,26 +203,23 @@ func groundProps(onGround bool) int32 {
 func encodeDelta(v float64) int64 { return int64(math.Floor(v*4096 + 0.5)) }
 
 // sendPositionSync sends entity_position_sync (a full position; 26.2 has a velocity in it).
-func (p *Player) sendPositionSync(id int32, pos mgl64.Vec3, yaw, pitch float32, onGround bool) {
+func (p *Player) sendPositionSync(id int32, pos mgl64.Vec3, yaw, pitch, headYaw float32, onGround bool) {
 	w := p.pk()
-	w.VarInt(id)
-	if p.ver().Native() {
-		w.VarInt(0) // PositionPath.LINEAR
-		w.Float64(pos[0])
-		w.Float64(pos[1])
-		w.Float64(pos[2])
+	if !p.is262() {
+		play.EntityPositionSync(w, p.ver(), id, pos[0], pos[1], pos[2], yaw, pitch, headYaw, onGround)
 	} else {
+		w.VarInt(id)
 		w.Float64(pos[0])
 		w.Float64(pos[1])
 		w.Float64(pos[2])
 		w.Float64(0)
 		w.Float64(0)
 		w.Float64(0)
+		w.Float32(yaw)
+		w.Float32(pitch)
+		w.Bool(onGround)
 	}
-	w.Float32(yaw)
-	w.Float32(pitch)
-	w.Bool(onGround)
-	p.send(v777.ClientboundPlayEntityPositionSync, w)
+	p.send(v778.ClientboundPlayEntityPositionSync, w)
 }
 
 // sendMotion sends set_entity_motion.
@@ -229,5 +227,5 @@ func (p *Player) sendMotion(id int32, vel mgl64.Vec3) {
 	w := p.pk()
 	w.VarInt(id)
 	w.LpVec3(vel[0], vel[1], vel[2])
-	p.send(v777.ClientboundPlaySetEntityMotion, w)
+	p.send(v778.ClientboundPlaySetEntityMotion, w)
 }

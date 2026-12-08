@@ -18,7 +18,7 @@ import (
 
 	"javabridge/core/internal/javamap"
 
-	"github.com/df-mc/dragonfly/server/java/protocol/version"
+	"github.com/ezchr/go-mcjava/version"
 	"github.com/sandertv/gophertunnel/minecraft/nbt"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 )

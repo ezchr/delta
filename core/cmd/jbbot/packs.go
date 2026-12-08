@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
-	"github.com/df-mc/dragonfly/server/java/protocol/wire"
+	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/wire"
 )
 
 // Resource packs (bridge/packs.go): the bot answers resource_pack_push like a client that accepts

@@ -12,10 +12,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	jchunk "github.com/df-mc/dragonfly/server/java/protocol/chunk"
-	jserver "github.com/df-mc/dragonfly/server/java/protocol/server"
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
-	"github.com/df-mc/dragonfly/server/java/protocol/wire"
+	jchunk "github.com/ezchr/go-mcjava/chunk"
+	jserver "github.com/ezchr/go-mcjava/server"
+	"github.com/ezchr/go-mcjava/v778"
+	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
 
@@ -221,7 +221,7 @@ func refuse(jp *jserver.Player, reason string) {
 	cfg.Log.Info("refused java login", "name", jp.Profile.Name, "reason", reason)
 	var w wire.Writer
 	writeText(&w, reason)
-	_ = jp.Conn.Send(jp.Version.ClientboundPlay(v777.ClientboundPlayDisconnect), w.B)
+	_ = jp.Conn.Send(jp.Version.ClientboundPlay(v778.ClientboundPlayDisconnect), w.B)
 	_ = jp.Conn.Close()
 }
 
@@ -264,7 +264,7 @@ func (p *Player) run() {
 				p.java.Close()
 				return
 			}
-			if pk.id == v777.ServerboundPlayKeepAlive {
+			if pk.id == v778.ServerboundPlayKeepAlive {
 				p.keepAliveAnswered(pk.body)
 				continue
 			}

@@ -12,7 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/df-mc/dragonfly/server/java/protocol/wire"
+	"github.com/ezchr/go-mcjava/version"
+	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -128,7 +129,7 @@ var clientLines = []clientLine{
 func TestCommandTreeOneAskPerParent(t *testing.T) {
 	tr, _ := bdsTree(t)
 	var w wire.Writer
-	tr.encode(&w, func(id int32) int32 { return id })
+	tr.encode(&w, version.V777)
 	nodes := decodeTree(t, w.B)
 	asking := 0
 	for _, n := range nodes {
@@ -308,7 +309,7 @@ func TestJavaClientCommands(t *testing.T) {
 	}
 	tr, soft := bdsTree(t)
 	var w wire.Writer
-	tr.encode(&w, func(id int32) int32 { return id })
+	tr.encode(&w, version.V777)
 	if err := os.WriteFile(filepath.Join(dir, "tree.bin"), w.B, 0o644); err != nil {
 		t.Fatal(err)
 	}

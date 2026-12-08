@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
-	"github.com/df-mc/dragonfly/server/java/protocol/wire"
+	"github.com/ezchr/go-mcjava/v778"
+	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
 
@@ -40,9 +40,9 @@ func LocalCommand(name string, f LocalCommandFunc) { localCommands[name] = f }
 
 func init() {
 	LocalCommand(localCommandName, (*Player).jbCommand)
-	OnJava(v777.ServerboundPlayChatCommand, (*Player).javaCommand)
-	OnJava(v777.ServerboundPlayChatCommandSigned, (*Player).javaCommand)
-	OnJava(v777.ServerboundPlayCommandSuggestion, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayChatCommand, (*Player).javaCommand)
+	OnJava(v778.ServerboundPlayChatCommandSigned, (*Player).javaCommand)
+	OnJava(v778.ServerboundPlayCommandSuggestion, func(p *Player, r *wireReader) error {
 		id := r.VarInt()
 		line := r.String(32500)
 		if r.Err != nil {
@@ -174,7 +174,7 @@ func (c *Commands) suggest(id int32, line string) {
 		w.String(v)
 		w.Bool(false) // no tooltip
 	}
-	c.p.send(v777.ClientboundPlayCommandSuggestions, w)
+	c.p.send(v778.ClientboundPlayCommandSuggestions, w)
 }
 
 // localTree adds the bridge's commands to t.
@@ -203,19 +203,14 @@ func (c *Commands) sendTree() {
 	c.tree = t
 	v := c.p.ver()
 	var w wire.Writer
-	t.encode(&w, func(id int32) int32 {
-		if v.Native() {
-			return id
-		}
-		return v.Builtin("minecraft:command_argument_type", id)
-	})
+	t.encode(&w, v)
 	if slices.Equal(w.B, c.lastTree) {
 		return
 	}
 	c.lastTree = slices.Clone(w.B)
 	out := c.p.pk()
 	out.Raw(w.B)
-	c.p.send(v777.ClientboundPlayCommands, out)
+	c.p.send(v778.ClientboundPlayCommands, out)
 	if c.server != nil {
 		c.p.log.Debug("command tree sent", "nodes", len(t.nodes), "bytes", len(w.B), "server commands", len(c.server.Commands))
 	}

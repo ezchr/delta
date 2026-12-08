@@ -4,9 +4,9 @@ import (
 	"strings"
 
 	"github.com/df-mc/dragonfly/server/block/cube"
-	"github.com/df-mc/dragonfly/server/java/protocol/text"
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
-	"github.com/df-mc/dragonfly/server/java/protocol/wire"
+	"github.com/ezchr/go-mcjava/text"
+	"github.com/ezchr/go-mcjava/v778"
+	"github.com/ezchr/go-mcjava/wire"
 )
 
 // Sign text: Bedrock keeps it in the sign's block entity (FrontText/BackText: Text with lines
@@ -127,7 +127,7 @@ func (p *Player) sendSignText(col *column, pos cube.Pos, be map[string]any) {
 	writeSignSide(wr, "back_text", back)
 	text.BoolTag(wr, "is_waxed", nbtBool(be["IsWaxed"]))
 	wr.Byte(text.TagEnd)
-	p.send(v777.ClientboundPlayBlockEntityData, wr)
+	p.send(v778.ClientboundPlayBlockEntityData, wr)
 }
 
 func init() {

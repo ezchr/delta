@@ -6,8 +6,8 @@ import (
 
 	"javabridge/core/internal/javamap"
 
-	jchunk "github.com/df-mc/dragonfly/server/java/protocol/chunk"
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
+	jchunk "github.com/ezchr/go-mcjava/chunk"
+	"github.com/ezchr/go-mcjava/v778"
 	"github.com/go-gl/mathgl/mgl64"
 )
 
@@ -66,7 +66,7 @@ func (p *Player) sendWaitingChunks() {
 	glass = uint32ToState(p, glass)
 	plains := p.biomeID(1)
 	n := dimSections(DimOverworld)
-	p.send(v777.ClientboundPlayChunkBatchStart, p.pk())
+	p.send(v778.ClientboundPlayChunkBatchStart, p.pk())
 	count := 0
 	for cx := int32(-waitingRadius); cx <= waitingRadius; cx++ {
 		for cz := int32(-waitingRadius); cz <= waitingRadius; cz++ {
@@ -106,13 +106,13 @@ func (p *Player) sendWaitingChunks() {
 				p.log.Error("encode waiting chunk", "err", err)
 				continue
 			}
-			p.send(v777.ClientboundPlayLevelChunkWithLight, w)
+			p.send(v778.ClientboundPlayLevelChunkWithLight, w)
 			count++
 		}
 	}
 	w := p.pk()
 	w.VarInt(int32(count))
-	p.send(v777.ClientboundPlayChunkBatchFinished, w)
+	p.send(v778.ClientboundPlayChunkBatchFinished, w)
 }
 
 // fullLight is a nibble array of light 15.

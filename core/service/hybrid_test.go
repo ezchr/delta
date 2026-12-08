@@ -16,9 +16,9 @@ import (
 
 	"javabridge/core/bridge"
 
-	jserver "github.com/df-mc/dragonfly/server/java/protocol/server"
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
-	"github.com/df-mc/dragonfly/server/java/protocol/wire"
+	jserver "github.com/ezchr/go-mcjava/server"
+	"github.com/ezchr/go-mcjava/v778"
+	"github.com/ezchr/go-mcjava/wire"
 	"github.com/google/uuid"
 )
 
@@ -104,13 +104,13 @@ func doOfflineLogin(t *testing.T, addr, name string) offlineResult {
 	hs.String("127.0.0.1")
 	hs.B = append(hs.B, 0x63, 0xdd)
 	hs.VarInt(2)
-	if err := c.Send(v777.ServerboundHandshakeIntention, hs.B); err != nil {
+	if err := c.Send(v778.ServerboundHandshakeIntention, hs.B); err != nil {
 		t.Fatalf("send handshake: %v", err)
 	}
 	var hello wire.Writer
 	hello.String(name)
 	hello.UUID(jserver.OfflineUUID(name))
-	if err := c.Send(v777.ServerboundLoginHello, hello.B); err != nil {
+	if err := c.Send(v778.ServerboundLoginHello, hello.B); err != nil {
 		t.Fatalf("send hello: %v", err)
 	}
 	for {
@@ -119,15 +119,15 @@ func doOfflineLogin(t *testing.T, addr, name string) offlineResult {
 			t.Fatalf("read after hello: %v", err)
 		}
 		switch id {
-		case v777.ClientboundLoginHello:
+		case v778.ClientboundLoginKey:
 			return offlineResult{authRequired: true}
-		case v777.ClientboundLoginLoginCompression:
+		case v778.ClientboundLoginSetupCompression:
 			c.SetThreshold(int(wire.NewReader(body).VarInt()))
-		case v777.ClientboundLoginLoginFinished:
+		case v778.ClientboundLoginLoginFinished:
 			u := wire.NewReader(body).UUID()
-			_ = c.Send(v777.ServerboundLoginLoginAcknowledged, nil)
+			_ = c.Send(v778.ServerboundLoginLoginAcknowledged, nil)
 			return offlineResult{admitted: true, uuid: uuid.UUID(u)}
-		case v777.ClientboundLoginLoginDisconnect:
+		case v778.ClientboundLoginLoginDisconnect:
 			return offlineResult{reason: readDisconnect(body)}
 		default:
 			t.Fatalf("unexpected packet after hello: %#x", id)

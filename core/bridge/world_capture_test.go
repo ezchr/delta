@@ -10,10 +10,10 @@ import (
 	"os"
 	"testing"
 
-	jchunk "github.com/df-mc/dragonfly/server/java/protocol/chunk"
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
-	"github.com/df-mc/dragonfly/server/java/protocol/version"
-	"github.com/df-mc/dragonfly/server/java/protocol/wire"
+	jchunk "github.com/ezchr/go-mcjava/chunk"
+	"github.com/ezchr/go-mcjava/v778"
+	"github.com/ezchr/go-mcjava/version"
+	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -94,7 +94,7 @@ func TestCapturedChunks(t *testing.T) {
 		}
 		var got *jchunk.Column
 		for _, o := range take() {
-			if o.id != v777.ClientboundPlayLevelChunkWithLight {
+			if o.id != v778.ClientboundPlayLevelChunkWithLight {
 				continue
 			}
 			got = &jchunk.Column{}

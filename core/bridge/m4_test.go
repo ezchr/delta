@@ -10,7 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/df-mc/dragonfly/server/java/protocol/wire"
+	"github.com/ezchr/go-mcjava/version"
+	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
@@ -207,7 +208,7 @@ func TestCommandTree(t *testing.T) {
 	tr.addBedrock(testCommands())
 	tr.resolve()
 	var w wire.Writer
-	tr.encode(&w, func(id int32) int32 { return id })
+	tr.encode(&w, version.V777)
 	nodes := decodeTree(t, w.B)
 
 	want := map[string][]string{

@@ -4,8 +4,8 @@ import (
 	"strings"
 
 	"github.com/df-mc/dragonfly/server/block/cube"
-	jitem "github.com/df-mc/dragonfly/server/java/protocol/item"
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
+	jitem "github.com/ezchr/go-mcjava/item"
+	"github.com/ezchr/go-mcjava/v778"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -197,7 +197,7 @@ func (c *window) setContent(n int, name protocol.FullContainerName) {
 }
 
 // Java menu ids.
-func menuID(name string) int32 { return v777.BuiltinID("minecraft:menu", "minecraft:"+name) }
+func menuID(name string) int32 { return v778.BuiltinID("minecraft:menu", "minecraft:"+name) }
 
 // windowLayout sets the Java menu and slots of a window.
 func (w *Windows) windowLayout(c *window) bool {
@@ -424,14 +424,14 @@ func init() {
 			if c.shown && w.open == c.jid {
 				wr := p.pk()
 				wr.VarInt(c.jid)
-				p.send(v777.ClientboundPlayContainerClose, wr)
+				p.send(v778.ClientboundPlayContainerClose, wr)
 			}
 			w.cur, w.open = nil, 0
 			w.updateResult()
 		}
 	})
 	OnBedrock(packet.IDContainerSetData, (*Player).containerData)
-	OnJava(v777.ServerboundPlayContainerClose, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayContainerClose, func(p *Player, r *wireReader) error {
 		id := r.VarInt()
 		if r.Err != nil || p.rem == nil || p.inWaiting {
 			return r.Err
@@ -493,7 +493,7 @@ func (w *Windows) showWindow() {
 	wr.VarInt(c.jid)
 	wr.VarInt(menuID(c.menu))
 	writeText(wr, title)
-	p.send(v777.ClientboundPlayOpenScreen, wr)
+	p.send(v778.ClientboundPlayOpenScreen, wr)
 	w.updateResult()
 	w.resync()
 	switch c.typ {
@@ -516,7 +516,7 @@ func (w *Windows) closeJava() {
 	if c := w.cur; c != nil && c.shown {
 		wr := p.pk()
 		wr.VarInt(c.jid)
-		p.send(v777.ClientboundPlayContainerClose, wr)
+		p.send(v778.ClientboundPlayContainerClose, wr)
 	}
 	w.cur, w.open = nil, 0
 }
@@ -531,7 +531,7 @@ func (w *Windows) sendData(key, val int16) {
 	wr.VarInt(c.jid)
 	wr.Int16(key)
 	wr.Int16(val)
-	w.p.send(v777.ClientboundPlayContainerSetData, wr)
+	w.p.send(v778.ClientboundPlayContainerSetData, wr)
 }
 
 // containerData shows the server's window data (furnace and brewing progress).

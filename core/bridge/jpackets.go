@@ -3,10 +3,10 @@ package bridge
 import (
 	"math"
 
-	"github.com/df-mc/dragonfly/server/java/protocol/text"
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
-	"github.com/df-mc/dragonfly/server/java/protocol/version"
-	"github.com/df-mc/dragonfly/server/java/protocol/wire"
+	"github.com/ezchr/go-mcjava/text"
+	"github.com/ezchr/go-mcjava/v778"
+	"github.com/ezchr/go-mcjava/version"
+	"github.com/ezchr/go-mcjava/wire"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 )
@@ -57,6 +57,10 @@ func (p *Player) pk() *wire.Writer              { return p.java.Packet() }
 func (p *Player) send(id int32, w *wire.Writer) { p.java.Queue(id, w) }
 func (p *Player) ver() *version.Version         { return p.java.ver }
 
+// is262 reports whether the client speaks 26.2 (776), whose layouts differ from 26.3's and 26.4's in
+// the packets that check it (particles, moves, swings, animate).
+func (p *Player) is262() bool { v := p.ver(); return v != nil && v.Protocol < 777 }
+
 // writeText writes Bedrock-formatted text (§ codes) as a component.
 func writeText(w *wire.Writer, s string) {
 	c := text.Legacy(s, text.Bedrock)
@@ -90,7 +94,7 @@ func (p *Player) sendLogin(dim string, mode int32) {
 	w.VarInt(63)   // sea level
 	w.Bool(false)  // online mode (javasession's layout)
 	w.Bool(false)  // enforces secure chat
-	p.send(v777.ClientboundPlayLogin, w)
+	p.send(v778.ClientboundPlayLogin, w)
 	p.javaDim = dim
 	p.javaMode = mode
 }
@@ -109,7 +113,7 @@ func (p *Player) sendRespawn(dim string, mode int32, keep byte) {
 	w.VarInt(0)
 	w.VarInt(63)
 	w.Byte(keep)
-	p.send(v777.ClientboundPlayRespawn, w)
+	p.send(v778.ClientboundPlayRespawn, w)
 	p.javaDim = dim
 	p.javaMode = mode
 }
@@ -121,7 +125,7 @@ func (p *Player) sendGameEvent(event byte, v float32) {
 	w := p.pk()
 	w.Byte(event)
 	w.Float32(v)
-	p.send(v777.ClientboundPlayGameEvent, w)
+	p.send(v778.ClientboundPlayGameEvent, w)
 }
 
 // sendSpawnPoint sends the world spawn (compass, respawn screen position).
@@ -131,7 +135,7 @@ func (p *Player) sendSpawnPoint(x, y, z int) {
 	w.Position(x, y, z)
 	w.Float32(0)
 	w.Float32(0)
-	p.send(v777.ClientboundPlaySetDefaultSpawnPosition, w)
+	p.send(v778.ClientboundPlaySetDefaultSpawnPosition, w)
 }
 
 // Relative flags of player_position.
@@ -167,7 +171,7 @@ func (p *Player) sendPositionVel(pos, vel mgl64.Vec3, yaw, pitch float32, flags 
 	w.Float32(yaw)
 	w.Float32(pitch)
 	w.Int32(flags)
-	p.send(v777.ClientboundPlayPlayerPosition, w)
+	p.send(v778.ClientboundPlayPlayerPosition, w)
 	return p.tpID
 }
 
@@ -181,7 +185,7 @@ func (p *Player) sendCentre(pos mgl64.Vec3, force bool) {
 	w := p.pk()
 	w.VarInt(cx)
 	w.VarInt(cz)
-	p.send(v777.ClientboundPlaySetChunkCacheCenter, w)
+	p.send(v778.ClientboundPlaySetChunkCacheCenter, w)
 }
 
 // sendAbilities sends player_abilities for a Java game mode.
@@ -206,7 +210,7 @@ func (p *Player) sendAbilities(mode int32, mayFly, flying bool, flySpeed float32
 	w.Byte(flags)
 	w.Float32(flySpeed)
 	w.Float32(0.1) // walking speed (field of view)
-	p.send(v777.ClientboundPlayPlayerAbilities, w)
+	p.send(v778.ClientboundPlayPlayerAbilities, w)
 }
 
 // sendGameMode is game event 3 (change game mode).
@@ -221,7 +225,7 @@ func (p *Player) sendHealth(health float32, food int32, saturation float32) {
 	w.Float32(health)
 	w.VarInt(food)
 	w.Float32(saturation)
-	p.send(v777.ClientboundPlaySetHealth, w)
+	p.send(v778.ClientboundPlaySetHealth, w)
 }
 
 // sendAbsorption sets the golden hearts (player entity data 17, a float).
@@ -232,7 +236,7 @@ func (p *Player) sendAbsorption(v float32) {
 	w.VarInt(3) // float
 	w.Float32(v)
 	w.Byte(0xff)
-	p.send(v777.ClientboundPlaySetEntityData, w)
+	p.send(v778.ClientboundPlaySetEntityData, w)
 }
 
 // sendExperience sends set_experience.
@@ -241,7 +245,7 @@ func (p *Player) sendExperience(progress float32, level int32) {
 	w.Float32(progress)
 	w.VarInt(level)
 	w.VarInt(0)
-	p.send(v777.ClientboundPlaySetExperience, w)
+	p.send(v778.ClientboundPlaySetExperience, w)
 }
 
 // sprintModifierAttr is sendAttributesMod's modifier: the Java client's own sprint modifier.
@@ -266,7 +270,7 @@ func (p *Player) sendAttributesMod(modName string, mod int, names []string, valu
 		legacy = p.ver().BuiltinTable("minecraft:attribute")
 	}
 	for i, name := range names {
-		id := v777.BuiltinID("minecraft:attribute", name)
+		id := v778.BuiltinID("minecraft:attribute", name)
 		if id < 0 {
 			continue
 		}
@@ -300,7 +304,7 @@ func (p *Player) sendAttributesMod(modName string, mod int, names []string, valu
 		}
 		w.VarInt(0)
 	}
-	p.send(v777.ClientboundPlayUpdateAttributes, w)
+	p.send(v778.ClientboundPlayUpdateAttributes, w)
 }
 
 // sendTime sets the time of day (26.3 world clocks; rate 0 stops the clock).
@@ -316,7 +320,7 @@ func (p *Player) sendTime(t int64, cycle bool) {
 	w.VarLong(t)
 	w.Float32(0)
 	w.Float32(rate)
-	p.send(v777.ClientboundPlaySetTime, w)
+	p.send(v778.ClientboundPlaySetTime, w)
 }
 
 // sendWeather shows rain (level 0-1) and thunder (level 0-1).
@@ -335,7 +339,7 @@ func (p *Player) sendSystem(c *text.Component, overlay bool) {
 	w := p.pk()
 	c.Write(w)
 	w.Bool(overlay)
-	p.send(v777.ClientboundPlaySystemChat, w)
+	p.send(v778.ClientboundPlaySystemChat, w)
 }
 
 // Message sends a chat line in Bedrock formatting.
@@ -373,26 +377,26 @@ func (p *Player) sendSuggest(message, command, hover string) {
 func (p *Player) sendActionBar(s string) {
 	w := p.pk()
 	writeText(w, s)
-	p.send(v777.ClientboundPlaySetActionBarText, w)
+	p.send(v778.ClientboundPlaySetActionBarText, w)
 }
 
 func (p *Player) sendTitle(s string) {
 	w := p.pk()
 	writeText(w, s)
-	p.send(v777.ClientboundPlaySetTitleText, w)
+	p.send(v778.ClientboundPlaySetTitleText, w)
 }
 
 func (p *Player) sendSubtitle(s string) {
 	w := p.pk()
 	writeText(w, s)
-	p.send(v777.ClientboundPlaySetSubtitleText, w)
+	p.send(v778.ClientboundPlaySetSubtitleText, w)
 }
 
 // sendClearTitles clears (reset: and resets the times of) the title.
 func (p *Player) sendClearTitles(reset bool) {
 	w := p.pk()
 	w.Bool(reset)
-	p.send(v777.ClientboundPlayClearTitles, w)
+	p.send(v778.ClientboundPlayClearTitles, w)
 }
 
 // sendTitleTimes sets fade in, stay and fade out in ticks.
@@ -401,7 +405,7 @@ func (p *Player) sendTitleTimes(in, stay, out int32) {
 	w.Int32(in)
 	w.Int32(stay)
 	w.Int32(out)
-	p.send(v777.ClientboundPlaySetTitlesAnimation, w)
+	p.send(v778.ClientboundPlaySetTitlesAnimation, w)
 }
 
 // sendCombatKill shows the death screen with a message.
@@ -409,14 +413,14 @@ func (p *Player) sendCombatKill(msg string) {
 	w := p.pk()
 	w.VarInt(SelfEntityID)
 	writeText(w, msg)
-	p.send(v777.ClientboundPlayPlayerCombatKill, w)
+	p.send(v778.ClientboundPlayPlayerCombatKill, w)
 }
 
 // sendForgetChunk sends forget_level_chunk.
 func (p *Player) sendForgetChunk(x, z int32) {
 	w := p.pk()
 	w.Int64(int64(uint64(uint32(x)) | uint64(uint32(z))<<32))
-	p.send(v777.ClientboundPlayForgetLevelChunk, w)
+	p.send(v778.ClientboundPlayForgetLevelChunk, w)
 }
 
 // sendBlockUpdate sends block_update with a 26.3 state.
@@ -424,7 +428,7 @@ func (p *Player) sendBlockUpdate(x, y, z int, state uint32) {
 	w := p.pk()
 	w.Position(x, y, z)
 	w.VarInt(p.ver().BlockState(int32(state)))
-	p.send(v777.ClientboundPlayBlockUpdate, w)
+	p.send(v778.ClientboundPlayBlockUpdate, w)
 }
 
 // sendPluginMessage sends a custom_payload on channel with a raw body.
@@ -432,7 +436,7 @@ func (p *Player) sendPluginMessage(channel string, body []byte) {
 	w := p.pk()
 	w.String(channel)
 	w.Raw(body)
-	p.send(v777.ClientboundPlayCustomPayload, w)
+	p.send(v778.ClientboundPlayCustomPayload, w)
 }
 
 // ProxyConnect asks a BungeeCord/Velocity proxy in front to move the player to server.
@@ -452,7 +456,7 @@ func (p *Player) Transfer(host string, port int) {
 	w := p.pk()
 	w.String(host)
 	w.VarInt(int32(port))
-	p.send(v777.ClientboundPlayTransfer, w)
+	p.send(v778.ClientboundPlayTransfer, w)
 }
 
 // StoreCookie stores a cookie on the client (at most 5 KiB).
@@ -464,7 +468,7 @@ func (p *Player) StoreCookie(key string, value []byte) bool {
 	w.String(key)
 	w.VarInt(int32(len(value)))
 	w.Raw(value)
-	p.send(v777.ClientboundPlayStoreCookie, w)
+	p.send(v778.ClientboundPlayStoreCookie, w)
 	return true
 }
 
@@ -472,7 +476,7 @@ func (p *Player) StoreCookie(key string, value []byte) bool {
 func (p *Player) sendKeepAlive(id int64) {
 	w := p.pk()
 	w.Int64(id)
-	p.send(v777.ClientboundPlayKeepAlive, w)
+	p.send(v778.ClientboundPlayKeepAlive, w)
 }
 
 // sendSelfTab adds the player's own tab list entry (skin, game mode, listed), which the client
@@ -501,7 +505,7 @@ func (p *Player) sendSelfTab(mode int32) {
 	w.VarInt(mode)
 	w.Bool(true)
 	w.VarInt(0)
-	p.send(v777.ClientboundPlayPlayerInfoUpdate, w)
+	p.send(v778.ClientboundPlayPlayerInfoUpdate, w)
 }
 
 // sendSkinParts sends the player's own skin layers (entity data 16).
@@ -512,7 +516,7 @@ func (p *Player) sendSkinParts() {
 	w.VarInt(0) // byte
 	w.Byte(p.info.SkinParts)
 	w.Byte(0xff)
-	p.send(v777.ClientboundPlaySetEntityData, w)
+	p.send(v778.ClientboundPlaySetEntityData, w)
 }
 
 // stopJavaSprint ends the Java client's sprint itself: its shared flags without the sprint bit and
@@ -541,7 +545,7 @@ func (p *Player) stopJavaSprint() {
 	w.VarInt(serByte)
 	w.Byte(v)
 	w.Byte(0xff)
-	p.send(v777.ClientboundPlaySetEntityData, w)
+	p.send(v778.ClientboundPlaySetEntityData, w)
 	p.mv.sprinting = false
 	p.sendMovementAttributes()
 }

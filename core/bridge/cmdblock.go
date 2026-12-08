@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"github.com/df-mc/dragonfly/server/block/cube"
-	"github.com/df-mc/dragonfly/server/java/protocol/text"
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
-	"github.com/df-mc/dragonfly/server/java/protocol/wire"
+	"github.com/ezchr/go-mcjava/text"
+	"github.com/ezchr/go-mcjava/v778"
+	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -260,7 +260,7 @@ func init() {
 	OnBedrock(packet.IDGameRulesChanged, func(p *Player, pk *packet.GameRulesChanged) {
 		p.cmdBlock().setRules(pk.GameRules)
 	})
-	OnJava(v777.ServerboundPlayUseItemOn, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayUseItemOn, func(p *Player, r *wireReader) error {
 		hand := r.VarInt()
 		x, y, z := r.Position()
 		if r.Err != nil || p.rem == nil || p.inWaiting || hand != 0 {
@@ -280,11 +280,11 @@ func init() {
 		if p.win.cur == nil {
 			wr := p.pk()
 			wr.VarInt(0)
-			p.send(v777.ClientboundPlayContainerClose, wr)
+			p.send(v778.ClientboundPlayContainerClose, wr)
 		}
 		return nil
 	})
-	OnJava(v777.ServerboundPlaySetCommandBlock, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlaySetCommandBlock, func(p *Player, r *wireReader) error {
 		x, y, z := r.Position()
 		command := r.String(32767)
 		mode := r.VarInt()

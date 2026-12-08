@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
+	"github.com/ezchr/go-mcjava/v778"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 )
 
@@ -66,7 +66,7 @@ func init() {
 			for id := range p.ents.tagDisplays {
 				w.VarInt(id)
 			}
-			p.send(v777.ClientboundPlayRemoveEntities, w)
+			p.send(v778.ClientboundPlayRemoveEntities, w)
 			clear(p.ents.tagDisplays)
 		}
 		for name := range p.ents.teams {
@@ -140,7 +140,7 @@ func (p *Player) keepTabName(te *tabEntry) {
 	w.UUID(te.id)
 	w.Bool(true)
 	writeText(w, te.display)
-	p.send(v777.ClientboundPlayPlayerInfoUpdate, w)
+	p.send(v778.ClientboundPlayPlayerInfoUpdate, w)
 }
 
 // sendTeam creates or updates a player's team.
@@ -172,14 +172,14 @@ func (p *Player) sendTeam(e *entity, te *tabEntry, visibility int32, prefix, suf
 		w.VarInt(1)
 		w.String(te.name)
 	}
-	p.send(v777.ClientboundPlaySetPlayerTeam, w)
+	p.send(v778.ClientboundPlaySetPlayerTeam, w)
 }
 
 func (p *Player) sendTeamRemove(name string) {
 	w := p.pk()
 	w.String(name)
 	w.Byte(teamRemove)
-	p.send(v777.ClientboundPlaySetPlayerTeam, w)
+	p.send(v778.ClientboundPlaySetPlayerTeam, w)
 }
 
 // dropNameTag removes a player's team and text display (the player was removed).
@@ -219,7 +219,7 @@ func (p *Player) showTagDisplay(e *entity, tag string, sneak bool) {
 		w.Angle(0)
 		w.Angle(0)
 		w.VarInt(0)
-		p.send(v777.ClientboundPlayAddEntity, w)
+		p.send(v778.ClientboundPlayAddEntity, w)
 	}
 	w := p.pk()
 	w.VarInt(nt.display)
@@ -251,7 +251,7 @@ func (p *Player) showTagDisplay(e *entity, tag string, sneak bool) {
 		w.Byte(style)
 	}
 	w.Byte(0xff)
-	p.send(v777.ClientboundPlaySetEntityData, w)
+	p.send(v778.ClientboundPlaySetEntityData, w)
 	nt.text, nt.sneak = tag, sneak
 	if isNew {
 		p.sendPassengers(e)
@@ -268,7 +268,7 @@ func (p *Player) removeTagDisplay(e *entity, resend bool) {
 	w := p.pk()
 	w.VarInt(1)
 	w.VarInt(nt.display)
-	p.send(v777.ClientboundPlayRemoveEntities, w)
+	p.send(v778.ClientboundPlayRemoveEntities, w)
 	delete(p.ents.tagDisplays, nt.display)
 	nt.display, nt.text = 0, ""
 	if resend && e.spawned {

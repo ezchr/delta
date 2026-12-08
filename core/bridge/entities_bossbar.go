@@ -3,7 +3,7 @@ package bridge
 import (
 	"encoding/binary"
 
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
+	"github.com/ezchr/go-mcjava/v778"
 	"github.com/google/uuid"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -64,14 +64,14 @@ func (p *Player) bossEvent(pk *packet.BossEvent) {
 				w.UUID(id)
 				w.VarInt(2)
 				w.Float32(nb.health)
-				p.send(v777.ClientboundPlayBossEvent, w)
+				p.send(v778.ClientboundPlayBossEvent, w)
 			}
 			if nb.title != b.title {
 				w := p.pk()
 				w.UUID(id)
 				w.VarInt(3)
 				writeText(w, nb.title)
-				p.send(v777.ClientboundPlayBossEvent, w)
+				p.send(v778.ClientboundPlayBossEvent, w)
 			}
 			if nb.colour != b.colour || nb.style != b.style {
 				w := p.pk()
@@ -79,7 +79,7 @@ func (p *Player) bossEvent(pk *packet.BossEvent) {
 				w.VarInt(4)
 				w.VarInt(nb.colour)
 				w.VarInt(nb.style)
-				p.send(v777.ClientboundPlayBossEvent, w)
+				p.send(v778.ClientboundPlayBossEvent, w)
 			}
 			*b = *nb
 			return
@@ -93,7 +93,7 @@ func (p *Player) bossEvent(pk *packet.BossEvent) {
 		w.VarInt(nb.colour)
 		w.VarInt(nb.style)
 		w.Byte(0) // flags
-		p.send(v777.ClientboundPlayBossEvent, w)
+		p.send(v778.ClientboundPlayBossEvent, w)
 	case packet.BossEventHide:
 		if b != nil {
 			delete(p.ents.bosses, pk.BossEntityUniqueID)
@@ -106,7 +106,7 @@ func (p *Player) bossEvent(pk *packet.BossEvent) {
 			w.UUID(bossUUID(pk.BossEntityUniqueID))
 			w.VarInt(2)
 			w.Float32(b.health)
-			p.send(v777.ClientboundPlayBossEvent, w)
+			p.send(v778.ClientboundPlayBossEvent, w)
 		}
 	case packet.BossEventTitle:
 		if b != nil {
@@ -115,7 +115,7 @@ func (p *Player) bossEvent(pk *packet.BossEvent) {
 			w.UUID(bossUUID(pk.BossEntityUniqueID))
 			w.VarInt(3)
 			writeText(w, b.title)
-			p.send(v777.ClientboundPlayBossEvent, w)
+			p.send(v778.ClientboundPlayBossEvent, w)
 		}
 	case packet.BossEventAppearanceProperties, packet.BossEventTexture:
 		if b != nil {
@@ -128,7 +128,7 @@ func (p *Player) bossEvent(pk *packet.BossEvent) {
 			w.VarInt(4)
 			w.VarInt(b.colour)
 			w.VarInt(b.style)
-			p.send(v777.ClientboundPlayBossEvent, w)
+			p.send(v778.ClientboundPlayBossEvent, w)
 		}
 	}
 }
@@ -137,7 +137,7 @@ func (p *Player) sendBossRemove(id int64) {
 	w := p.pk()
 	w.UUID(bossUUID(id))
 	w.VarInt(1)
-	p.send(v777.ClientboundPlayBossEvent, w)
+	p.send(v778.ClientboundPlayBossEvent, w)
 }
 
 func clamp01(v float32) float32 { return max(0, min(1, v)) }

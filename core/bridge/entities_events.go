@@ -4,7 +4,7 @@ import (
 	"math"
 	"time"
 
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
+	"github.com/ezchr/go-mcjava/v778"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -97,7 +97,7 @@ func init() {
 		w.VarInt(item.id)
 		w.VarInt(taker)
 		w.VarInt(int32(max(1, item.item.Count)))
-		p.send(v777.ClientboundPlayTakeItemEntity, w)
+		p.send(v778.ClientboundPlayTakeItemEntity, w)
 	})
 	OnBedrock(packet.IDMobEffect, (*Player).mobEffect)
 	OnBedrock(packet.IDSetActorLink, func(p *Player, pk *packet.SetActorLink) { p.applyLink(pk.EntityLink) })
@@ -121,7 +121,7 @@ func init() {
 	respawnHooks = append(respawnHooks, func(p *Player) { clear(p.ents.effects) })
 
 	// Java -> Bedrock.
-	OnJava(v777.ServerboundPlayAttack, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayAttack, func(p *Player, r *wireReader) error {
 		target := r.VarInt()
 		if r.Err != nil || p.rem == nil {
 			return r.Err
@@ -134,14 +134,14 @@ func init() {
 			p.useFrame(e, true)
 			return nil
 		}
-		if p.ver().Native() {
+		if !p.is262() {
 			// 26.2 sends swing for every swing (config.go); 26.3 only the attack.
 			p.Write(&packet.Animate{ActionType: packet.AnimateActionSwingArm, EntityRuntimeID: p.rem.gd.EntityRuntimeID})
 		}
 		p.useOnEntity(e, protocol.UseItemOnEntityActionAttack, mgl32.Vec3{})
 		return nil
 	})
-	OnJava(v777.ServerboundPlayInteract, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayInteract, func(p *Player, r *wireReader) error {
 		target := r.VarInt()
 		hand := r.VarInt()
 		cx, cy, cz := r.LpVec3()
@@ -160,7 +160,7 @@ func init() {
 		p.useOnEntity(e, protocol.UseItemOnEntityActionInteract, mgl32.Vec3{float32(cx), float32(cy), float32(cz)})
 		return nil
 	})
-	OnJava(v777.ServerboundPlayPlayerInput, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayPlayerInput, func(p *Player, r *wireReader) error {
 		sneak := r.Byte()&keyShift != 0
 		if r.Err != nil {
 			return r.Err
@@ -172,7 +172,7 @@ func init() {
 		p.ents.rideSneak = sneak
 		return nil
 	})
-	OnJava(v777.ServerboundPlayMoveVehicle, func(p *Player, r *wireReader) error {
+	OnJava(v778.ServerboundPlayMoveVehicle, func(p *Player, r *wireReader) error {
 		x, y, z := r.Float64(), r.Float64(), r.Float64()
 		yaw, pitch := r.Float32(), r.Float32()
 		r.Bool() // on ground
@@ -245,7 +245,7 @@ func init() {
 		w.Float64(at[2])
 		w.Float32(yaw)
 		w.Float32(pitch)
-		p.send(v777.ClientboundPlayMoveVehicle, w)
+		p.send(v778.ClientboundPlayMoveVehicle, w)
 		p.mv.pos = at
 	})
 }
@@ -302,12 +302,12 @@ func (p *Player) sendHurt(id int32) {
 	w.VarInt(0) // no cause entity
 	w.VarInt(0) // no direct entity
 	w.Bool(false)
-	p.send(v777.ClientboundPlayDamageEvent, w)
+	p.send(v778.ClientboundPlayDamageEvent, w)
 }
 
 // sendSwing swings an entity's arm (26.3 swing_animation; 26.2 animate 0 or 3).
 func (p *Player) sendSwing(id int32, offHand bool) {
-	if !p.ver().Native() {
+	if p.is262() {
 		w := p.pk()
 		w.VarInt(id)
 		if offHand {
@@ -315,7 +315,7 @@ func (p *Player) sendSwing(id int32, offHand bool) {
 		} else {
 			w.Byte(0)
 		}
-		p.send(v777.ClientboundPlayAnimate, w)
+		p.send(v778.ClientboundPlayAnimate, w)
 		return
 	}
 	w := p.pk()
@@ -327,19 +327,19 @@ func (p *Player) sendSwing(id int32, offHand bool) {
 	}
 	w.VarInt(1) // SwingAnimationType.WHACK
 	w.VarInt(6) // ticks
-	p.send(v777.ClientboundPlaySwingAnimation, w)
+	p.send(v778.ClientboundPlaySwingAnimation, w)
 }
 
 // sendAnimate sends animate (26.3: 0 wake up, 1 critical hit, 2 magic critical hit; 26.2 numbers
 // them 2, 4, 5).
 func (p *Player) sendAnimate(id int32, action byte) {
-	if !p.ver().Native() {
+	if p.is262() {
 		action = [...]byte{2, 4, 5}[action]
 	}
 	w := p.pk()
 	w.VarInt(id)
 	w.Byte(action)
-	p.send(v777.ClientboundPlayAnimate, w)
+	p.send(v778.ClientboundPlayAnimate, w)
 }
 
 // mobEffect shows the player's own effects.
@@ -362,7 +362,7 @@ func (p *Player) mobEffect(pk *packet.MobEffect) {
 		w := p.pk()
 		w.VarInt(SelfEntityID)
 		w.VarInt(id)
-		p.send(v777.ClientboundPlayRemoveMobEffect, w)
+		p.send(v778.ClientboundPlayRemoveMobEffect, w)
 	}
 }
 
@@ -401,7 +401,7 @@ func (p *Player) sendEffect(bedrock int32, ef selfEffect) {
 	w.VarInt(ef.amplifier)
 	w.VarInt(dur)
 	w.Byte(flags)
-	p.send(v777.ClientboundPlayUpdateMobEffect, w)
+	p.send(v778.ClientboundPlayUpdateMobEffect, w)
 }
 
 // applyLink applies an entity link: someone getting on or off a vehicle.
@@ -456,7 +456,7 @@ func (p *Player) sendPassengers(v *entity) {
 	if v.tag.display != 0 {
 		w.VarInt(v.tag.display)
 	}
-	p.send(v777.ClientboundPlaySetPassengers, w)
+	p.send(v778.ClientboundPlaySetPassengers, w)
 }
 
 // entityHeldItem, when set, gives the hotbar slot and item the player holds, for transactions

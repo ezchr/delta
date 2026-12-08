@@ -3,8 +3,8 @@ package bridge
 import (
 	"javabridge/core/internal/javapack"
 
-	jitem "github.com/df-mc/dragonfly/server/java/protocol/item"
-	v777 "github.com/df-mc/dragonfly/server/java/protocol/v777"
+	jitem "github.com/ezchr/go-mcjava/item"
+	"github.com/ezchr/go-mcjava/v778"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -155,7 +155,7 @@ func (p *Player) addModelActor(pk *packet.AddActor) {
 		w.Angle(0)
 		w.Angle(0)
 		w.VarInt(0)
-		p.send(v777.ClientboundPlayAddEntity, w)
+		p.send(v778.ClientboundPlayAddEntity, w)
 		p.sendHitboxData(me)
 		p.ents.byJava[me.hitbox] = e
 		e.tag.display = me.hitbox // rides the display (sendPassengers sends it with the riders)
@@ -196,7 +196,7 @@ func (p *Player) sendModelData(e *entity, me *modelEntity, full bool) {
 	w.Float32(s)
 	w.Float32(s)
 	w.Byte(0xff)
-	p.send(v777.ClientboundPlaySetEntityData, w)
+	p.send(v778.ClientboundPlaySetEntityData, w)
 }
 
 // sendHitboxData sizes the interaction entity as the Bedrock bounding box.
@@ -216,7 +216,7 @@ func (p *Player) sendHitboxData(me *modelEntity) {
 	w.VarInt(serBool)
 	w.Bool(true)
 	w.Byte(0xff)
-	p.send(v777.ClientboundPlaySetEntityData, w)
+	p.send(v778.ClientboundPlaySetEntityData, w)
 }
 
 // dropModelEntity removes a custom entity's hitbox (the display goes with the actor).
@@ -236,5 +236,5 @@ func (p *Player) dropModelEntity(rid uint64) {
 	w := p.pk()
 	w.VarInt(1)
 	w.VarInt(me.hitbox)
-	p.send(v777.ClientboundPlayRemoveEntities, w)
+	p.send(v778.ClientboundPlayRemoveEntities, w)
 }
