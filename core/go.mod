@@ -18,7 +18,7 @@ require (
 	github.com/df-mc/go-xsapi/v2 v2.0.3 // indirect
 	github.com/df-mc/jsonc v1.0.5 // indirect
 	github.com/df-mc/worldupgrader v1.0.22 // indirect
-	github.com/ezchr/go-mcjava v0.0.0-00010101000000-000000000000
+	github.com/ezchr/go-mcjava v0.2.0
 	github.com/go-jose/go-jose/v4 v4.1.4 // indirect
 	github.com/klauspost/compress v1.18.4 // indirect
 	github.com/pion/datachannel v1.6.3 // indirect
@@ -50,5 +50,3 @@ require (
 replace github.com/df-mc/dragonfly => ./third_party/dragonfly
 
 replace github.com/sandertv/gophertunnel => ./third_party/gophertunnel
-
-replace github.com/ezchr/go-mcjava => /root/javaproto/go-mcjava-264
