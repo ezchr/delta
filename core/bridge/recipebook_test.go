@@ -7,7 +7,7 @@ import (
 
 	jitem "github.com/ezchr/go-mcjava/item"
 	jrecipe "github.com/ezchr/go-mcjava/recipe"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -253,8 +253,8 @@ func TestPlaceRecipe(t *testing.T) {
 	w.auth[hb(0)] = qmStack(10, 3, 1)
 	w.auth[hb(1)] = qmStack(12, 2, 2)
 	w.sendRecipeBook()
-	if out := takeJava(p); countJava(out, v777.ClientboundPlayRecipeBookAdd) != 1 {
-		t.Fatalf("%d recipe_book_add packets", countJava(out, v777.ClientboundPlayRecipeBookAdd))
+	if out := takeJava(p); countJava(out, latest.ClientboundPlayRecipeBookAdd) != 1 {
+		t.Fatalf("%d recipe_book_add packets", countJava(out, latest.ClientboundPlayRecipeBookAdd))
 	}
 
 	w.placeRecipe(jrecipe.PlaceRecipe{Container: 1, Recipe: 0})
@@ -267,8 +267,8 @@ func TestPlaceRecipe(t *testing.T) {
 	if w.result == nil || w.result.rc.id != 101 {
 		t.Error("the grid does not make the pickaxe")
 	}
-	if out := takeJava(p); countJava(out, v777.ClientboundPlayPlaceGhostRecipe) != 0 || countJava(out, v777.ClientboundPlayContainerSetContent) != 1 {
-		t.Errorf("after the click: %d ghost recipes, %d contents", countJava(out, v777.ClientboundPlayPlaceGhostRecipe), countJava(out, v777.ClientboundPlayContainerSetContent))
+	if out := takeJava(p); countJava(out, latest.ClientboundPlayPlaceGhostRecipe) != 0 || countJava(out, latest.ClientboundPlayContainerSetContent) != 1 {
+		t.Errorf("after the click: %d ghost recipes, %d contents", countJava(out, latest.ClientboundPlayPlaceGhostRecipe), countJava(out, latest.ClientboundPlayContainerSetContent))
 	}
 
 	// The crafting table next: the grid's planks go back, but there are three and it takes four,
@@ -281,11 +281,11 @@ func TestPlaceRecipe(t *testing.T) {
 		t.Errorf("the grid was not emptied: %s", w.describeInventory())
 	}
 	out := takeJava(p)
-	if countJava(out, v777.ClientboundPlayPlaceGhostRecipe) != 1 {
-		t.Fatalf("%d ghost recipes", countJava(out, v777.ClientboundPlayPlaceGhostRecipe))
+	if countJava(out, latest.ClientboundPlayPlaceGhostRecipe) != 1 {
+		t.Fatalf("%d ghost recipes", countJava(out, latest.ClientboundPlayPlaceGhostRecipe))
 	}
 	for _, pk := range out {
-		if pk.id == v777.ClientboundPlayPlaceGhostRecipe {
+		if pk.id == latest.ClientboundPlayPlaceGhostRecipe {
 			r := wire.NewReader(pk.w.B)
 			container, d := jrecipe.ReadPlaceGhost(r, nil)
 			if r.Err != nil || container != 1 || d.Kind != jrecipe.CraftingShaped || d.Width != 2 {

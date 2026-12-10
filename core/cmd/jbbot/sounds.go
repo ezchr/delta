@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 )
 
@@ -21,7 +21,7 @@ import (
 
 var soundNames = func() map[int32]string {
 	m := map[int32]string{}
-	for k, v := range v777.Builtin["minecraft:sound_event"] {
+	for k, v := range latest.Builtin["minecraft:sound_event"] {
 		m[v] = strings.TrimPrefix(k, "minecraft:")
 	}
 	return m
@@ -86,7 +86,7 @@ func readParticleOptions(r *wire.Reader) (string, string) {
 func init() {
 	extraHandlers = append(extraHandlers, func(b *bot, id int32, r *wire.Reader) bool {
 		switch id {
-		case v777.ClientboundPlaySound:
+		case latest.ClientboundPlaySound:
 			name := readSoundHolder(r)
 			src := r.VarInt()
 			x, y, z := float64(r.Int32())/8, float64(r.Int32())/8, float64(r.Int32())/8
@@ -95,7 +95,7 @@ func init() {
 			sndCounts["sound "+name]++
 			log.Printf("SOUND %s %s at %.1f %.1f %.1f vol %.2f pitch %.2f (%.1f away)", name, srcName(src), x, y, z, vol, pitch,
 				dist([3]float64{x, y, z}, b.pos))
-		case v777.ClientboundPlaySoundEntity:
+		case latest.ClientboundPlaySoundEntity:
 			name := readSoundHolder(r)
 			src := r.VarInt()
 			eid := r.VarInt()
@@ -109,7 +109,7 @@ func init() {
 			}
 			sndCounts["sound "+name]++
 			log.Printf("SOUND %s %s on %d (%s) vol %.2f pitch %.2f", name, srcName(src), eid, typ, vol, pitch)
-		case v777.ClientboundPlayStopSound:
+		case latest.ClientboundPlayStopSound:
 			f := r.Byte()
 			src, name := "any", "any"
 			if f&1 != 0 {
@@ -119,7 +119,7 @@ func init() {
 				name = r.String(32767)
 			}
 			log.Printf("STOP SOUND %s %s", src, name)
-		case v777.ClientboundPlayLevelParticles:
+		case latest.ClientboundPlayLevelParticles:
 			name, opt := readParticleOptions(r)
 			r.Bool()
 			r.Bool()
@@ -130,7 +130,7 @@ func init() {
 			r.VarInt()
 			sndCounts["particle "+name]++
 			log.Printf("PARTICLE %s %s at %.1f %.1f %.1f spread %.2f %.2f %.2f speed %.2f count %d", name, opt, x, y, z, dx, dy, dz, sx, n)
-		case v777.ClientboundPlayLevelEvent:
+		case latest.ClientboundPlayLevelEvent:
 			t := r.Int32()
 			x, y, z := r.Position()
 			data := r.Int32()

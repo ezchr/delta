@@ -13,7 +13,7 @@ import (
 	"strings"
 
 	"github.com/ezchr/go-mcjava/text"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 )
 
@@ -555,7 +555,7 @@ func (p *Player) showLayoutForm(formID uint32, bf *bedrockForm) bool {
 		}
 		w := p.pk()
 		writeLayoutDialog(w, v, int32(formID), p.formIcon)
-		p.send(v777.ClientboundPlayShowDialog, w)
+		p.send(latest.ClientboundPlayShowDialog, w)
 		p.log.Debug("form shown by a layout adapter", "id", formID, "layout", r.cfg.Name, "cells", len(v.cells), "columns", v.columns)
 		return true
 	}

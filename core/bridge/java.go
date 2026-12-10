@@ -6,14 +6,14 @@ import (
 	"time"
 
 	jserver "github.com/ezchr/go-mcjava/server"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
 )
 
 // JavaConn is the Java client's connection in the play state. Packets are queued (never blocking
 // the caller, which may hold the player lock) and written by one goroutine in bursts, as
-// javasession does. Every packet is written with its 26.3 (v777) id; the writer remaps it for the
+// javasession does. Every packet is written with its newest protocol's (go-mcjava/latest) id; the writer remaps it for the
 // client's version.
 type JavaConn struct {
 	log  *slog.Logger
@@ -57,7 +57,7 @@ func (c *JavaConn) Packet() *wire.Writer {
 	return w
 }
 
-// Queue sends a packet built with Packet (id is the v777 id).
+// Queue sends a packet built with Packet (id is the newest protocol's, from go-mcjava/latest).
 func (c *JavaConn) Queue(id int32, w *wire.Writer) {
 	select {
 	case <-c.closed:
@@ -124,7 +124,7 @@ func (c *JavaConn) writeLoop() {
 	}
 }
 
-// javaPacket is one packet read from the client, with its v777 id (-1: a packet of an older
+// javaPacket is one packet read from the client, with its newest-protocol id (-1: a packet of an older
 // version that 26.3 does not have; legacyID is then its own id).
 type javaPacket struct {
 	id, legacyID int32
@@ -156,6 +156,6 @@ func (c *JavaConn) readLoop(ch chan<- javaPacket, done <-chan struct{}) {
 func (c *JavaConn) Disconnect(reason string) {
 	w := c.Packet()
 	writeText(w, reason)
-	c.Queue(v777.ClientboundPlayDisconnect, w)
+	c.Queue(latest.ClientboundPlayDisconnect, w)
 	c.Close()
 }

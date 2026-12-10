@@ -19,7 +19,7 @@ import (
 	"time"
 
 	jitem "github.com/ezchr/go-mcjava/item"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 )
 
@@ -44,7 +44,7 @@ type botEntity struct {
 
 var entityNames = func() map[int32]string {
 	m := map[int32]string{}
-	for n, id := range v777.Builtin["minecraft:entity_type"] {
+	for n, id := range latest.Builtin["minecraft:entity_type"] {
 		m[id] = strings.TrimPrefix(n, "minecraft:")
 	}
 	return m
@@ -52,7 +52,7 @@ var entityNames = func() map[int32]string {
 
 var itemNames = func() map[int32]string {
 	m := map[int32]string{}
-	for n, id := range v777.Builtin["minecraft:item"] {
+	for n, id := range latest.Builtin["minecraft:item"] {
 		m[id] = strings.TrimPrefix(n, "minecraft:")
 	}
 	return m
@@ -60,17 +60,17 @@ var itemNames = func() map[int32]string {
 
 var particleNames = func() map[int32]string {
 	m := map[int32]string{}
-	for n, id := range v777.Builtin["minecraft:particle_type"] {
+	for n, id := range latest.Builtin["minecraft:particle_type"] {
 		m[id] = strings.TrimPrefix(n, "minecraft:")
 	}
 	return m
 }()
 
-var particleEntityEffect = v777.Builtin["minecraft:particle_type"]["minecraft:entity_effect"]
+var particleEntityEffect = latest.Builtin["minecraft:particle_type"]["minecraft:entity_effect"]
 
 var attributeNames = func() map[int32]string {
 	m := map[int32]string{}
-	for n, id := range v777.Builtin["minecraft:attribute"] {
+	for n, id := range latest.Builtin["minecraft:attribute"] {
 		m[id] = strings.TrimPrefix(n, "minecraft:")
 	}
 	return m
@@ -78,7 +78,7 @@ var attributeNames = func() map[int32]string {
 
 var effectNames = func() map[int32]string {
 	m := map[int32]string{}
-	for n, id := range v777.Builtin["minecraft:mob_effect"] {
+	for n, id := range latest.Builtin["minecraft:mob_effect"] {
 		m[id] = strings.TrimPrefix(n, "minecraft:")
 	}
 	return m
@@ -105,7 +105,7 @@ func entErr(format string, a ...any) {
 func (b *bot) entityPacket(id int32, body []byte) {
 	r := wire.NewReader(body)
 	switch id {
-	case v777.ClientboundPlayLogin:
+	case latest.ClientboundPlayLogin:
 		clear(es.byID)
 		r.Int32()
 		r.Bool()
@@ -120,7 +120,7 @@ func (b *bot) entityPacket(id int32, body []byte) {
 		r.Bool()
 		r.VarInt()
 		es.dim = r.String(256)
-	case v777.ClientboundPlayRespawn:
+	case latest.ClientboundPlayRespawn:
 		// The Java client keeps its level (and entities) on a respawn into the same dimension.
 		r.VarInt()
 		dim := r.String(256)
@@ -129,7 +129,7 @@ func (b *bot) entityPacket(id int32, body []byte) {
 			clear(es.byID)
 		}
 		es.dim = dim
-	case v777.ClientboundPlayAddEntity:
+	case latest.ClientboundPlayAddEntity:
 		eid := r.VarInt()
 		r.UUID()
 		typ := r.VarInt()
@@ -149,7 +149,7 @@ func (b *bot) entityPacket(id int32, body []byte) {
 		es.byID[eid] = e
 		es.counts["add "+e.typ]++
 		log.Printf("ENT add %d %s at %.2f %.2f %.2f yaw %.0f data %d", eid, e.typ, x, y, z, yaw, data)
-	case v777.ClientboundPlayRemoveEntities:
+	case latest.ClientboundPlayRemoveEntities:
 		n := r.VarInt()
 		var ids []string
 		for i := int32(0); i < n && r.Err == nil; i++ {
@@ -166,12 +166,12 @@ func (b *bot) entityPacket(id int32, body []byte) {
 		if len(ids) > 0 {
 			log.Printf("ENT remove %s", strings.Join(ids, ", "))
 		}
-	case v777.ClientboundPlayMoveEntityPos, v777.ClientboundPlayMoveEntityPosRot:
+	case latest.ClientboundPlayMoveEntityPos, latest.ClientboundPlayMoveEntityPosRot:
 		eid := r.VarInt()
 		r.VarInt() // props
 		dx, dy, dz := r.Int16(), r.Int16(), r.Int16()
 		var yaw, pitch float32
-		if id == v777.ClientboundPlayMoveEntityPosRot {
+		if id == latest.ClientboundPlayMoveEntityPosRot {
 			yaw, pitch = r.Angle(), r.Angle()
 		}
 		if r.Err != nil || r.Len() != 0 {
@@ -188,12 +188,12 @@ func (b *bot) entityPacket(id int32, body []byte) {
 				e.pos[i] = float64(int64(math.Floor(e.pos[i]*4096+0.5))+int64(d)) / 4096
 			}
 		}
-		if id == v777.ClientboundPlayMoveEntityPosRot {
+		if id == latest.ClientboundPlayMoveEntityPosRot {
 			e.yaw, e.pitch = yaw, pitch
 		}
 		e.moves++
 		es.counts["move"]++
-	case v777.ClientboundPlayMoveEntityRot:
+	case latest.ClientboundPlayMoveEntityRot:
 		eid := r.VarInt()
 		r.Bool()
 		yaw, pitch := r.Angle(), r.Angle()
@@ -212,7 +212,7 @@ func (b *bot) entityPacket(id int32, body []byte) {
 			}
 		}
 		es.counts["rot"]++
-	case v777.ClientboundPlayEntityPositionSync:
+	case latest.ClientboundPlayEntityPositionSync:
 		eid := r.VarInt()
 		r.VarInt()
 		x, y, z := r.Float64(), r.Float64(), r.Float64()
@@ -229,20 +229,20 @@ func (b *bot) entityPacket(id int32, body []byte) {
 			entErr("sync of unknown entity %d", eid)
 		}
 		es.counts["sync"]++
-	case v777.ClientboundPlayRotateHead:
+	case latest.ClientboundPlayRotateHead:
 		eid := r.VarInt()
 		h := r.Angle()
 		if e := es.byID[eid]; e != nil {
 			e.head = h
 		}
 		es.counts["head"]++
-	case v777.ClientboundPlaySetEntityMotion:
+	case latest.ClientboundPlaySetEntityMotion:
 		eid := r.VarInt()
 		r.LpVec3()
 		if eid != 1 {
 			es.counts["motion"]++
 		}
-	case v777.ClientboundPlaySetEntityData:
+	case latest.ClientboundPlaySetEntityData:
 		eid := r.VarInt()
 		e := es.byID[eid]
 		var parts []string
@@ -284,7 +284,7 @@ func (b *bot) entityPacket(id int32, body []byte) {
 			}
 			log.Printf("ENT data %d %s: %s", eid, typ, strings.Join(parts, " "))
 		}
-	case v777.ClientboundPlaySetEquipment:
+	case latest.ClientboundPlaySetEquipment:
 		eid := r.VarInt()
 		var parts []string
 		for r.Err == nil {
@@ -309,7 +309,7 @@ func (b *bot) entityPacket(id int32, body []byte) {
 		}
 		es.counts["equipment"]++
 		log.Printf("ENT equipment %d: %s", eid, strings.Join(parts, " "))
-	case v777.ClientboundPlayEntityEvent:
+	case latest.ClientboundPlayEntityEvent:
 		eid := r.Int32()
 		ev := r.Byte()
 		es.counts[fmt.Sprintf("event %d", ev)]++
@@ -317,7 +317,7 @@ func (b *bot) entityPacket(id int32, body []byte) {
 		if e := es.byID[eid]; e != nil && ev == 3 {
 			e.dead = true
 		}
-	case v777.ClientboundPlayDamageEvent:
+	case latest.ClientboundPlayDamageEvent:
 		eid := r.VarInt()
 		r.VarInt()
 		r.VarInt()
@@ -332,15 +332,15 @@ func (b *bot) entityPacket(id int32, body []byte) {
 		}
 		es.counts["hurt"]++
 		log.Printf("ENT hurt %d", eid)
-	case v777.ClientboundPlaySwingAnimation:
+	case latest.ClientboundPlaySwingAnimation:
 		eid := r.VarInt()
 		es.counts["swing"]++
 		log.Printf("ENT swing %d", eid)
-	case v777.ClientboundPlayAnimate:
+	case latest.ClientboundPlayAnimate:
 		eid := r.VarInt()
 		a := r.Byte()
 		log.Printf("ENT animate %d action %d", eid, a)
-	case v777.ClientboundPlaySetPassengers:
+	case latest.ClientboundPlaySetPassengers:
 		eid := r.VarInt()
 		n := r.VarInt()
 		var ps []int32
@@ -353,9 +353,9 @@ func (b *bot) entityPacket(id int32, body []byte) {
 		ridePassengers(eid, ps) // ride.go
 		es.counts["passengers"]++
 		log.Printf("ENT passengers of %d: %v", eid, ps)
-	case v777.ClientboundPlaySetEntityLink:
+	case latest.ClientboundPlaySetEntityLink:
 		log.Printf("ENT leash %d -> %d", r.Int32(), r.Int32())
-	case v777.ClientboundPlayUpdateAttributes:
+	case latest.ClientboundPlayUpdateAttributes:
 		eid := r.VarInt()
 		var parts []string
 		for n := r.VarInt(); n > 0 && r.Err == nil; n-- {
@@ -392,7 +392,7 @@ func (b *bot) entityPacket(id int32, body []byte) {
 			es.counts["attributes"]++
 			log.Printf("ENT attributes %d %s: %s", eid, typ, strings.Join(parts, " "))
 		}
-	case v777.ClientboundPlaySetPlayerTeam:
+	case latest.ClientboundPlaySetPlayerTeam:
 		name := r.String(32767)
 		method := r.Byte()
 		var desc string
@@ -422,11 +422,11 @@ func (b *bot) entityPacket(id int32, body []byte) {
 		}
 		es.counts["team"]++
 		log.Printf("TEAM %s method %d %s", name, method, desc)
-	case v777.ClientboundPlayTakeItemEntity:
+	case latest.ClientboundPlayTakeItemEntity:
 		item, taker, n := r.VarInt(), r.VarInt(), r.VarInt()
 		es.counts["pickup"]++
 		log.Printf("ENT pickup item %d by %d (%d)", item, taker, n)
-	case v777.ClientboundPlayUpdateMobEffect:
+	case latest.ClientboundPlayUpdateMobEffect:
 		eid := r.VarInt()
 		eff := r.VarInt()
 		amp := r.VarInt()
@@ -437,11 +437,11 @@ func (b *bot) entityPacket(id int32, body []byte) {
 		}
 		es.counts["effect"]++
 		log.Printf("ENT effect on %d: %s amp %d dur %d flags %#x", eid, effectNames[eff], amp, dur, fl)
-	case v777.ClientboundPlayRemoveMobEffect:
+	case latest.ClientboundPlayRemoveMobEffect:
 		eid := r.VarInt()
 		eff := r.VarInt()
 		log.Printf("ENT effect removed on %d: %s", eid, effectNames[eff])
-	case v777.ClientboundPlayPlayerInfoUpdate:
+	case latest.ClientboundPlayPlayerInfoUpdate:
 		actions := r.Byte()
 		n := r.VarInt()
 		for i := int32(0); i < n && r.Err == nil; i++ {
@@ -488,7 +488,7 @@ func (b *bot) entityPacket(id int32, body []byte) {
 		if r.Err != nil || r.Len() != 0 {
 			entErr("player_info_update: %v, %d left", r.Err, r.Len())
 		}
-	case v777.ClientboundPlayBossEvent:
+	case latest.ClientboundPlayBossEvent:
 		r.UUID()
 		action := r.VarInt()
 		if action == 0 {
@@ -499,7 +499,7 @@ func (b *bot) entityPacket(id int32, body []byte) {
 		} else {
 			log.Printf("ENT bossbar action %d", action)
 		}
-	case v777.ClientboundPlayPlayerInfoRemove:
+	case latest.ClientboundPlayPlayerInfoRemove:
 		n := r.VarInt()
 		for i := int32(0); i < n && r.Err == nil; i++ {
 			u := r.UUID()
@@ -771,7 +771,7 @@ func (b *bot) entityStep(cur []string) (time.Duration, bool) {
 				w := &wire.Writer{}
 				w.VarInt(id)
 				if cur[0] == "attack" {
-					b.write(v777.ServerboundPlayAttack, w)
+					b.write(latest.ServerboundPlayAttack, w)
 				} else {
 					w.VarInt(0)
 					y := 0.9
@@ -780,7 +780,7 @@ func (b *bot) entityStep(cur []string) (time.Duration, bool) {
 					}
 					w.LpVec3(0, y, 0)
 					w.Bool(false)
-					b.write(v777.ServerboundPlayInteract, w)
+					b.write(latest.ServerboundPlayInteract, w)
 				}
 				time.Sleep(600 * time.Millisecond)
 			}

@@ -4,7 +4,7 @@ import (
 	"bytes"
 
 	jitem "github.com/ezchr/go-mcjava/item"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/sandertv/gophertunnel/minecraft/nbt"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
@@ -45,7 +45,7 @@ var (
 func init() {
 	stationTypes[protocol.ContainerTypeTrade] = true // no content of its own: the inputs are UI slots
 	OnBedrock(packet.IDUpdateTrade, (*Player).updateTrade)
-	OnJava(v777.ServerboundPlaySelectTrade, func(p *Player, r *wireReader) error {
+	OnJava(latest.ServerboundPlaySelectTrade, func(p *Player, r *wireReader) error {
 		i := int(r.VarInt())
 		if r.Err != nil || p.rem == nil || p.inWaiting {
 			return r.Err
@@ -185,7 +185,7 @@ func (w *Windows) sendOffers() {
 	wr.VarInt(xp)
 	wr.Bool(!tw.trader)
 	wr.Bool(!tw.trader)
-	p.send(v777.ClientboundPlayMerchantOffers, wr)
+	p.send(latest.ClientboundPlayMerchantOffers, wr)
 }
 
 // pays reports whether a payment slot holds the price.

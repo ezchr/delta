@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 )
 
@@ -53,7 +53,7 @@ func packObserve(b *bot, id int32, r *wire.Reader) bool {
 
 func packHandle(b *bot, id int32, r *wire.Reader) bool {
 	switch id {
-	case v777.ClientboundPlayResourcePackPop:
+	case latest.ClientboundPlayResourcePackPop:
 		if r.Bool() {
 			u := r.UUID()
 			log.Printf("PACK POP %x", u)
@@ -61,7 +61,7 @@ func packHandle(b *bot, id int32, r *wire.Reader) bool {
 			log.Printf("PACK POP all")
 		}
 		return true
-	case v777.ClientboundPlayResourcePackPush:
+	case latest.ClientboundPlayResourcePackPush:
 		u := r.UUID()
 		url := r.String(32767)
 		hash := r.String(40)
@@ -79,7 +79,7 @@ func packStatus(b *bot, u [16]byte, status int32) {
 	w.UUID(u)
 	w.VarInt(status)
 	b.mu.Lock()
-	b.write(v777.ServerboundPlayResourcePack, w)
+	b.write(latest.ServerboundPlayResourcePack, w)
 	b.mu.Unlock()
 }
 

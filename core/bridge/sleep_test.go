@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/go-gl/mathgl/mgl32"
@@ -68,7 +68,7 @@ func readSleepData(t *testing.T, w *wire.Writer) sleepData {
 func selfSleepData(t *testing.T, out []outPacket) (sleepData, bool) {
 	t.Helper()
 	for _, o := range out {
-		if o.id == v777.ClientboundPlaySetEntityData {
+		if o.id == latest.ClientboundPlaySetEntityData {
 			if d := readSleepData(t, o.w); d.id == SelfEntityID {
 				return d, true
 			}
@@ -81,7 +81,7 @@ func selfSleepData(t *testing.T, out []outPacket) (sleepData, bool) {
 func positions(out []outPacket) [][4]float64 {
 	var ps [][4]float64
 	for _, o := range out {
-		if o.id != v777.ClientboundPlayPlayerPosition {
+		if o.id != latest.ClientboundPlayPlayerPosition {
 			continue
 		}
 		r := wire.NewReader(o.w.B)
@@ -167,7 +167,7 @@ func TestSleepSelf(t *testing.T) {
 		p.rem.testOut = nil
 
 		// Leave Bed: player_command STOP_SLEEPING.
-		javaIn(t, p, v777.ServerboundPlayPlayerCommand, func(w *wire.Writer) {
+		javaIn(t, p, latest.ServerboundPlayPlayerCommand, func(w *wire.Writer) {
 			w.VarInt(SelfEntityID)
 			w.VarInt(0)
 			w.VarInt(0)
@@ -184,7 +184,7 @@ func TestSleepSelf(t *testing.T) {
 		out := take()
 		var wakes []int32
 		for _, o := range out {
-			if o.id == v777.ClientboundPlayAnimate {
+			if o.id == latest.ClientboundPlayAnimate {
 				r := wire.NewReader(o.w.B)
 				if r.VarInt() == SelfEntityID {
 					wakes = append(wakes, int32(r.Byte()))
@@ -238,7 +238,7 @@ func TestSleepOtherPlayer(t *testing.T) {
 		}
 		var data sleepData
 		for _, o := range take() {
-			if o.id == v777.ClientboundPlaySetEntityData {
+			if o.id == latest.ClientboundPlaySetEntityData {
 				if d := readSleepData(t, o.w); d.id == p.ents.shown[200].id && d.pose >= 0 {
 					data = d
 				}
@@ -262,7 +262,7 @@ func TestSleepOtherPlayer(t *testing.T) {
 		}
 		synced := false
 		for _, o := range take() {
-			synced = synced || o.id == v777.ClientboundPlayEntityPositionSync
+			synced = synced || o.id == latest.ClientboundPlayEntityPositionSync
 		}
 		if !synced {
 			t.Fatalf("%d: the lying player's position was not sent again", v.Protocol)
@@ -280,7 +280,7 @@ func TestSleepOtherPlayer(t *testing.T) {
 		}
 		wake := false
 		for _, o := range take() {
-			if o.id == v777.ClientboundPlayAnimate {
+			if o.id == latest.ClientboundPlayAnimate {
 				r := wire.NewReader(o.w.B)
 				wake = wake || r.VarInt() == p.ents.shown[201].id
 			}

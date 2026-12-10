@@ -10,7 +10,7 @@ import (
 	"github.com/df-mc/dragonfly/server/block/cube"
 	"github.com/df-mc/dragonfly/server/world/chunk"
 	jchunk "github.com/ezchr/go-mcjava/chunk"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -127,7 +127,7 @@ func TestVineColumn(t *testing.T) {
 	v := p.ver()
 	var got *jchunk.Column
 	for _, o := range take() {
-		if o.id == v777.ClientboundPlayLevelChunkWithLight {
+		if o.id == latest.ClientboundPlayLevelChunkWithLight {
 			got = &jchunk.Column{}
 			if err := jchunk.NewDecoder(v.BlockStates, v.Biomes).Decode(wire.NewReader(o.w.B), got); err != nil {
 				t.Fatal(err)
@@ -156,10 +156,10 @@ func sentBlocks(out []outPacket) map[cube.Pos]uint32 {
 	for _, o := range out {
 		r := wire.NewReader(o.w.B)
 		switch o.id {
-		case v777.ClientboundPlayBlockUpdate:
+		case latest.ClientboundPlayBlockUpdate:
 			x, y, z := r.Position()
 			m[cube.Pos{x, y, z}] = uint32(r.VarInt())
-		case v777.ClientboundPlaySectionBlocksUpdate:
+		case latest.ClientboundPlaySectionBlocksUpdate:
 			k := r.Int64()
 			sx, sz, sy := int(k>>42), int(k<<22>>42), int(k<<44>>44)
 			n := int(r.VarInt())

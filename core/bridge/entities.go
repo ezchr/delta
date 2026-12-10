@@ -2,7 +2,7 @@ package bridge
 
 import (
 	"github.com/df-mc/dragonfly/server/block/cube"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/google/uuid"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
@@ -131,7 +131,7 @@ func (e *Entities) reset() {
 		for _, id := range e.byRuntime {
 			w.VarInt(id)
 		}
-		e.p.send(v777.ClientboundPlayRemoveEntities, w)
+		e.p.send(latest.ClientboundPlayRemoveEntities, w)
 	}
 	clear(e.byRuntime)
 	clear(e.byUnique)

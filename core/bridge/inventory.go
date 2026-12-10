@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	jitem "github.com/ezchr/go-mcjava/item"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -277,7 +277,7 @@ func init() {
 		p.win.responses(pk.Responses)
 	})
 
-	OnJava(v777.ServerboundPlaySetCarriedItem, func(p *Player, r *wireReader) error {
+	OnJava(latest.ServerboundPlaySetCarriedItem, func(p *Player, r *wireReader) error {
 		slot := int(r.Int16())
 		if r.Err != nil || slot < 0 || slot > 8 || p.rem == nil {
 			return r.Err
@@ -299,7 +299,7 @@ func init() {
 		})
 		return nil
 	})
-	OnJava(v777.ServerboundPlayContainerClick, func(p *Player, r *wireReader) error {
+	OnJava(latest.ServerboundPlayContainerClick, func(p *Player, r *wireReader) error {
 		window := r.VarInt()
 		r.VarInt() // state id
 		slot := int(r.Int16())
@@ -327,7 +327,7 @@ func init() {
 		}
 		return nil
 	})
-	OnJava(v777.ServerboundPlaySetCreativeModeSlot, func(p *Player, r *wireReader) error {
+	OnJava(latest.ServerboundPlaySetCreativeModeSlot, func(p *Player, r *wireReader) error {
 		slot := int(r.Int16())
 		var js jitem.Stack
 		js.DecodeUntrustedFor(r, p.win.proto())
@@ -369,7 +369,7 @@ func init() {
 func (p *Player) sendHeldSlot(slot int) {
 	wr := p.pk()
 	wr.VarInt(int32(slot))
-	p.send(v777.ClientboundPlaySetHeldSlot, wr)
+	p.send(latest.ClientboundPlaySetHeldSlot, wr)
 }
 
 // HeldSlot is the selected hotbar slot. p.mu must be held.
@@ -414,7 +414,7 @@ func (w *Windows) sendSlot(k slotKey) {
 	if k == cursorKey {
 		wr := p.pk()
 		p.writeStack(wr, w.auth[k].Stack)
-		p.send(v777.ClientboundPlaySetCursorItem, wr)
+		p.send(latest.ClientboundPlaySetCursorItem, wr)
 		return
 	}
 	if i := w.javaSlot(k); i >= 0 {
@@ -423,14 +423,14 @@ func (w *Windows) sendSlot(k slotKey) {
 		wr.VarInt(w.nextState())
 		wr.Int16(int16(i))
 		p.writeStack(wr, w.slotStack(k))
-		p.send(v777.ClientboundPlayContainerSetSlot, wr)
+		p.send(latest.ClientboundPlayContainerSetSlot, wr)
 		return
 	}
 	if i := playerIndex(k); i >= 0 {
 		wr := p.pk()
 		wr.VarInt(int32(i))
 		p.writeStack(wr, w.auth[k].Stack)
-		p.send(v777.ClientboundPlaySetPlayerInventory, wr)
+		p.send(latest.ClientboundPlaySetPlayerInventory, wr)
 	}
 }
 
@@ -450,7 +450,7 @@ func (w *Windows) resync() {
 		p.writeStack(wr, w.slotStack(k))
 	}
 	p.writeStack(wr, w.auth[cursorKey].Stack)
-	p.send(v777.ClientboundPlayContainerSetContent, wr)
+	p.send(latest.ClientboundPlayContainerSetContent, wr)
 	if w.javaWindow() != 0 {
 		for _, k := range []slotKey{{protocol.ContainerArmor, 0}, {protocol.ContainerArmor, 1}, {protocol.ContainerArmor, 2},
 			{protocol.ContainerArmor, 3}, {protocol.ContainerOffhand, 0}} {

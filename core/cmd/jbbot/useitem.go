@@ -18,7 +18,7 @@ import (
 	"time"
 
 	jitem "github.com/ezchr/go-mcjava/item"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 )
 
@@ -107,7 +107,7 @@ func useTick(b *bot) {
 			w.Position(0, 0, 0)
 			w.Byte(0)
 			w.VarInt(0)
-			go b.write(v777.ServerboundPlayPlayerAction, w)
+			go b.write(latest.ServerboundPlayPlayerAction, w)
 			log.Printf("USE release after %d ticks", u.ticksUsing)
 		}
 	}
@@ -118,7 +118,7 @@ func useTick(b *bot) {
 		w.VarInt(binv.nextSeq())
 		w.Float32(b.yaw)
 		w.Float32(b.pitch)
-		go b.write(v777.ServerboundPlayUseItem, w)
+		go b.write(latest.ServerboundPlayUseItem, w)
 		u.sends++
 		n := heldName(held)
 		if alwaysEdible[n] || usedItems[n] || hungerFood[n] && b.food < 20 {
@@ -133,7 +133,7 @@ func usePacket(b *bot, id int32, body []byte) {
 	u := buse
 	r := wire.NewReader(body)
 	switch id {
-	case v777.ClientboundPlayEntityEvent:
+	case latest.ClientboundPlayEntityEvent:
 		if r.Int32() != 1 || r.Byte() != 9 {
 			return
 		}
@@ -146,7 +146,7 @@ func usePacket(b *bot, id int32, body []byte) {
 			}
 			u.using = false
 		}
-	case v777.ClientboundPlaySetEntityData:
+	case latest.ClientboundPlaySetEntityData:
 		if r.VarInt() != 1 {
 			return
 		}

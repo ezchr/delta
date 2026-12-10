@@ -13,7 +13,7 @@ import (
 
 	jchunk "github.com/ezchr/go-mcjava/chunk"
 	"github.com/ezchr/go-mcjava/text"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 )
 
@@ -35,7 +35,7 @@ var beTypes = []string{"banner", "barrel", "beacon", "beehive", "bell", "blast_f
 
 func beTypeName(id int32) string {
 	for _, n := range beTypes {
-		if v777.BuiltinID("minecraft:block_entity_type", "minecraft:"+n) == id {
+		if latest.BuiltinID("minecraft:block_entity_type", "minecraft:"+n) == id {
 			return n
 		}
 	}
@@ -163,15 +163,15 @@ func readNumberFormat(r *wire.Reader) string {
 func init() {
 	extraHandlers = append(extraHandlers, func(b *bot, id int32, r *wire.Reader) bool {
 		switch id {
-		case v777.ClientboundPlayBlockEntityData:
+		case latest.ClientboundPlayBlockEntityData:
 			x, y, z := r.Position()
 			t := r.VarInt()
 			log.Printf("BE DATA %d %d %d %s %s", x, y, z, beTypeName(t), readNBT(r))
-		case v777.ClientboundPlayBlockEvent:
+		case latest.ClientboundPlayBlockEvent:
 			x, y, z := r.Position()
 			a, p := r.Byte(), r.Byte()
 			log.Printf("BLOCK EVENT %d %d %d action %d param %d block %d", x, y, z, a, p, r.VarInt())
-		case v777.ClientboundPlaySetObjective:
+		case latest.ClientboundPlaySetObjective:
 			name := r.String(32767)
 			mode := r.Byte()
 			if mode == 1 {
@@ -185,12 +185,12 @@ func init() {
 			nf := readNumberFormat(r)
 			sbState.objectives[name] = disp
 			log.Printf("OBJECTIVE %s mode %d %s render %d format %s", name, mode, disp, rt, nf)
-		case v777.ClientboundPlaySetDisplayObjective:
+		case latest.ClientboundPlaySetDisplayObjective:
 			slot := r.VarInt()
 			name := r.String(32767)
 			sbState.display[slot] = name
 			log.Printf("DISPLAY slot %d = %q", slot, name)
-		case v777.ClientboundPlaySetScore:
+		case latest.ClientboundPlaySetScore:
 			holder, obj, val := r.String(32767), r.String(32767), r.VarInt()
 			shown := ""
 			if r.Bool() {
@@ -202,7 +202,7 @@ func init() {
 			}
 			sbState.scores[obj][holder] = sbScore{val, shown, nf}
 			log.Printf("SCORE %s %s = %d shown %s format %s", obj, holder, val, shown, nf)
-		case v777.ClientboundPlayResetScore:
+		case latest.ClientboundPlayResetScore:
 			holder := r.String(32767)
 			obj := ""
 			if r.Bool() {

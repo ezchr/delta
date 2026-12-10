@@ -3,7 +3,7 @@ package bridge
 import (
 	"testing"
 
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
@@ -25,7 +25,7 @@ func TestAnimOneShots(t *testing.T) {
 	take()
 	legs := func() (n int) {
 		for _, o := range take() {
-			if o.id != v777.ClientboundPlaySetEntityData {
+			if o.id != latest.ClientboundPlaySetEntityData {
 				continue
 			}
 			d := readDisplayData(t, o)

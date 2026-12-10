@@ -3,7 +3,7 @@ package bridge
 import (
 	"bytes"
 
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/sandertv/gophertunnel/minecraft/nbt"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
@@ -50,10 +50,10 @@ func init() {
 		w.invOpen = false
 	})
 	// The Java client asks for its mount's inventory with player_command open_inventory (riding).
-	OnJava(v777.ServerboundPlayPlayerCommand, func(p *Player, r *wireReader) error {
+	OnJava(latest.ServerboundPlayPlayerCommand, func(p *Player, r *wireReader) error {
 		r.VarInt()
 		action := r.VarInt()
-		if r.Err != nil || p.rem == nil || p.inWaiting || action != v777.PlayerCommandOpenInventory {
+		if r.Err != nil || p.rem == nil || p.inWaiting || action != latest.PlayerCommandOpenInventory {
 			return r.Err
 		}
 		if p.ents.ride.uniq != 0 {
@@ -129,7 +129,7 @@ func (w *Windows) showMount(c *window) bool {
 	wr.VarInt(c.jid)
 	wr.VarInt(int32(c.columns))
 	wr.Int32(jid)
-	p.send(v777.ClientboundPlayMountScreenOpen, wr)
+	p.send(latest.ClientboundPlayMountScreenOpen, wr)
 	p.log.Debug("mount screen", "window", c.bid, "columns", c.columns, "entity", jid)
 	w.resync()
 	return true

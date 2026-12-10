@@ -22,7 +22,7 @@ import (
 	"time"
 
 	jchunk "github.com/ezchr/go-mcjava/chunk"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 )
 
@@ -193,7 +193,7 @@ func jstat(b *bot, what string) {
 }
 
 func jsimPacket(b *bot, id int32, body []byte) {
-	if id == v777.ClientboundPlayPlayerAbilities {
+	if id == latest.ClientboundPlayPlayerAbilities {
 		r := &wire.Reader{B: body}
 		fl := r.Byte()
 		fs := r.Float32()
@@ -208,7 +208,7 @@ func jsimPacket(b *bot, id int32, body []byte) {
 		}
 		return
 	}
-	if id == v777.ClientboundPlaySetEntityData {
+	if id == latest.ClientboundPlaySetEntityData {
 		// Our own shared flags (entity data 0): the server may end the sprint (LocalPlayer reads
 		// isSprinting from them).
 		r := &wire.Reader{B: body}
@@ -220,7 +220,7 @@ func jsimPacket(b *bot, id int32, body []byte) {
 		}
 		return
 	}
-	if id != v777.ClientboundPlayUpdateAttributes {
+	if id != latest.ClientboundPlayUpdateAttributes {
 		return
 	}
 	r := &wire.Reader{B: body}
@@ -239,13 +239,13 @@ func jsimPacket(b *bot, id int32, body []byte) {
 			return
 		}
 		switch aid {
-		case v777.BuiltinID("minecraft:attribute", "minecraft:movement_speed"):
+		case latest.BuiltinID("minecraft:attribute", "minecraft:movement_speed"):
 			jsim.speedAttr = v
-		case v777.BuiltinID("minecraft:attribute", "minecraft:jump_strength"):
+		case latest.BuiltinID("minecraft:attribute", "minecraft:jump_strength"):
 			jsim.jumpAttr = v
-		case v777.BuiltinID("minecraft:attribute", "minecraft:gravity"):
+		case latest.BuiltinID("minecraft:attribute", "minecraft:gravity"):
 			jsim.gravAttr = v
-		case v777.BuiltinID("minecraft:attribute", "minecraft:step_height"):
+		case latest.BuiltinID("minecraft:attribute", "minecraft:step_height"):
 			jsim.stepAttr = v
 		}
 	}
@@ -416,17 +416,17 @@ func jsimPhysics(b *bot) bool {
 	b.mu.Lock()
 	if b.dead {
 		b.mu.Unlock()
-		b.write(v777.ServerboundPlayClientTickEnd, &wire.Writer{})
+		b.write(latest.ServerboundPlayClientTickEnd, &wire.Writer{})
 		return true
 	}
 	if b.chunks[[2]int32{int32(math.Floor(b.pos[0])) >> 4, int32(math.Floor(b.pos[2])) >> 4}] == nil {
 		b.mu.Unlock()
-		b.write(v777.ServerboundPlayClientTickEnd, &wire.Writer{})
+		b.write(latest.ServerboundPlayClientTickEnd, &wire.Writer{})
 		return true
 	}
 	if !b.loadedSent {
 		b.loadedSent = true
-		b.write(v777.ServerboundPlayPlayerLoaded, &wire.Writer{})
+		b.write(latest.ServerboundPlayPlayerLoaded, &wire.Writer{})
 	}
 	jsim.ticks++
 	keys := jsim.keys
@@ -612,13 +612,13 @@ func jsimPhysics(b *bot) bool {
 		} else {
 			w.Byte(0)
 		}
-		b.write(v777.ServerboundPlayPlayerAbilities, w)
+		b.write(latest.ServerboundPlayPlayerAbilities, w)
 	}
 	if sendKeys != jsim.sentKeys {
 		jsim.sentKeys = sendKeys
 		w := &wire.Writer{}
 		w.Byte(sendKeys)
-		b.write(v777.ServerboundPlayPlayerInput, w)
+		b.write(latest.ServerboundPlayPlayerInput, w)
 	}
 	if sendSprint != jsim.sentSprint {
 		jsim.sentSprint = sendSprint
@@ -642,7 +642,7 @@ func jsimPhysics(b *bot) bool {
 		fl |= 2
 	}
 	w.Byte(fl)
-	b.write(v777.ServerboundPlayMovePlayerPosRot, w)
-	b.write(v777.ServerboundPlayClientTickEnd, &wire.Writer{})
+	b.write(latest.ServerboundPlayMovePlayerPosRot, w)
+	b.write(latest.ServerboundPlayClientTickEnd, &wire.Writer{})
 	return true
 }

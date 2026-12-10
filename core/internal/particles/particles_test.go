@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
 
@@ -14,7 +14,7 @@ func TestTables(t *testing.T) {
 		packet.ParticleTypeHeart: "heart", packet.ParticleTypeVillagerHappy: "happy_villager",
 		packet.ParticleTypeVillagerAngry: "angry_villager", packet.ParticleTypeTerrain: "block",
 		packet.ParticleTypeNote: "note", packet.ParticleTypeIconCrack: "item", packet.ParticleTypeHugeExplosion: "explosion_emitter",
-		packet.ParticleTypeLargeExplode: "explosion", packet.ParticleTypeSnowballPoof: "item_snowball",
+		packet.ParticleTypeLargeExplode: "explosion", packet.ParticleTypeSnowballPoof: "item",
 		packet.ParticleTypeTotem: "totem_of_undying", packet.ParticleTypeMobSpell: "entity_effect",
 	} {
 		if got, ok := Legacy(id); !ok || got.Java != want {
@@ -61,11 +61,11 @@ func TestTables(t *testing.T) {
 // TestTablesValid: every Java particle, block and item the tables name exists in 26.3.
 func TestTablesValid(t *testing.T) {
 	check := func(what string, p Particle) {
-		if _, ok := v777.Builtin["minecraft:particle_type"]["minecraft:"+p.Java]; !ok {
+		if _, ok := latest.Builtin["minecraft:particle_type"]["minecraft:"+p.Java]; !ok {
 			t.Errorf("%s: no Java particle %s", what, p.Java)
 		}
 		if p.Item != "" {
-			if _, ok := v777.Builtin["minecraft:item"]["minecraft:"+p.Item]; !ok {
+			if _, ok := latest.Builtin["minecraft:item"]["minecraft:"+p.Item]; !ok {
 				t.Errorf("%s: no Java item %s", what, p.Item)
 			}
 		}

@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ezchr/go-mcjava/text"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
@@ -158,9 +158,9 @@ func init() {
 	OnBedrock(packet.IDModalFormRequest, (*Player).showForm)
 	OnBedrock(packet.IDClientBoundCloseForm, func(p *Player, pk *packet.ClientBoundCloseForm) {
 		clear(p.win.forms.open)
-		p.send(v777.ClientboundPlayClearDialog, p.pk())
+		p.send(latest.ClientboundPlayClearDialog, p.pk())
 	})
-	OnJavaStop(v777.ServerboundPlayCustomClickAction, func(p *Player, r *wireReader) (bool, error) {
+	OnJavaStop(latest.ServerboundPlayCustomClickAction, func(p *Player, r *wireReader) (bool, error) {
 		id := r.String(32767)
 		if r.Err != nil || id != formAction {
 			return false, nil // someone else's
@@ -331,7 +331,7 @@ func (p *Player) showForm(pk *packet.ModalFormRequest) {
 	text.Key(w, text.TagCompound, "exit_action")
 	writeButton(w, text.Translatable("gui.cancel"), id, -2)
 	w.Byte(text.TagEnd)
-	p.send(v777.ClientboundPlayShowDialog, w)
+	p.send(latest.ClientboundPlayShowDialog, w)
 	p.log.Debug("form shown", "id", pk.FormID, "type", bf.Type, "buttons", len(buttons), "columns", columns, "inputs", len(inputs))
 }
 

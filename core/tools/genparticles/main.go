@@ -34,7 +34,7 @@ import (
 
 	"delta/core/internal/blocks"
 
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 )
 
 func main() {
@@ -259,14 +259,14 @@ func check(what string, e entry) {
 		log.Fatalf("%s: no Java block %s", what, e.Block)
 	}
 	if e.Item != "" {
-		if _, ok := v777.Builtin["minecraft:item"]["minecraft:"+e.Item]; !ok {
+		if _, ok := latest.Builtin["minecraft:item"]["minecraft:"+e.Item]; !ok {
 			log.Fatalf("%s: no Java item %s", what, e.Item)
 		}
 	}
 }
 
 func javaParticle(name string) bool {
-	_, ok := v777.Builtin["minecraft:particle_type"]["minecraft:"+name]
+	_, ok := latest.Builtin["minecraft:particle_type"]["minecraft:"+name]
 	return ok
 }
 

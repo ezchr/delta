@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/ezchr/go-mcjava/text"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 )
 
@@ -65,7 +65,7 @@ func init() {
 
 func npcHandle(b *bot, id int32, r *wire.Reader) bool {
 	switch id {
-	case v777.ClientboundPlayShowDialog:
+	case latest.ClientboundPlayShowDialog:
 		body := r.B[r.Off:] // not consumed: inv.go reads it too
 		if !strings.Contains(string(body), "delta:npc") {
 			bnpc.open = false
@@ -78,7 +78,7 @@ func npcHandle(b *bot, id int32, r *wire.Reader) bool {
 		bnpc.shown++
 		log.Printf("NPC DIALOG %d: %s", bnpc.id, bnpc.last)
 		return false // inv.go logs it too
-	case v777.ClientboundPlayClearDialog:
+	case latest.ClientboundPlayClearDialog:
 		bnpc.open = false
 		log.Printf("CLEAR DIALOG")
 		return true
@@ -103,6 +103,6 @@ func npcClick(b *bot, button int32) {
 	w.String("delta:npc")
 	w.VarInt(int32(len(pl.B)))
 	w.Raw(pl.B)
-	b.write(v777.ServerboundPlayCustomClickAction, w)
+	b.write(latest.ServerboundPlayCustomClickAction, w)
 	log.Printf("NPC CLICK dialog %d button %d", id, button)
 }

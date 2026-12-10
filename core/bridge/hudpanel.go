@@ -9,7 +9,7 @@ import (
 
 	"delta/core/internal/javapack"
 
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/google/uuid"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 )
@@ -281,7 +281,7 @@ func (p *Player) drawHudSidebar(display bool) {
 		writeText(w, title)
 		w.VarInt(0)   // integer
 		w.Bool(false) // default number format
-		p.send(v777.ClientboundPlaySetObjective, w)
+		p.send(latest.ClientboundPlaySetObjective, w)
 		display = display || !st.on
 		st.on, st.title = true, title
 	}
@@ -305,7 +305,7 @@ func (p *Player) drawHudSidebar(display bool) {
 			w.VarInt(2) // fixed: the server's number, as the sidebar shows one
 			writeText(w, "§c"+l.num)
 		}
-		p.send(v777.ClientboundPlaySetScore, w)
+		p.send(latest.ClientboundPlaySetScore, w)
 	}
 	for i := len(lines); i < len(st.sent); i++ {
 		p.resetScore(hudHolder(i), hudObjective)
@@ -323,7 +323,7 @@ func (p *Player) removeHudPanel() {
 	w := p.pk()
 	w.String(hudObjective)
 	w.Byte(1)
-	p.send(v777.ClientboundPlaySetObjective, w)
+	p.send(latest.ClientboundPlaySetObjective, w)
 	st.on, st.title, st.sent = false, "", nil
 	if name, o := p.serverSidebar(); o != nil {
 		p.sendDisplayObjective(1, name)
@@ -348,20 +348,20 @@ func (p *Player) drawHudBars() {
 			w.VarInt(6) // white
 			w.VarInt(0) // no notches
 			w.Byte(0)   // flags
-			p.send(v777.ClientboundPlayBossEvent, w)
+			p.send(latest.ClientboundPlayBossEvent, w)
 		case st.bars[i] != l:
 			w := p.pk()
 			w.UUID(hudBossUUID(i))
 			w.VarInt(3) // title
 			writeText(w, l)
-			p.send(v777.ClientboundPlayBossEvent, w)
+			p.send(latest.ClientboundPlayBossEvent, w)
 		}
 	}
 	for i := len(lines); i < len(st.bars); i++ {
 		w := p.pk()
 		w.UUID(hudBossUUID(i))
 		w.VarInt(1) // remove
-		p.send(v777.ClientboundPlayBossEvent, w)
+		p.send(latest.ClientboundPlayBossEvent, w)
 	}
 	st.bars = slices.Clone(lines)
 }

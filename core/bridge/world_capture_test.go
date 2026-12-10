@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	jchunk "github.com/ezchr/go-mcjava/chunk"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -94,7 +94,7 @@ func TestCapturedChunks(t *testing.T) {
 		}
 		var got *jchunk.Column
 		for _, o := range take() {
-			if o.id != v777.ClientboundPlayLevelChunkWithLight {
+			if o.id != latest.ClientboundPlayLevelChunkWithLight {
 				continue
 			}
 			got = &jchunk.Column{}

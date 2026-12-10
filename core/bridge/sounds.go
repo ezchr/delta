@@ -10,7 +10,7 @@ import (
 	"delta/core/internal/sounds"
 
 	"github.com/df-mc/dragonfly/server/block/cube"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -98,7 +98,7 @@ func init() {
 			p.sounds().orbTaken = time.Now()
 		}
 	})
-	OnJava(v777.ServerboundPlayUseItemOn, func(p *Player, r *wireReader) error {
+	OnJava(latest.ServerboundPlayUseItemOn, func(p *Player, r *wireReader) error {
 		r.VarInt()
 		x, y, z := r.Position()
 		face := r.VarInt()
@@ -113,7 +113,7 @@ func init() {
 		}
 		return nil
 	})
-	OnJava(v777.ServerboundPlayPlayerAction, func(p *Player, r *wireReader) error {
+	OnJava(latest.ServerboundPlayPlayerAction, func(p *Player, r *wireReader) error {
 		raw := r.VarInt()
 		x, y, z := r.Position()
 		if r.Err != nil {
@@ -125,7 +125,7 @@ func init() {
 		p.sounds().dug[cube.Pos{x, y, z}] = time.Now()
 		return nil
 	})
-	OnJava(v777.ServerboundPlayAttack, func(p *Player, r *wireReader) error {
+	OnJava(latest.ServerboundPlayAttack, func(p *Player, r *wireReader) error {
 		target := r.VarInt()
 		if r.Err != nil {
 			return nil
@@ -173,7 +173,7 @@ func (p *Player) soundID(name string) int32 {
 
 // javaSound reports whether a Java sound event of this name exists (26.3).
 func javaSound(name string) bool {
-	return name != "" && v777.BuiltinID("minecraft:sound_event", "minecraft:"+name) >= 0
+	return name != "" && latest.BuiltinID("minecraft:sound_event", "minecraft:"+name) >= 0
 }
 
 // soundIdent makes a valid resource location of a Bedrock sound name.
@@ -209,7 +209,7 @@ func (p *Player) sendSound(name string, src int32, pos mgl64.Vec3, volume, pitch
 	w.Float32(volume)
 	w.Float32(pitch)
 	w.Int64(rand.Int64())
-	p.send(v777.ClientboundPlaySound, w)
+	p.send(latest.ClientboundPlaySound, w)
 }
 
 // sendSoundEntity plays a sound that follows an entity (Java sound_entity).
@@ -224,7 +224,7 @@ func (p *Player) sendSoundEntity(name string, src int32, entityID int32, volume,
 	w.Float32(volume)
 	w.Float32(pitch)
 	w.Int64(rand.Int64())
-	p.send(v777.ClientboundPlaySoundEntity, w)
+	p.send(latest.ClientboundPlaySoundEntity, w)
 }
 
 // sendStopSound stops sounds by name and/or source (src < 0: any source; name "": any sound).
@@ -244,7 +244,7 @@ func (p *Player) sendStopSound(src int32, name string) {
 	if name != "" {
 		w.String(soundIdent(name))
 	}
-	p.send(v777.ClientboundPlayStopSound, w)
+	p.send(latest.ClientboundPlayStopSound, w)
 }
 
 // ---- helpers ----
@@ -1030,7 +1030,7 @@ func (p *Player) sendLevelEvent(id int32, pos cube.Pos, data int32, global bool)
 	w.Position(pos[0], pos[1], pos[2])
 	w.Int32(data)
 	w.Bool(global)
-	p.send(v777.ClientboundPlayLevelEvent, w)
+	p.send(latest.ClientboundPlayLevelEvent, w)
 }
 
 // ---- made-up sounds: hurt, death, ambient, steps, eating, own attacks ----

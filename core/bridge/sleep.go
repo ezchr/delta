@@ -1,7 +1,7 @@
 package bridge
 
 import (
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
@@ -96,7 +96,7 @@ func (p *Player) sendSelfSleep() {
 		w.Position(int(s.bed[0]), int(s.bed[1]), int(s.bed[2]))
 	}
 	w.Byte(0xff)
-	p.send(v777.ClientboundPlaySetEntityData, w)
+	p.send(latest.ClientboundPlaySetEntityData, w)
 }
 
 // sleepCorrection takes a server position of the player (eyes, Bedrock's) while asleep or just

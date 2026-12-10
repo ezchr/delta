@@ -5,7 +5,7 @@ import (
 
 	"github.com/df-mc/dragonfly/server/block/cube"
 	"github.com/ezchr/go-mcjava/text"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 )
 
@@ -127,7 +127,7 @@ func (p *Player) sendSignText(col *column, pos cube.Pos, be map[string]any) {
 	writeSignSide(wr, "back_text", back)
 	text.BoolTag(wr, "is_waxed", nbtBool(be["IsWaxed"]))
 	wr.Byte(text.TagEnd)
-	p.send(v777.ClientboundPlayBlockEntityData, wr)
+	p.send(latest.ClientboundPlayBlockEntityData, wr)
 }
 
 func init() {

@@ -9,7 +9,7 @@ import (
 
 	"github.com/df-mc/dragonfly/server/block/cube"
 	jitem "github.com/ezchr/go-mcjava/item"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -399,7 +399,7 @@ func (p *Player) animStart(e *entity, me *modelEntity, period int, full bool) {
 				writeIntData(w, displayInterpDuration, int32(period))
 				writeIntData(w, displayPosInterp, int32(period))
 				w.Byte(0xff)
-				p.send(v777.ClientboundPlaySetEntityData, w)
+				p.send(latest.ClientboundPlaySetEntityData, w)
 			}
 		}
 		return
@@ -430,7 +430,7 @@ func (p *Player) animStart(e *entity, me *modelEntity, period int, full bool) {
 		w.Angle(e.yaw)
 		w.Angle(e.yaw)
 		w.VarInt(0)
-		p.send(v777.ClientboundPlayAddEntity, w)
+		p.send(latest.ClientboundPlayAddEntity, w)
 
 		pose := scaledPose(a.st.Pose(mp.Bone, mp.K), scale)
 		pt.sent, pt.hasSent = pose, true
@@ -451,7 +451,7 @@ func (p *Player) animStart(e *entity, me *modelEntity, period int, full bool) {
 		js.Add(jitem.CompCustomModelData)
 		js.EncodeFor(w, p.win.proto())
 		w.Byte(0xff)
-		p.send(v777.ClientboundPlaySetEntityData, w)
+		p.send(latest.ClientboundPlaySetEntityData, w)
 		e.parts = append(e.parts, pt.id)
 	}
 	p.sendPassengers(e)
@@ -474,7 +474,7 @@ func (p *Player) animStop(e *entity, me *modelEntity) {
 	for _, pt := range a.parts {
 		w.VarInt(pt.id)
 	}
-	p.send(v777.ClientboundPlayRemoveEntities, w)
+	p.send(latest.ClientboundPlayRemoveEntities, w)
 	a.parts, e.parts = nil, nil
 	if e.spawned {
 		p.sendModelData(e, me, true)
@@ -517,7 +517,7 @@ func (p *Player) animStep(e *entity, me *modelEntity, dt float64) {
 		}
 		if !bundled {
 			bundled = true
-			p.send(v777.ClientboundPlayBundleDelimiter, p.pk())
+			p.send(latest.ClientboundPlayBundleDelimiter, p.pk())
 		}
 		if moved {
 			w := p.pk()
@@ -525,7 +525,7 @@ func (p *Player) animStep(e *entity, me *modelEntity, dt float64) {
 			writeIntData(w, displayInterpDelay, 0)
 			writePose(w, pose, !pt.hasSent || pose.S != pt.sent.S)
 			w.Byte(0xff)
-			p.send(v777.ClientboundPlaySetEntityData, w)
+			p.send(latest.ClientboundPlaySetEntityData, w)
 			pt.sent, pt.hasSent = pose, true
 		}
 		if turned {
@@ -540,11 +540,11 @@ func (p *Player) animStep(e *entity, me *modelEntity, dt float64) {
 				w.Byte(0)
 				w.Bool(false)
 			}
-			p.send(v777.ClientboundPlayMoveEntityRot, w)
+			p.send(latest.ClientboundPlayMoveEntityRot, w)
 		}
 	}
 	if bundled {
-		p.send(v777.ClientboundPlayBundleDelimiter, p.pk())
+		p.send(latest.ClientboundPlayBundleDelimiter, p.pk())
 	}
 }
 
@@ -559,7 +559,7 @@ func (p *Player) dropAnimParts(e *entity, me *modelEntity) {
 	for _, pt := range a.parts {
 		w.VarInt(pt.id)
 	}
-	p.send(v777.ClientboundPlayRemoveEntities, w)
+	p.send(latest.ClientboundPlayRemoveEntities, w)
 	a.parts = nil
 	if e != nil {
 		e.parts = nil
@@ -729,13 +729,13 @@ func (p *Player) animBundle(open bool) {
 	ps := &p.packs
 	if open {
 		if ps.animBundles == 0 {
-			p.send(v777.ClientboundPlayBundleDelimiter, p.pk())
+			p.send(latest.ClientboundPlayBundleDelimiter, p.pk())
 		}
 		ps.animBundles++
 		return
 	}
 	ps.animBundles--
 	if ps.animBundles == 0 {
-		p.send(v777.ClientboundPlayBundleDelimiter, p.pk())
+		p.send(latest.ClientboundPlayBundleDelimiter, p.pk())
 	}
 }

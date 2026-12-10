@@ -20,7 +20,7 @@ import (
 
 	jitem "github.com/ezchr/go-mcjava/item"
 	"github.com/ezchr/go-mcjava/text"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 )
 
@@ -80,7 +80,7 @@ func init() {
 	extraSteps["close"] = func(b *bot, a []string) time.Duration {
 		w := &wire.Writer{}
 		w.VarInt(binv.win)
-		b.write(v777.ServerboundPlayContainerClose, w)
+		b.write(latest.ServerboundPlayContainerClose, w)
 		b.mu.Lock()
 		binv.win, binv.slots = 0, binv.inv[:]
 		b.mu.Unlock()
@@ -90,7 +90,7 @@ func init() {
 		n, _ := strconv.Atoi(invArg(a, 1))
 		w := &wire.Writer{}
 		w.Int16(int16(n))
-		b.write(v777.ServerboundPlaySetCarriedItem, w)
+		b.write(latest.ServerboundPlaySetCarriedItem, w)
 		b.mu.Lock()
 		binv.held = n
 		b.mu.Unlock()
@@ -111,7 +111,7 @@ func init() {
 		} else {
 			s.EncodeUntrusted(w)
 		}
-		b.write(v777.ServerboundPlaySetCreativeModeSlot, w)
+		b.write(latest.ServerboundPlaySetCreativeModeSlot, w)
 		b.mu.Lock()
 		if slot >= 0 && slot < 46 {
 			binv.inv[slot] = bslot{s.ID, s.Count}
@@ -171,7 +171,7 @@ func init() {
 		w.Bool(false)
 		w.VarInt(binv.nextSeq())
 		b.lookAtPoint(float64(x)+float64(cx), float64(y)+float64(cy), float64(z)+float64(cz))
-		go func() { time.Sleep(150 * time.Millisecond); b.write(v777.ServerboundPlayUseItemOn, w) }()
+		go func() { time.Sleep(150 * time.Millisecond); b.write(latest.ServerboundPlayUseItemOn, w) }()
 		return 800 * time.Millisecond
 	}
 	extraSteps["useair"] = func(b *bot, a []string) time.Duration {
@@ -182,7 +182,7 @@ func init() {
 		w.Float32(b.yaw)
 		w.Float32(b.pitch)
 		b.mu.Unlock()
-		b.write(v777.ServerboundPlayUseItem, w)
+		b.write(latest.ServerboundPlayUseItem, w)
 		return 300 * time.Millisecond
 	}
 	action := func(act int32) func(b *bot, a []string) time.Duration {
@@ -194,10 +194,10 @@ func init() {
 			w.VarInt(binv.nextSeq())
 			if act <= 3 {
 				b.lookAtPoint(float64(invAtoi(a, 1))+0.5, float64(invAtoi(a, 2))+0.5, float64(invAtoi(a, 3))+0.5)
-				go func() { time.Sleep(150 * time.Millisecond); b.write(v777.ServerboundPlayPlayerAction, w) }()
+				go func() { time.Sleep(150 * time.Millisecond); b.write(latest.ServerboundPlayPlayerAction, w) }()
 				return 300 * time.Millisecond
 			}
-			b.write(v777.ServerboundPlayPlayerAction, w)
+			b.write(latest.ServerboundPlayPlayerAction, w)
 			if act == 4 || act == 5 { // the client takes the dropped items out of the hand itself
 				b.mu.Lock()
 				s := &binv.inv[36+binv.held]
@@ -230,7 +230,7 @@ func init() {
 		w := &wire.Writer{}
 		w.Position(invAtoi(a, 1), invAtoi(a, 2), invAtoi(a, 3))
 		w.Bool(false)
-		b.write(v777.ServerboundPlayPickItemFromBlock, w)
+		b.write(latest.ServerboundPlayPickItemFromBlock, w)
 		return 500 * time.Millisecond
 	}
 	extraSteps["form"] = func(b *bot, a []string) time.Duration {
@@ -250,7 +250,7 @@ func init() {
 		w.String("delta:form")
 		w.VarInt(int32(len(pl.B))) // the payload is length-prefixed, as a Java client sends it
 		w.Raw(pl.B)
-		b.write(v777.ServerboundPlayCustomClickAction, w)
+		b.write(latest.ServerboundPlayCustomClickAction, w)
 		return 800 * time.Millisecond
 	}
 	// Station steps (the original bridge stations): button N (container_button_click: stonecutter recipe,
@@ -259,13 +259,13 @@ func init() {
 		w := &wire.Writer{}
 		w.VarInt(binv.win)
 		w.VarInt(int32(invAtoi(a, 1)))
-		b.write(v777.ServerboundPlayContainerButtonClick, w)
+		b.write(latest.ServerboundPlayContainerButtonClick, w)
 		return 500 * time.Millisecond
 	}
 	extraSteps["rename"] = func(b *bot, a []string) time.Duration {
 		w := &wire.Writer{}
 		w.String(strings.Join(a[1:], " "))
-		b.write(v777.ServerboundPlayRenameItem, w)
+		b.write(latest.ServerboundPlayRenameItem, w)
 		return 500 * time.Millisecond
 	}
 	extraSteps["beacon"] = func(b *bot, a []string) time.Duration { // beacon PRIMARY SECONDARY (Java effect ids, -1 none)
@@ -277,7 +277,7 @@ func init() {
 				w.VarInt(int32(v))
 			}
 		}
-		b.write(v777.ServerboundPlaySetBeacon, w)
+		b.write(latest.ServerboundPlaySetBeacon, w)
 		return 700 * time.Millisecond
 	}
 	extraSteps["pcmd"] = func(b *bot, a []string) time.Duration { // player_command ACTION (5: open vehicle inventory)
@@ -287,7 +287,7 @@ func init() {
 	extraSteps["trade"] = func(b *bot, a []string) time.Duration {
 		w := &wire.Writer{}
 		w.VarInt(int32(invAtoi(a, 1)))
-		b.write(v777.ServerboundPlaySelectTrade, w)
+		b.write(latest.ServerboundPlaySelectTrade, w)
 		return 700 * time.Millisecond
 	}
 	extraSteps["sign"] = func(b *bot, a []string) time.Duration {
@@ -298,7 +298,7 @@ func init() {
 			w.String(l)
 		}
 		w.VarInt(1) // 26.3: the side after the lines (1 front)
-		b.write(v777.ServerboundPlaySignUpdate, w)
+		b.write(latest.ServerboundPlaySignUpdate, w)
 		return 700 * time.Millisecond
 	}
 }
@@ -359,7 +359,7 @@ func invHandle(b *bot, id int32, r *wire.Reader) bool {
 		s.slots = s.inv[:]
 	}
 	switch id {
-	case v777.ClientboundPlayContainerSetContent:
+	case latest.ClientboundPlayContainerSetContent:
 		win := r.VarInt()
 		s.stateID = r.VarInt()
 		n := int(r.VarInt())
@@ -381,7 +381,7 @@ func invHandle(b *bot, id int32, r *wire.Reader) bool {
 			}
 		}
 		log.Printf("set content window %d (%d slots)", win, n)
-	case v777.ClientboundPlayContainerSetSlot:
+	case latest.ClientboundPlayContainerSetSlot:
 		win := r.VarInt()
 		s.stateID = r.VarInt()
 		slot := int(r.Int16())
@@ -400,10 +400,10 @@ func invHandle(b *bot, id int32, r *wire.Reader) bool {
 			}
 		}
 		log.Printf("set slot window %d slot %d = %s", win, slot, it)
-	case v777.ClientboundPlaySetCursorItem:
+	case latest.ClientboundPlaySetCursorItem:
 		s.carried = invReadSlot(r)
 		log.Printf("cursor = %s", s.carried)
-	case v777.ClientboundPlaySetPlayerInventory:
+	case latest.ClientboundPlaySetPlayerInventory:
 		i := int(r.VarInt())
 		it := invReadSlot(r)
 		js := -1
@@ -424,32 +424,32 @@ func invHandle(b *bot, id int32, r *wire.Reader) bool {
 			}
 		}
 		log.Printf("player inventory %d = %s", i, it)
-	case v777.ClientboundPlaySetHeldSlot:
+	case latest.ClientboundPlaySetHeldSlot:
 		s.held = int(r.VarInt())
 		log.Printf("held slot %d", s.held)
-	case v777.ClientboundPlayOpenScreen:
+	case latest.ClientboundPlayOpenScreen:
 		s.win = r.VarInt()
 		s.menu = r.VarInt()
 		s.title = printable(r.Rest())
 		s.slots = nil
 		log.Printf("OPEN SCREEN %d menu %d %q", s.win, s.menu, s.title)
-	case v777.ClientboundPlayContainerClose:
+	case latest.ClientboundPlayContainerClose:
 		w := r.VarInt()
 		log.Printf("CLOSE SCREEN %d", w)
 		s.win, s.slots = 0, s.inv[:]
-	case v777.ClientboundPlayContainerSetData:
+	case latest.ClientboundPlayContainerSetData:
 		w := r.VarInt()
 		k, v := r.Int16(), r.Int16()
 		log.Printf("window data %d: %d = %d", w, k, v)
-	case v777.ClientboundPlayBlockChangedAck:
+	case latest.ClientboundPlayBlockChangedAck:
 		s.acks++
 		log.Printf("block ack %d", r.VarInt())
-	case v777.ClientboundPlayBlockDestruction:
+	case latest.ClientboundPlayBlockDestruction:
 		s.cracks++
 		eid := r.VarInt()
 		x, y, z := r.Position()
 		log.Printf("block destruction %d at %d %d %d stage %d", eid, x, y, z, r.Byte())
-	case v777.ClientboundPlayShowDialog:
+	case latest.ClientboundPlayShowDialog:
 		s.dialogs++
 		body := r.Rest()
 		// The form id is in the first action's payload: find the "f" int tag.
@@ -458,20 +458,20 @@ func invHandle(b *bot, id int32, r *wire.Reader) bool {
 			s.formID = rr.Int32()
 		}
 		log.Printf("DIALOG form %d: %s", s.formID, printableIcons(body))
-	case v777.ClientboundPlayBlockEvent:
+	case latest.ClientboundPlayBlockEvent:
 		x, y, z := r.Position()
 		a, prm := r.Byte(), r.Byte()
 		log.Printf("BLOCK EVENT %d %d %d action %d param %d block %d", x, y, z, a, prm, r.VarInt())
-	case v777.ClientboundPlaySetExperience:
+	case latest.ClientboundPlaySetExperience:
 		bar := r.Float32()
 		log.Printf("XP level %d bar %.2f", r.VarInt(), bar)
-	case v777.ClientboundPlayMountScreenOpen:
+	case latest.ClientboundPlayMountScreenOpen:
 		s.win = r.VarInt()
 		cols := r.VarInt()
 		eid := r.Int32()
 		s.menu, s.title, s.slots = -2, "mount", nil
 		log.Printf("MOUNT SCREEN %d columns %d entity %d", s.win, cols, eid)
-	case v777.ClientboundPlayMerchantOffers:
+	case latest.ClientboundPlayMerchantOffers:
 		win := r.VarInt()
 		n := int(r.VarInt())
 		var offers []string
@@ -498,7 +498,7 @@ func invHandle(b *bot, id int32, r *wire.Reader) bool {
 		}
 		lvl, xp := r.VarInt(), r.VarInt()
 		log.Printf("MERCHANT window %d level %d xp %d progress %v: %s", win, lvl, xp, r.Bool(), strings.Join(offers, " "))
-	case v777.ClientboundPlayUpdateRecipes:
+	case latest.ClientboundPlayUpdateRecipes:
 		n := int(r.VarInt())
 		var sets []string
 		for i := 0; i < n && r.Err == nil; i++ {
@@ -512,7 +512,7 @@ func invHandle(b *bot, id int32, r *wire.Reader) bool {
 		}
 		stone := int(r.VarInt())
 		log.Printf("UPDATE RECIPES sets %s; stonecutter %d", strings.Join(sets, " "), stone)
-	case v777.ClientboundPlayOpenSignEditor:
+	case latest.ClientboundPlayOpenSignEditor:
 		x, y, z := r.Position()
 		s.signOpen = fmt.Sprintf("%d %d %d", x, y, z)
 		log.Printf("SIGN EDITOR at %s front %v", s.signOpen, r.Bool())
@@ -571,7 +571,7 @@ func invSendClick(b *bot, win, state int32, slot, button, mode int, changed map[
 		invWriteHashed(w, st)
 	}
 	invWriteHashed(w, carried)
-	b.write(v777.ServerboundPlayContainerClick, w)
+	b.write(latest.ServerboundPlayContainerClick, w)
 	log.Printf("CLICK window %d slot %d button %d mode %d: %d changed, carried %s", win, slot, button, mode, len(changed), carried)
 }
 
@@ -591,7 +591,7 @@ func invWriteHashed(w *wire.Writer, s bslot) {
 func (s *invState) isResult(slot int) bool {
 	if s.win != 0 {
 		for name, rs := range stationResultSlots {
-			if s.menu == v777.BuiltinID("minecraft:menu", "minecraft:"+name) {
+			if s.menu == latest.BuiltinID("minecraft:menu", "minecraft:"+name) {
 				return slot == rs
 			}
 		}
@@ -599,7 +599,7 @@ func (s *invState) isResult(slot int) bool {
 	if slot != 0 {
 		return false
 	}
-	return s.win == 0 || s.menu == v777.BuiltinID("minecraft:menu", "minecraft:crafting")
+	return s.win == 0 || s.menu == latest.BuiltinID("minecraft:menu", "minecraft:crafting")
 }
 
 // stationResultSlots are the result slots of the station windows (their inputs are not shrunk
@@ -796,7 +796,7 @@ var propSets = map[string]map[int32]bool{}
 func (s *invState) furnaceRoute(id int32, slot, n int) ([]int, bool) {
 	set := ""
 	for name, key := range map[string]string{"furnace": "minecraft:furnace_input", "blast_furnace": "minecraft:blast_furnace_input", "smoker": "minecraft:smoker_input"} {
-		if s.menu == v777.BuiltinID("minecraft:menu", "minecraft:"+name) {
+		if s.menu == latest.BuiltinID("minecraft:menu", "minecraft:"+name) {
 			set = key
 		}
 	}

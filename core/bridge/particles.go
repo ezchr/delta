@@ -12,7 +12,7 @@ import (
 	"delta/core/internal/particles"
 
 	"github.com/df-mc/dragonfly/server/block/cube"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/sandertv/gophertunnel/minecraft/nbt"
@@ -149,7 +149,7 @@ func (p *Player) sendParticle(pt particle, pos, dist mgl64.Vec3, speed float32, 
 		w.Int32(count)
 		w.Raw(opt.B)
 	}
-	p.send(v777.ClientboundPlayLevelParticles, w)
+	p.send(latest.ClientboundPlayLevelParticles, w)
 }
 
 func init() {
@@ -459,7 +459,7 @@ func (p *Player) potionSplash(bp cube.Pos, rgb int32) {
 	}
 	// 26.2's 2002 plays the break sound too, which the server sends as its own sound.
 	at := mgl64.Vec3{float64(bp[0]) + 0.5, float64(bp[1]), float64(bp[2]) + 0.5}
-	if id, ok := v777.Builtin["minecraft:item"]["minecraft:splash_potion"]; ok {
+	if id, ok := latest.Builtin["minecraft:item"]["minecraft:splash_potion"]; ok {
 		p.sendParticle(particle{name: "item", item: id}, at, mgl64.Vec3{}, 0.15, 8)
 	}
 	p.sendParticle(particle{name: "effect", color: rgb | -0x1000000}, at.Add(mgl64.Vec3{0, 0.3, 0}), mgl64.Vec3{0.3, 0, 0.3}, 0.8, 100)
@@ -517,7 +517,7 @@ func (p *Player) sendShriek(bp cube.Pos, delay int) {
 		w.Int32(1)
 		opt(w)
 	}
-	p.send(v777.ClientboundPlayLevelParticles, w)
+	p.send(latest.ClientboundPlayLevelParticles, w)
 }
 
 // itemOfData is the 26.3 Java item of Bedrock item particle data (item id << 16 | aux).
@@ -546,7 +546,7 @@ func (p *Player) tableParticle(jp particles.Particle, pos mgl64.Vec3, colour int
 		}
 	}
 	if jp.Item != "" {
-		pt.item = v777.Builtin["minecraft:item"]["minecraft:"+jp.Item]
+		pt.item = latest.Builtin["minecraft:item"]["minecraft:"+jp.Item]
 	}
 	return pt
 }
@@ -684,7 +684,7 @@ func (p *Player) spawnParticleEffect(pk *packet.SpawnParticleEffect) {
 	jp, ok := particles.Named(pk.ParticleName)
 	if !ok {
 		n := trimNS(pk.ParticleName)
-		if !strings.HasPrefix(pk.ParticleName, "minecraft:") || v777.BuiltinID("minecraft:particle_type", "minecraft:"+n) < 0 {
+		if !strings.HasPrefix(pk.ParticleName, "minecraft:") || latest.BuiltinID("minecraft:particle_type", "minecraft:"+n) < 0 {
 			p.unknownSound("particle", pk.ParticleName) // add-on particles: no Java equal
 			return
 		}

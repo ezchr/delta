@@ -3,7 +3,7 @@ package bridge
 import (
 	"testing"
 
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
@@ -54,11 +54,11 @@ func TestAnimFullSet(t *testing.T) {
 	var seq []int32
 	for _, o := range take() {
 		switch o.id {
-		case v777.ClientboundPlayBundleDelimiter, v777.ClientboundPlayRemoveEntities, v777.ClientboundPlayAddEntity, v777.ClientboundPlaySetPassengers:
+		case latest.ClientboundPlayBundleDelimiter, latest.ClientboundPlayRemoveEntities, latest.ClientboundPlayAddEntity, latest.ClientboundPlaySetPassengers:
 			seq = append(seq, o.id)
 		}
 	}
-	D, R, A, P := v777.ClientboundPlayBundleDelimiter, v777.ClientboundPlayRemoveEntities, v777.ClientboundPlayAddEntity, v777.ClientboundPlaySetPassengers
+	D, R, A, P := latest.ClientboundPlayBundleDelimiter, latest.ClientboundPlayRemoveEntities, latest.ClientboundPlayAddEntity, latest.ClientboundPlaySetPassengers
 	want := []int32{D, R, A, A, A, A, P, D}
 	found := false
 	for i := 0; i+len(want) <= len(seq) && !found; i++ {

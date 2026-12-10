@@ -10,7 +10,7 @@ import (
 	"delta/core/internal/javamap"
 
 	"github.com/df-mc/dragonfly/server/block/cube"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/go-gl/mathgl/mgl32"
@@ -37,7 +37,7 @@ type javaParticlePk struct {
 }
 
 func particleName(v *version.Version, id int32) string {
-	for k, i := range v777.Builtin["minecraft:particle_type"] {
+	for k, i := range latest.Builtin["minecraft:particle_type"] {
 		if version.Map(v.BuiltinTable("minecraft:particle_type"), i) == id {
 			return trimNS(k)
 		}
@@ -48,7 +48,7 @@ func particleName(v *version.Version, id int32) string {
 // decodeAnyParticle reads level_particles with the options of the particle types the bridge sends.
 func decodeAnyParticle(t *testing.T, v *version.Version, o outPacket) javaParticlePk {
 	t.Helper()
-	if o.id != v777.ClientboundPlayLevelParticles {
+	if o.id != latest.ClientboundPlayLevelParticles {
 		t.Fatalf("packet %d is no level_particles", o.id)
 	}
 	r := wire.NewReader(o.w.B)
@@ -117,7 +117,7 @@ type javaLevelEventPk struct {
 
 func decodeLevelEvent(t *testing.T, o outPacket) javaLevelEventPk {
 	t.Helper()
-	if o.id != v777.ClientboundPlayLevelEvent {
+	if o.id != latest.ClientboundPlayLevelEvent {
 		t.Fatalf("packet %d is no level_event", o.id)
 	}
 	r := wire.NewReader(o.w.B)
@@ -232,7 +232,7 @@ func TestParticlePotionColour(t *testing.T) {
 			t.Fatalf("%s: splash: %d packets", v.Name, len(out))
 		}
 		shards, ring := decodeAnyParticle(t, v, out[0]), decodeAnyParticle(t, v, out[1])
-		if shards.name != "item" || shards.item != v.Builtin("minecraft:item", v777.Builtin["minecraft:item"]["minecraft:splash_potion"]) {
+		if shards.name != "item" || shards.item != v.Builtin("minecraft:item", latest.Builtin["minecraft:item"]["minecraft:splash_potion"]) {
 			t.Errorf("%s: shards %+v", v.Name, shards)
 		}
 		if ring.name != "effect" || ring.color != argb || ring.count != 100 {
@@ -251,6 +251,7 @@ func TestParticleGenericSpawn(t *testing.T) {
 		p, take := soundPlayer(t, v)
 		p.rem.gd.Items = []protocol.ItemEntry{{Name: "minecraft:egg", RuntimeID: 400}}
 		egg, _ := javamap.ItemID("minecraft:egg", 0)
+		snowball, _ := javamap.ItemID("minecraft:snowball", 0)
 		for _, c := range []struct {
 			data int32
 			want string
@@ -258,7 +259,7 @@ func TestParticleGenericSpawn(t *testing.T) {
 		}{
 			{packet.ParticleTypeVillagerHappy, "happy_villager", 0},
 			{packet.ParticleTypeVillagerAngry, "angry_villager", 0},
-			{packet.ParticleTypeSnowballPoof, "item_snowball", 0},
+			{packet.ParticleTypeSnowballPoof, "item", snowball},
 			{400<<16 | packet.ParticleTypeIconCrack, "item", egg},
 			{packet.ParticleTypeLargeExplode, "explosion", 0},
 		} {

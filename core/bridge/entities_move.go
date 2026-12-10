@@ -3,7 +3,7 @@ package bridge
 import (
 	"math"
 
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -125,7 +125,7 @@ func (p *Player) moveEntity(e *entity, pos mgl64.Vec3, yaw, pitch, head float32,
 		w := p.pk()
 		w.VarInt(e.id)
 		w.Byte(bh)
-		p.send(v777.ClientboundPlayRotateHead, w)
+		p.send(latest.ClientboundPlayRotateHead, w)
 		return
 	}
 	if !moved && !turned && !headTurned {
@@ -155,7 +155,7 @@ func (p *Player) moveEntity(e *entity, pos mgl64.Vec3, yaw, pitch, head float32,
 		if !native {
 			w.Bool(onGround)
 		}
-		p.send(v777.ClientboundPlayMoveEntityPosRot, w)
+		p.send(latest.ClientboundPlayMoveEntityPosRot, w)
 	case moved:
 		w := p.pk()
 		w.VarInt(e.id)
@@ -168,7 +168,7 @@ func (p *Player) moveEntity(e *entity, pos mgl64.Vec3, yaw, pitch, head float32,
 		if !native {
 			w.Bool(onGround)
 		}
-		p.send(v777.ClientboundPlayMoveEntityPos, w)
+		p.send(latest.ClientboundPlayMoveEntityPos, w)
 	case turned:
 		w := p.pk()
 		w.VarInt(e.id)
@@ -181,13 +181,13 @@ func (p *Player) moveEntity(e *entity, pos mgl64.Vec3, yaw, pitch, head float32,
 			w.Byte(bp)
 			w.Bool(onGround)
 		}
-		p.send(v777.ClientboundPlayMoveEntityRot, w)
+		p.send(latest.ClientboundPlayMoveEntityRot, w)
 	}
 	if headTurned {
 		w := p.pk()
 		w.VarInt(e.id)
 		w.Byte(bh)
-		p.send(v777.ClientboundPlayRotateHead, w)
+		p.send(latest.ClientboundPlayRotateHead, w)
 	}
 }
 
@@ -221,7 +221,7 @@ func (p *Player) sendPositionSync(id int32, pos mgl64.Vec3, yaw, pitch float32, 
 	w.Float32(yaw)
 	w.Float32(pitch)
 	w.Bool(onGround)
-	p.send(v777.ClientboundPlayEntityPositionSync, w)
+	p.send(latest.ClientboundPlayEntityPositionSync, w)
 }
 
 // sendMotion sends set_entity_motion.
@@ -229,5 +229,5 @@ func (p *Player) sendMotion(id int32, vel mgl64.Vec3) {
 	w := p.pk()
 	w.VarInt(id)
 	w.LpVec3(vel[0], vel[1], vel[2])
-	p.send(v777.ClientboundPlaySetEntityMotion, w)
+	p.send(latest.ClientboundPlaySetEntityMotion, w)
 }

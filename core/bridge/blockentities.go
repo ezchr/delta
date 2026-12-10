@@ -11,7 +11,7 @@ import (
 	"github.com/df-mc/dragonfly/server/block/cube"
 	jitem "github.com/ezchr/go-mcjava/item"
 	"github.com/ezchr/go-mcjava/text"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 )
 
@@ -353,7 +353,7 @@ func (p *Player) sendBlockEntityData(pos cube.Pos, typ string, data []byte) {
 	wr.Position(pos[0], pos[1], pos[2])
 	wr.VarInt(id)
 	wr.Raw(data)
-	p.send(v777.ClientboundPlayBlockEntityData, wr)
+	p.send(latest.ClientboundPlayBlockEntityData, wr)
 }
 
 // bellDirections are the Java 3D direction ids of Bedrock's bell Direction (2D: south, west,
@@ -372,7 +372,7 @@ func (p *Player) ringBell(pos cube.Pos, be map[string]any) {
 	wr.Byte(1)
 	wr.Byte(bellDirections[d])
 	wr.VarInt(id)
-	p.send(v777.ClientboundPlayBlockEvent, wr)
+	p.send(latest.ClientboundPlayBlockEvent, wr)
 }
 
 func init() {

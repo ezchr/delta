@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 )
 
@@ -29,22 +29,22 @@ func init() {
 	packetHooks = append(packetHooks, func(b *bot, id int32, body []byte) {
 		r := wire.NewReader(body)
 		switch id {
-		case v777.ClientboundPlayEntityEvent:
+		case latest.ClientboundPlayEntityEvent:
 			if r.Int32() == 1 {
 				if ev := r.Byte(); ev >= 24 && ev <= 28 {
 					bcb.op = int(ev) - 24
 					log.Printf("CB OP LEVEL %d", bcb.op)
 				}
 			}
-		case v777.ClientboundPlayPlayerAbilities:
+		case latest.ClientboundPlayPlayerAbilities:
 			bcb.instabuild = r.Byte()&0x08 != 0
-		case v777.ClientboundPlayBlockEntityData:
+		case latest.ClientboundPlayBlockEntityData:
 			x, y, z := r.Position()
 			t := r.VarInt()
 			if bcb.gui && [3]int{x, y, z} == bcb.guiPos && beTypeName(t) == "command_block" {
 				log.Printf("CB GUI FILLED %d %d %d %s", x, y, z, readNBT(r))
 			}
-		case v777.ClientboundPlayContainerClose:
+		case latest.ClientboundPlayContainerClose:
 			if bcb.gui {
 				log.Printf("CB GUI CLOSED by the server")
 				bcb.gui = false
@@ -85,7 +85,7 @@ func init() {
 		w.String(strings.Join(a[6:], " "))
 		w.VarInt(mode)
 		w.Byte(byte(invAtoi(a, 5)))
-		b.write(v777.ServerboundPlaySetCommandBlock, w)
+		b.write(latest.ServerboundPlaySetCommandBlock, w)
 		bcb.gui = false // Done closes the screen
 		log.Printf("CB SET %s", strings.Join(a[1:], " "))
 		return 1500 * time.Millisecond

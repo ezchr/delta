@@ -5,7 +5,7 @@ import (
 
 	"delta/core/internal/javapack"
 
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/go-gl/mathgl/mgl32"
@@ -19,7 +19,7 @@ func mannequinSkin(t *testing.T, out []outPacket, id int32) (skin string, slim b
 	t.Helper()
 	skin = "-"
 	for _, o := range out {
-		if o.id != v777.ClientboundPlaySetEntityData {
+		if o.id != latest.ClientboundPlaySetEntityData {
 			continue
 		}
 		r := wire.NewReader(o.w.B)
@@ -76,7 +76,7 @@ func TestStandIns(t *testing.T) {
 		p.ents.props = actorProps{rem: p.rem, types: map[string][]propDef{"t:trainer": {{name: "t:trainer", kind: propInt}}}}
 		added := func(out []outPacket) (n int) {
 			for _, o := range out {
-				if o.id == v777.ClientboundPlayAddEntity {
+				if o.id == latest.ClientboundPlayAddEntity {
 					n++
 				}
 			}

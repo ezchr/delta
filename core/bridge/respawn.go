@@ -3,7 +3,7 @@ package bridge
 import (
 	"time"
 
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
@@ -27,7 +27,7 @@ type respawnState struct {
 
 func init() {
 	OnBedrock(packet.IDRespawn, (*Player).serverRespawn)
-	OnJava(v777.ServerboundPlayClientCommand, func(p *Player, r *wireReader) error {
+	OnJava(latest.ServerboundPlayClientCommand, func(p *Player, r *wireReader) error {
 		if action := r.VarInt(); r.Err == nil && action == 0 && p.rem != nil {
 			p.javaRespawn()
 		}

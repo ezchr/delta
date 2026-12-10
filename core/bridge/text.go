@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/ezchr/go-mcjava/text"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/google/uuid"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
@@ -45,7 +45,7 @@ func init() {
 		p.text.deathMessage = translate(pk.Cause, pk.Messages)
 	})
 
-	OnJava(v777.ServerboundPlayChat, func(p *Player, r *wireReader) error {
+	OnJava(latest.ServerboundPlayChat, func(p *Player, r *wireReader) error {
 		msg := r.String(256)
 		if r.Err != nil {
 			return nil // signed chat fields after the message are not needed

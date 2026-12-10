@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/google/uuid"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -291,7 +291,7 @@ func (p *Player) showEntity(e *entity) {
 	w.Angle(e.yaw)
 	w.Angle(e.head)
 	w.VarInt(data)
-	p.send(v777.ClientboundPlayAddEntity, w)
+	p.send(latest.ClientboundPlayAddEntity, w)
 	e.base, e.sinceSync = e.pos, 0
 	e.sentYaw, e.sentPitch, e.sentHead = angleByte(e.yaw), angleByte(e.pitch), angleByte(e.head)
 	e.spawned = true
@@ -344,7 +344,7 @@ func (p *Player) removeEntity(rid uint64, poof bool) {
 		w := p.pk()
 		w.VarInt(1)
 		w.VarInt(e.id)
-		p.send(v777.ClientboundPlayRemoveEntities, w)
+		p.send(latest.ClientboundPlayRemoveEntities, w)
 	}
 	if e.vehicle != 0 {
 		if v := p.entityByUnique(e.vehicle); v != nil {
@@ -399,7 +399,7 @@ func (p *Player) sendEntityEvent(id int32, event byte) {
 	w := p.pk()
 	w.Int32(id)
 	w.Byte(event)
-	p.send(v777.ClientboundPlayEntityEvent, w)
+	p.send(latest.ClientboundPlayEntityEvent, w)
 }
 
 // angleByte is an angle in degrees as the 1/256-turn byte Java uses.

@@ -9,7 +9,7 @@ import (
 
 	jitem "github.com/ezchr/go-mcjava/item"
 	"github.com/ezchr/go-mcjava/text"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
@@ -251,7 +251,7 @@ func (p *Player) sendEntityData(e *entity, full bool) {
 		w.Raw(s.B[t.start[i]:en])
 	}
 	w.Byte(0xff)
-	p.send(v777.ClientboundPlaySetEntityData, w)
+	p.send(latest.ClientboundPlaySetEntityData, w)
 }
 
 // writeEntityData writes e's entity data entries.
@@ -371,7 +371,7 @@ func (p *Player) writeEntityData(d dataWriter, e *entity) {
 		// optional entity id) every tick until it goes, the same push BDS gives the shooter. Not
 		// attached, the Java client did not boost at all and only BDS corrections pulled it along.
 		if id, ok := p.fireworkAttached(m); ok {
-			d.varVal(v777.DataFireworkAttached, v777.SerializerOptionalUnsignedInt, id+1)
+			d.varVal(latest.DataFireworkAttached, latest.SerializerOptionalUnsignedInt, id+1)
 		}
 	case e.bedrock == "minecraft:xp_orb":
 		d.intVal(8, max(1, metaInt(m, protocol.EntityDataKeyValue)))
@@ -645,7 +645,7 @@ func (p *Player) sendEquipment(e *entity) {
 		}
 		p.writeItem(w, e.equip[slot])
 	}
-	p.send(v777.ClientboundPlaySetEquipment, w)
+	p.send(latest.ClientboundPlaySetEquipment, w)
 	p.sendSaddle(e)
 }
 
@@ -674,12 +674,12 @@ func (p *Player) sendSaddle(e *entity) {
 	w.Byte(slotSaddle)
 	if e.flag(protocol.EntityDataFlagSaddled) {
 		var js jitem.Stack
-		js.ID, js.Count = v777.BuiltinID("minecraft:item", "minecraft:saddle"), 1
+		js.ID, js.Count = latest.BuiltinID("minecraft:item", "minecraft:saddle"), 1
 		js.EncodeFor(w, jitem.For(p.ver()))
 	} else {
 		jitem.WriteEmpty(w)
 	}
-	p.send(v777.ClientboundPlaySetEquipment, w)
+	p.send(latest.ClientboundPlaySetEquipment, w)
 }
 
 // fireworkAttached is the Java id of the gliding player a rocket was fired by (its shooter, when

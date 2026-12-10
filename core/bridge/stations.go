@@ -2,7 +2,7 @@ package bridge
 
 import (
 	"github.com/df-mc/dragonfly/server/block/cube"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -18,7 +18,7 @@ func init() {
 		p.win.enchant = pk.Options
 		p.win.sendEnchantOptions()
 	})
-	OnJava(v777.ServerboundPlayContainerButtonClick, func(p *Player, r *wireReader) error {
+	OnJava(latest.ServerboundPlayContainerButtonClick, func(p *Player, r *wireReader) error {
 		window, button := r.VarInt(), r.VarInt()
 		if r.Err != nil || p.rem == nil {
 			return r.Err
@@ -33,7 +33,7 @@ func init() {
 		}
 		return nil
 	})
-	OnJava(v777.ServerboundPlayRenameItem, func(p *Player, r *wireReader) error {
+	OnJava(latest.ServerboundPlayRenameItem, func(p *Player, r *wireReader) error {
 		name := r.String(32767)
 		if r.Err != nil || p.rem == nil {
 			return r.Err
@@ -41,7 +41,7 @@ func init() {
 		p.win.renameItem(name)
 		return nil
 	})
-	OnJava(v777.ServerboundPlaySetBeacon, func(p *Player, r *wireReader) error {
+	OnJava(latest.ServerboundPlaySetBeacon, func(p *Player, r *wireReader) error {
 		var prim, sec int32 = -1, -1
 		if r.Bool() {
 			prim = r.VarInt()

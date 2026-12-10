@@ -8,7 +8,7 @@ import (
 	"delta/core/internal/javamap"
 
 	jitem "github.com/ezchr/go-mcjava/item"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 )
 
@@ -327,7 +327,7 @@ func (w *Windows) sendRecipes() {
 		stone = w.recipes.stone
 	}
 	wr.VarInt(int32(len(stone)))
-	display := v777.BuiltinID("minecraft:slot_display", "minecraft:item")
+	display := latest.BuiltinID("minecraft:slot_display", "minecraft:item")
 	if display < 0 {
 		display = 4
 	}
@@ -339,6 +339,6 @@ func (w *Windows) sendRecipes() {
 		wr.VarInt(display)
 		wr.VarInt(pr.Item(rc.outJava))
 	}
-	p.send(v777.ClientboundPlayUpdateRecipes, wr)
+	p.send(latest.ClientboundPlayUpdateRecipes, wr)
 	p.log.Debug("sent update_recipes", "stonecutter", len(stone))
 }

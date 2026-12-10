@@ -8,7 +8,7 @@ import (
 
 	jitem "github.com/ezchr/go-mcjava/item"
 	"github.com/ezchr/go-mcjava/text"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -82,7 +82,7 @@ func (p *Player) sendModelTint(e *entity, me *modelEntity) {
 		w.VarInt(me.anim.parts[i].id)
 		p.writePartItem(w, mp, me)
 		w.Byte(0xff)
-		p.send(v777.ClientboundPlaySetEntityData, w)
+		p.send(latest.ClientboundPlaySetEntityData, w)
 	}
 	p.animBundle(false)
 }
@@ -190,7 +190,7 @@ func (p *Player) showAimName(e *entity, me *modelEntity) {
 	w.Angle(0)
 	w.Angle(0)
 	w.VarInt(0)
-	p.send(v777.ClientboundPlayAddEntity, w)
+	p.send(latest.ClientboundPlayAddEntity, w)
 	w = p.pk()
 	w.VarInt(me.nameTag)
 	w.Byte(displayTranslation)
@@ -206,12 +206,12 @@ func (p *Player) showAimName(e *entity, me *modelEntity) {
 	c := text.Legacy(name, text.Bedrock)
 	c.Write(w)
 	w.Byte(0xff)
-	p.send(v777.ClientboundPlaySetEntityData, w)
+	p.send(latest.ClientboundPlaySetEntityData, w)
 	w = p.pk() // it rides the hitbox: on top of the mob's box, and it moves with the mob
 	w.VarInt(me.hitbox)
 	w.VarInt(1)
 	w.VarInt(me.nameTag)
-	p.send(v777.ClientboundPlaySetPassengers, w)
+	p.send(latest.ClientboundPlaySetPassengers, w)
 	p.animBundle(false)
 }
 
@@ -223,7 +223,7 @@ func (p *Player) hideAimName(me *modelEntity) {
 	w := p.pk()
 	w.VarInt(1)
 	w.VarInt(me.nameTag)
-	p.send(v777.ClientboundPlayRemoveEntities, w)
+	p.send(latest.ClientboundPlayRemoveEntities, w)
 	me.nameTag = 0
 }
 

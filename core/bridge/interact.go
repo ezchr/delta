@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/df-mc/dragonfly/server/block/cube"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -85,7 +85,7 @@ const (
 )
 
 func init() {
-	OnJava(v777.ServerboundPlayPlayerAction, func(p *Player, r *wireReader) error {
+	OnJava(latest.ServerboundPlayPlayerAction, func(p *Player, r *wireReader) error {
 		raw := r.VarInt()
 		x, y, z := r.Position()
 		face := int32(r.Byte())
@@ -114,7 +114,7 @@ func init() {
 		}
 		return nil
 	})
-	OnJava(v777.ServerboundPlayUseItemOn, func(p *Player, r *wireReader) error {
+	OnJava(latest.ServerboundPlayUseItemOn, func(p *Player, r *wireReader) error {
 		hand := r.VarInt()
 		x, y, z := r.Position()
 		face := r.VarInt()
@@ -145,7 +145,7 @@ func init() {
 		p.awaitAck(seq, pos, protocol.BlockPos{int32(side[0]), int32(side[1]), int32(side[2])})
 		return nil
 	})
-	OnJava(v777.ServerboundPlayUseItem, func(p *Player, r *wireReader) error {
+	OnJava(latest.ServerboundPlayUseItem, func(p *Player, r *wireReader) error {
 		hand := r.VarInt()
 		seq := r.VarInt()
 		if r.Err != nil || p.rem == nil || p.inWaiting {
@@ -169,7 +169,7 @@ func init() {
 		p.awaitAck(seq)
 		return nil
 	})
-	OnJava(v777.ServerboundPlayPickItemFromBlock, func(p *Player, r *wireReader) error {
+	OnJava(latest.ServerboundPlayPickItemFromBlock, func(p *Player, r *wireReader) error {
 		x, y, z := r.Position()
 		data := r.Bool()
 		if r.Err != nil || p.rem == nil || p.inWaiting {
@@ -178,7 +178,7 @@ func init() {
 		p.Write(&packet.BlockPickRequest{Position: protocol.BlockPos{int32(x), int32(y), int32(z)}, AddBlockNBT: data, HotBarSlot: byte(p.win.held)})
 		return nil
 	})
-	OnJava(v777.ServerboundPlaySignUpdate, func(p *Player, r *wireReader) error {
+	OnJava(latest.ServerboundPlaySignUpdate, func(p *Player, r *wireReader) error {
 		x, y, z := r.Position()
 		// 26.2: front (bool), then the lines; 26.3: the lines, then the side (VarInt, 1 front).
 		v263 := p.ver().Protocol >= 777
@@ -203,7 +203,7 @@ func init() {
 		wr := p.pk()
 		wr.Position(int(pk.Position[0]), int(pk.Position[1]), int(pk.Position[2]))
 		wr.Bool(pk.FrontSide)
-		p.send(v777.ClientboundPlayOpenSignEditor, wr)
+		p.send(latest.ClientboundPlayOpenSignEditor, wr)
 	})
 	OnBedrock(packet.IDLevelEvent, (*Player).crackEvent)
 	OnBedrock(packet.IDBlockEvent, (*Player).blockEvent)
@@ -231,7 +231,7 @@ func init() {
 			clear(a.ackPos)
 			wr := p.pk()
 			wr.VarInt(a.ackSeq)
-			p.send(v777.ClientboundPlayBlockChangedAck, wr)
+			p.send(latest.ClientboundPlayBlockChangedAck, wr)
 		}
 		p.crackTick()
 	})
@@ -528,7 +528,7 @@ func (p *Player) blockEvent(pk *packet.BlockEvent) {
 	default:
 		return
 	}
-	id := v777.BuiltinID("minecraft:block", name)
+	id := latest.BuiltinID("minecraft:block", name)
 	if id < 0 {
 		return
 	}
@@ -537,7 +537,7 @@ func (p *Player) blockEvent(pk *packet.BlockEvent) {
 	wr.Byte(1)
 	wr.Byte(byte(min(max(pk.EventData, 0), 255)))
 	wr.VarInt(id)
-	p.send(v777.ClientboundPlayBlockEvent, wr)
+	p.send(latest.ClientboundPlayBlockEvent, wr)
 }
 
 // copyNBT copies a compound one level deep (nil: a new one).
@@ -610,5 +610,5 @@ func (p *Player) sendCrack(id int32, pos protocol.BlockPos, stage int) {
 		stage = 10
 	}
 	wr.Byte(byte(stage))
-	p.send(v777.ClientboundPlayBlockDestruction, wr)
+	p.send(latest.ClientboundPlayBlockDestruction, wr)
 }

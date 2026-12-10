@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/ezchr/go-mcjava/text"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -56,7 +56,7 @@ func TestNPCDialogue(t *testing.T) {
 	// No scene: the NPC's entity data.
 	p.handleNPCDialogue(&packet.NPCDialogue{EntityUniqueID: uint64(1<<64 - 7), ActionType: packet.NPCDialogueActionOpen})
 	out := take()
-	if len(out) != 1 || out[0].id != v777.ClientboundPlayShowDialog {
+	if len(out) != 1 || out[0].id != latest.ClientboundPlayShowDialog {
 		t.Fatalf("open: %d packets", len(out))
 	}
 	body := string(out[0].w.B)
@@ -77,7 +77,7 @@ func TestNPCDialogue(t *testing.T) {
 	npcClick(t, p, 0) // clicks while waiting are ignored
 	p.npc.waitUntil = time.Now().Add(-time.Millisecond)
 	p.npcTick()
-	if out := take(); len(out) != 1 || out[0].id != v777.ClientboundPlayShowDialog || !p.npc.waitUntil.IsZero() {
+	if out := take(); len(out) != 1 || out[0].id != latest.ClientboundPlayShowDialog || !p.npc.waitUntil.IsZero() {
 		t.Fatalf("no answer: %d packets", len(out))
 	}
 
@@ -102,7 +102,7 @@ func TestNPCDialogue(t *testing.T) {
 	// The server closes it.
 	npcClick(t, p, 0)
 	p.handleNPCDialogue(&packet.NPCDialogue{EntityUniqueID: uint64(1<<64 - 7), ActionType: packet.NPCDialogueActionClose})
-	if out := take(); len(out) != 1 || out[0].id != v777.ClientboundPlayClearDialog || p.npc.open {
+	if out := take(); len(out) != 1 || out[0].id != latest.ClientboundPlayClearDialog || p.npc.open {
 		t.Fatalf("server close: %d packets", len(out))
 	}
 
@@ -110,7 +110,7 @@ func TestNPCDialogue(t *testing.T) {
 	p.handleNPCDialogue(&packet.NPCDialogue{EntityUniqueID: uint64(1<<64 - 7), ActionType: packet.NPCDialogueActionOpen})
 	take()
 	npcClick(t, p, -2)
-	if out := take(); len(out) != 1 || out[0].id != v777.ClientboundPlayClearDialog || p.npc.open {
+	if out := take(); len(out) != 1 || out[0].id != latest.ClientboundPlayClearDialog || p.npc.open {
 		t.Fatalf("escape: %d packets", len(out))
 	}
 
@@ -119,7 +119,7 @@ func TestNPCDialogue(t *testing.T) {
 	take()
 	npcClick(t, p, 2)
 	out = take()
-	if len(out) != 2 || out[1].id != v777.ClientboundPlayClearDialog || !strings.Contains(string(out[0].w.B), "example.com") {
+	if len(out) != 2 || out[1].id != latest.ClientboundPlayClearDialog || !strings.Contains(string(out[0].w.B), "example.com") {
 		t.Fatalf("url: %d packets", len(out))
 	}
 }

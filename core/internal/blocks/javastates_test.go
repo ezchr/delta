@@ -28,9 +28,9 @@ func TestJavaStates(t *testing.T) {
 	if s, _ := chest.With(chest.Default, "type", "left"); s != chest.Default+2 {
 		t.Fatalf("chest left: %d, default %d", s, chest.Default)
 	}
-	// skeleton_skull: powered (true, false) x rotation 0..15, from 12682.
+	// skeleton_skull: powered (true, false) x rotation 0..15, default unpowered.
 	skull := JavaBlockNamed("minecraft:skeleton_skull")
-	if s, _ := skull.With(skull.Default, "rotation", "4"); s != 12682+16+4 {
+	if s, _ := skull.With(skull.Default, "rotation", "4"); s != skull.First+16+4 {
 		t.Fatalf("skull rotation 4: %d", s)
 	}
 	if JavaBlockNamed("minecraft:potted_poppy") == nil || JavaBlockOf(0).Name != "minecraft:air" {

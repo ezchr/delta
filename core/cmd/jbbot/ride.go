@@ -16,7 +16,7 @@ import (
 	"strconv"
 	"time"
 
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 )
 
@@ -48,7 +48,7 @@ var bride struct {
 func init() {
 	ridingTick = rideTick
 	extraHandlers = append(extraHandlers, func(b *bot, id int32, r *wire.Reader) bool {
-		if id != v777.ClientboundPlayMoveVehicle {
+		if id != latest.ClientboundPlayMoveVehicle {
 			return false
 		}
 		x, y, z := r.Float64(), r.Float64(), r.Float64()
@@ -228,12 +228,12 @@ func rideTick(b *bot) bool {
 
 	w := &wire.Writer{}
 	w.Byte(keys)
-	b.write(v777.ServerboundPlayPlayerInput, w)
+	b.write(latest.ServerboundPlayPlayerInput, w)
 	w = &wire.Writer{}
 	w.Float32(yaw)
 	w.Float32(pitch)
 	w.Byte(0)
-	b.write(v777.ServerboundPlayMovePlayerRot, w)
+	b.write(latest.ServerboundPlayMovePlayerRot, w)
 	if set {
 		w = &wire.Writer{}
 		w.Float64(pos[0])
@@ -242,15 +242,15 @@ func rideTick(b *bot) bool {
 		w.Float32(vyaw)
 		w.Float32(0)
 		w.Bool(true)
-		b.write(v777.ServerboundPlayMoveVehicle, w)
+		b.write(latest.ServerboundPlayMoveVehicle, w)
 	}
 	if cmd >= 0 {
 		w = &wire.Writer{}
 		w.VarInt(1)
 		w.VarInt(cmd)
 		w.VarInt(jumpPower)
-		b.write(v777.ServerboundPlayPlayerCommand, w)
+		b.write(latest.ServerboundPlayPlayerCommand, w)
 	}
-	b.write(v777.ServerboundPlayClientTickEnd, &wire.Writer{})
+	b.write(latest.ServerboundPlayClientTickEnd, &wire.Writer{})
 	return true
 }

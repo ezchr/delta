@@ -12,7 +12,7 @@ BDS, so commands, permissions, ops and other plugins work on them.
 
 ## What it does
 
-- **Java 26.2 and 26.3 clients.**
+- **Java 26.2, 26.3 and 26.4 clients.**
 - **Accounts:** `online` (premium Mojang accounts only, the default), `hybrid` (premium players keep
   their account, cracked players can still join) or `offline`. Each player keeps one stable identity
   (XUID) on the server, so ops, permissions and saves stay with them.

@@ -8,7 +8,7 @@ import (
 	"delta/core/internal/anim"
 	"delta/core/internal/javapack"
 
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/go-gl/mathgl/mgl32"
@@ -118,7 +118,7 @@ func TestAnimatedMob(t *testing.T) {
 		}
 		tick(1)
 		out := take()
-		if n := count(out, v777.ClientboundPlayAddEntity); n != 2+4 {
+		if n := count(out, latest.ClientboundPlayAddEntity); n != 2+4 {
 			t.Fatalf("%d: %d entities added, want the mob, its hitbox and 4 parts", v.Protocol, n)
 		}
 		if len(me.anim.parts) != 4 || len(e.parts) != 4 || me.anim.period != animNearTicks {
@@ -133,7 +133,7 @@ func TestAnimatedMob(t *testing.T) {
 		spawned := map[int32]displayData{}
 		for _, o := range out {
 			switch o.id {
-			case v777.ClientboundPlaySetPassengers:
+			case latest.ClientboundPlaySetPassengers:
 				r := wire.NewReader(o.w.B)
 				if r.VarInt() == e.id {
 					passengers = nil
@@ -141,7 +141,7 @@ func TestAnimatedMob(t *testing.T) {
 						passengers = append(passengers, r.VarInt())
 					}
 				}
-			case v777.ClientboundPlaySetEntityData:
+			case latest.ClientboundPlaySetEntityData:
 				d := readDisplayData(t, o)
 				if _, ok := partIDs[d.id]; ok {
 					spawned[d.id] = d
@@ -173,7 +173,7 @@ func TestAnimatedMob(t *testing.T) {
 		out = take()
 		updates := map[int32]int{}
 		for _, o := range out {
-			if o.id != v777.ClientboundPlaySetEntityData {
+			if o.id != latest.ClientboundPlaySetEntityData {
 				continue
 			}
 			d := readDisplayData(t, o)
@@ -196,7 +196,7 @@ func TestAnimatedMob(t *testing.T) {
 		if len(updates) != 1 || updates[head] != 4 {
 			t.Fatalf("%d: idle updates %v, want 4 of the head (%d)", v.Protocol, updates, head)
 		}
-		if n := count(out, v777.ClientboundPlayBundleDelimiter); n != 8 {
+		if n := count(out, latest.ClientboundPlayBundleDelimiter); n != 8 {
 			t.Fatalf("%d: %d bundle delimiters around 4 updates", v.Protocol, n)
 		}
 		if got := me.anim.st.Playing(); got != "move=idle" {
@@ -220,9 +220,9 @@ func TestAnimatedMob(t *testing.T) {
 		rots := map[int32]int{}
 		for _, o := range out {
 			switch o.id {
-			case v777.ClientboundPlaySetEntityData:
+			case latest.ClientboundPlaySetEntityData:
 				updates[readDisplayData(t, o).id]++
-			case v777.ClientboundPlayMoveEntityRot:
+			case latest.ClientboundPlayMoveEntityRot:
 				if id := wire.NewReader(o.w.B).VarInt(); id != e.id {
 					rots[id]++
 				}
@@ -247,7 +247,7 @@ func TestAnimatedMob(t *testing.T) {
 		tick(animNearTicks)
 		scaled := 0
 		for _, o := range take() {
-			if o.id == v777.ClientboundPlaySetEntityData {
+			if o.id == latest.ClientboundPlaySetEntityData {
 				d := readDisplayData(t, o)
 				if _, ok := partIDs[d.id]; ok && len(d.vals[displayScaleIdx]) == 3 {
 					scaled++
@@ -303,7 +303,7 @@ func TestAnimatedMob(t *testing.T) {
 				t.Fatalf("%d: mob %d still animated from 500 blocks", v.Protocol, rid)
 			}
 		}
-		if n := count(out, v777.ClientboundPlayRemoveEntities); n != animNear+animFar {
+		if n := count(out, latest.ClientboundPlayRemoveEntities); n != animNear+animFar {
 			t.Fatalf("%d: %d removals, want %d", v.Protocol, n, animNear+animFar)
 		}
 		if len(e.parts) != 0 {
@@ -323,7 +323,7 @@ func TestAnimatedMob(t *testing.T) {
 		}
 		p.dispatchBedrock(&packet.RemoveActor{EntityUniqueID: -10})
 		for _, o := range take() {
-			if o.id == v777.ClientboundPlayRemoveEntities {
+			if o.id == latest.ClientboundPlayRemoveEntities {
 				r := wire.NewReader(o.w.B)
 				for n := r.VarInt(); n > 0; n-- {
 					delete(ids, r.VarInt())
@@ -349,7 +349,7 @@ func TestAnimationsOff(t *testing.T) {
 	}
 	n := 0
 	for _, o := range take() {
-		if o.id == v777.ClientboundPlayAddEntity {
+		if o.id == latest.ClientboundPlayAddEntity {
 			n++
 		}
 	}

@@ -6,7 +6,7 @@ import (
 
 	jitem "github.com/ezchr/go-mcjava/item"
 	jrecipe "github.com/ezchr/go-mcjava/recipe"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -102,7 +102,7 @@ func init() {
 			p.win.updateOwnCounts()
 		}
 	})
-	OnJava(v777.ServerboundPlayPlaceRecipe, func(p *Player, r *wireReader) error {
+	OnJava(latest.ServerboundPlayPlaceRecipe, func(p *Player, r *wireReader) error {
 		var pr jrecipe.PlaceRecipe
 		pr.Read(r)
 		if r.Err != nil {
@@ -350,7 +350,7 @@ func (w *Windows) sendRecipeBook() {
 		wr := p.pk()
 		jrecipe.WriteBookAdd(wr, entries[:n], first, w.proto())
 		bytes += len(wr.B)
-		p.send(v777.ClientboundPlayRecipeBookAdd, wr)
+		p.send(latest.ClientboundPlayRecipeBookAdd, wr)
 		entries = entries[n:]
 	}
 	p.log.Debug("sent the recipe book", "recipes", len(shown), "of", len(w.recipes.crafting), "bytes", bytes)
@@ -454,7 +454,7 @@ func (w *Windows) updateOwnCounts() {
 		n := min(len(changed), bookChunk)
 		wr := w.p.pk()
 		jrecipe.WriteBookAdd(wr, changed[:n], false, w.proto())
-		w.p.send(v777.ClientboundPlayRecipeBookAdd, wr)
+		w.p.send(latest.ClientboundPlayRecipeBookAdd, wr)
 		changed = changed[n:]
 	}
 }
@@ -728,6 +728,6 @@ func (w *Windows) placeRecipe(pr jrecipe.PlaceRecipe) {
 	if e, ok := w.bookEntry(pr.Recipe, rc); ok {
 		wr := p.pk()
 		jrecipe.WritePlaceGhost(wr, pr.Container, &e.Display, w.proto())
-		p.send(v777.ClientboundPlayPlaceGhostRecipe, wr)
+		p.send(latest.ClientboundPlayPlaceGhostRecipe, wr)
 	}
 }

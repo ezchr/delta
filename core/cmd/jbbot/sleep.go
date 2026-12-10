@@ -18,7 +18,7 @@ import (
 	"time"
 
 	jchunk "github.com/ezchr/go-mcjava/chunk"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 )
 
@@ -72,7 +72,7 @@ func (b *bot) isBed(x, y, z int) bool {
 func sleepPacket(b *bot, id int32, body []byte) {
 	r := wire.NewReader(body)
 	switch id {
-	case v777.ClientboundPlaySetEntityData:
+	case latest.ClientboundPlaySetEntityData:
 		if r.VarInt() != 1 {
 			return
 		}
@@ -117,7 +117,7 @@ func sleepPacket(b *bot, id int32, body []byte) {
 			parts = append(parts, fmt.Sprintf("%d=%s", idx, v))
 		}
 		log.Printf("SELF data %v", parts)
-	case v777.ClientboundPlayAnimate:
+	case latest.ClientboundPlayAnimate:
 		if r.VarInt() != 1 {
 			return
 		}
@@ -129,7 +129,7 @@ func sleepPacket(b *bot, id int32, body []byte) {
 			b.pos = [3]float64{float64(bed[0]) + 0.5, float64(bed[1]) + 0.5625, float64(bed[2]) + 0.5}
 			log.Printf("SLEEP woken by animate, standing at %.4f %.4f %.4f", b.pos[0], b.pos[1], b.pos[2])
 		}
-	case v777.ClientboundPlayPlayerPosition:
+	case latest.ClientboundPlayPlayerPosition:
 		if bsleep.sleeping {
 			bsleep.teleports++
 			log.Printf("SLEEP teleport while asleep (%d)", bsleep.teleports)
@@ -192,8 +192,8 @@ func sleepPhysics(b *bot) bool {
 			fl |= 1
 		}
 		w.Byte(fl)
-		b.write(v777.ServerboundPlayMovePlayerPosRot, w)
+		b.write(latest.ServerboundPlayMovePlayerPosRot, w)
 	}
-	b.write(v777.ServerboundPlayClientTickEnd, &wire.Writer{})
+	b.write(latest.ServerboundPlayClientTickEnd, &wire.Writer{})
 	return true
 }

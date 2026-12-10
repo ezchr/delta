@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	jitem "github.com/ezchr/go-mcjava/item"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -289,7 +289,7 @@ func (p *Player) writePropData(d dataWriter, e *entity) {
 	case "minecraft:egg":
 		// A thrown egg shows its item: blue (cold) and brown (warm) eggs.
 		item := map[string]string{"cold": "minecraft:blue_egg", "warm": "minecraft:brown_egg"}[climate]
-		if id := v777.BuiltinID("minecraft:item", item); item != "" && id >= 0 {
+		if id := latest.BuiltinID("minecraft:item", item); item != "" && id >= 0 {
 			var js jitem.Stack
 			js.ID, js.Count = id, 1
 			d.head(8, serItemStack)
@@ -311,7 +311,7 @@ func propHeldItem(p *Player, w *wire.Writer, e *entity) bool {
 		return false
 	}
 	var js jitem.Stack
-	js.ID, js.Count = v777.BuiltinID("minecraft:item", "minecraft:poppy"), 1
+	js.ID, js.Count = latest.BuiltinID("minecraft:item", "minecraft:poppy"), 1
 	js.EncodeFor(w, jitem.For(p.ver()))
 	return true
 }
@@ -480,7 +480,7 @@ func (p *Player) sendEntityAttributes(id int32, names []string, values []float64
 	ids := make([]int32, 0, len(names))
 	vals := make([]float64, 0, len(names))
 	for i, name := range names {
-		aid := v777.BuiltinID("minecraft:attribute", name)
+		aid := latest.BuiltinID("minecraft:attribute", name)
 		if aid >= 0 && legacy != nil {
 			aid = version.Map(legacy, aid)
 		}
@@ -499,5 +499,5 @@ func (p *Player) sendEntityAttributes(id int32, names []string, values []float64
 		w.Float64(vals[i])
 		w.VarInt(0)
 	}
-	p.send(v777.ClientboundPlayUpdateAttributes, w)
+	p.send(latest.ClientboundPlayUpdateAttributes, w)
 }

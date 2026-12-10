@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/go-gl/mathgl/mgl64"
@@ -52,12 +52,12 @@ func javaIn(t *testing.T, p *Player, id int32, f func(w *wire.Writer)) {
 // tick is one Java client tick: input keys, position (on ground or not), look, tick end.
 func tick(t *testing.T, p *Player, keys byte, pos mgl64.Vec3, yaw, pitch float32, onGround bool) {
 	t.Helper()
-	javaIn(t, p, v777.ServerboundPlayPlayerInput, func(w *wire.Writer) { w.Byte(keys) })
+	javaIn(t, p, latest.ServerboundPlayPlayerInput, func(w *wire.Writer) { w.Byte(keys) })
 	var flags byte
 	if onGround {
 		flags = 1
 	}
-	javaIn(t, p, v777.ServerboundPlayMovePlayerPosRot, func(w *wire.Writer) {
+	javaIn(t, p, latest.ServerboundPlayMovePlayerPosRot, func(w *wire.Writer) {
 		w.Float64(pos[0])
 		w.Float64(pos[1])
 		w.Float64(pos[2])
@@ -65,7 +65,7 @@ func tick(t *testing.T, p *Player, keys byte, pos mgl64.Vec3, yaw, pitch float32
 		w.Float32(pitch)
 		w.Byte(flags)
 	})
-	javaIn(t, p, v777.ServerboundPlayClientTickEnd, nil)
+	javaIn(t, p, latest.ServerboundPlayClientTickEnd, nil)
 }
 
 func TestMovementInput(t *testing.T) {
@@ -103,7 +103,7 @@ func TestMovementInput(t *testing.T) {
 	}
 
 	// Sprint (player_command 1) and jump: the take-off tick has StartJumping.
-	javaIn(t, p, v777.ServerboundPlayPlayerCommand, func(w *wire.Writer) { w.VarInt(SelfEntityID); w.VarInt(1); w.VarInt(0) })
+	javaIn(t, p, latest.ServerboundPlayPlayerCommand, func(w *wire.Writer) { w.VarInt(SelfEntityID); w.VarInt(1); w.VarInt(0) })
 	tick(t, p, keyForward|keyJump, mgl64.Vec3{0.5, 64.42, 0.9}, 0, 10, false)
 	jump := take()[0]
 	for _, f := range []int{packet.InputFlagSprinting, packet.InputFlagStartSprinting, packet.InputFlagJumping, packet.InputFlagStartJumping, packet.InputFlagJumpPressedRaw} {
@@ -120,7 +120,7 @@ func TestMovementInput(t *testing.T) {
 	}
 
 	// Sneaking: the move vector is scaled like Bedrock's (x0.3), sneak flags on the first tick.
-	javaIn(t, p, v777.ServerboundPlayPlayerCommand, func(w *wire.Writer) { w.VarInt(SelfEntityID); w.VarInt(2); w.VarInt(0) })
+	javaIn(t, p, latest.ServerboundPlayPlayerCommand, func(w *wire.Writer) { w.VarInt(SelfEntityID); w.VarInt(2); w.VarInt(0) })
 	tick(t, p, keyForward|keyShift, mgl64.Vec3{0.5, 64, 1.25}, 0, 10, true)
 	sneak := take()[0]
 	if !sneak.InputData.Load(packet.InputFlagSneaking) || !sneak.InputData.Load(packet.InputFlagStartSneaking) || !sneak.InputData.Load(packet.InputFlagStopSprinting) {
@@ -140,7 +140,7 @@ func TestMovementInput(t *testing.T) {
 // bridge ends the Java client's sprint the tick it crouches (a tick after the shift key).
 func TestSprintEndsWhenCrouching(t *testing.T) {
 	p, take := movePlayer(t)
-	javaIn(t, p, v777.ServerboundPlayPlayerCommand, func(w *wire.Writer) { w.VarInt(SelfEntityID); w.VarInt(1); w.VarInt(0) })
+	javaIn(t, p, latest.ServerboundPlayPlayerCommand, func(w *wire.Writer) { w.VarInt(SelfEntityID); w.VarInt(1); w.VarInt(0) })
 	tick(t, p, keyForward, mgl64.Vec3{0.5, 64, 0.8}, 0, 0, true)
 	tick(t, p, keyForward|keyShift, mgl64.Vec3{0.5, 64, 1.1}, 0, 0, true)
 	if !p.mv.sprinting {
@@ -157,11 +157,11 @@ func TestSprintEndsWhenCrouching(t *testing.T) {
 // has the stop told to the server in that input, not held back until it lands.
 func TestSprintStopInAir(t *testing.T) {
 	p, take := movePlayer(t)
-	javaIn(t, p, v777.ServerboundPlayPlayerCommand, func(w *wire.Writer) { w.VarInt(SelfEntityID); w.VarInt(1); w.VarInt(0) })
+	javaIn(t, p, latest.ServerboundPlayPlayerCommand, func(w *wire.Writer) { w.VarInt(SelfEntityID); w.VarInt(1); w.VarInt(0) })
 	tick(t, p, keyForward|keyJump, mgl64.Vec3{0.5, 64.42, 0.8}, 0, 0, false)
 	p.mv.srvSprint = true // the server's attribute: sprinting
 	take()
-	javaIn(t, p, v777.ServerboundPlayPlayerCommand, func(w *wire.Writer) { w.VarInt(SelfEntityID); w.VarInt(2); w.VarInt(0) })
+	javaIn(t, p, latest.ServerboundPlayPlayerCommand, func(w *wire.Writer) { w.VarInt(SelfEntityID); w.VarInt(2); w.VarInt(0) })
 	tick(t, p, keyForward|keyJump, mgl64.Vec3{0.5, 64.6, 0.8}, 0, 0, false)
 	if in := take()[0]; !in.InputData.Load(packet.InputFlagStopSprinting) || in.InputData.Load(packet.InputFlagSprinting) {
 		t.Error("in the air: no StopSprinting in the input the Java client stopped in")

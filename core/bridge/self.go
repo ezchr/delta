@@ -1,7 +1,7 @@
 package bridge
 
 import (
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 
 	"fmt"
 	"strings"
@@ -578,7 +578,7 @@ func (p *Player) sendSelfTeam() {
 	w.Byte(0)
 	w.VarInt(1)
 	w.String(p.name)
-	p.send(v777.ClientboundPlaySetPlayerTeam, w)
+	p.send(latest.ClientboundPlaySetPlayerTeam, w)
 }
 
 // Water gravity states (movement.go).

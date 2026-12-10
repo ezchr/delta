@@ -6,7 +6,7 @@ import (
 
 	jitem "github.com/ezchr/go-mcjava/item"
 	"github.com/ezchr/go-mcjava/text"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 )
 
@@ -112,6 +112,6 @@ func (p *Player) openHeldBook() bool {
 	}
 	w := p.pk()
 	w.VarInt(0) // the main hand
-	p.send(v777.ClientboundPlayOpenBook, w)
+	p.send(latest.ClientboundPlayOpenBook, w)
 	return true
 }

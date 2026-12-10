@@ -7,7 +7,7 @@ import (
 	"delta/core/internal/javapack"
 	"delta/core/internal/molang"
 
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -180,7 +180,7 @@ func (p *Player) sendStandInData(e *entity, first bool) {
 	w.Bool(true)  // model
 	w.Bool(st.def.Slim)
 	w.Byte(0xff)
-	p.send(v777.ClientboundPlaySetEntityData, w)
+	p.send(latest.ClientboundPlaySetEntityData, w)
 }
 
 func init() {

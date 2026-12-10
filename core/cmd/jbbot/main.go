@@ -30,7 +30,7 @@ import (
 
 	jchunk "github.com/ezchr/go-mcjava/chunk"
 	"github.com/ezchr/go-mcjava/server"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 )
 
@@ -158,11 +158,11 @@ func (b *bot) run() error {
 	p, _ := strconv.Atoi(port)
 	w.Uint16(uint16(p))
 	w.VarInt(2)
-	b.c.WritePacket(v777.ServerboundHandshakeIntention, w.B)
+	b.c.WritePacket(latest.ServerboundHandshakeIntention, w.B)
 	w.Reset()
 	w.String(*name)
 	w.UUID(server.OfflineUUID(*name))
-	if err := b.c.Send(v777.ServerboundLoginHello, w.B); err != nil {
+	if err := b.c.Send(latest.ServerboundLoginHello, w.B); err != nil {
 		return err
 	}
 	for done := false; !done; {
@@ -171,16 +171,16 @@ func (b *bot) run() error {
 			return fmt.Errorf("login: %w", err)
 		}
 		switch id {
-		case v777.ClientboundLoginLoginCompression:
+		case latest.ClientboundLoginSetupCompression:
 			b.c.SetThreshold(int(wire.NewReader(body).VarInt()))
-		case v777.ClientboundLoginLoginFinished:
-			b.c.Send(v777.ServerboundLoginLoginAcknowledged, nil)
+		case latest.ClientboundLoginLoginFinished:
+			b.c.Send(latest.ServerboundLoginLoginAcknowledged, nil)
 			done = true
-		case v777.ClientboundLoginLoginDisconnect:
+		case latest.ClientboundLoginLoginDisconnect:
 			return fmt.Errorf("kicked at login: %s", wire.NewReader(body).String(262144))
-		case v777.ClientboundLoginCustomQuery:
-			b.c.Send(v777.ServerboundLoginCustomQueryAnswer, velocityAnswer(body, *name, *velocity))
-		case v777.ClientboundLoginCookieRequest:
+		case latest.ClientboundLoginCustomQuery:
+			b.c.Send(latest.ServerboundLoginCustomQueryAnswer, velocityAnswer(body, *name, *velocity))
+		case latest.ClientboundLoginCookieRequest:
 			r := wire.NewReader(body)
 			key := r.String(32767)
 			w.Reset()
@@ -192,7 +192,7 @@ func (b *bot) run() error {
 			} else {
 				w.Bool(false)
 			}
-			b.c.Send(v777.ServerboundLoginCookieResponse, w.B)
+			b.c.Send(latest.ServerboundLoginCookieResponse, w.B)
 		default:
 			return fmt.Errorf("login: unexpected packet %#x", id)
 		}
@@ -207,28 +207,28 @@ func (b *bot) run() error {
 	w.Bool(false)
 	w.Bool(true)
 	w.VarInt(0)
-	b.c.Send(v777.ServerboundConfigurationClientInformation, w.B)
+	b.c.Send(latest.ServerboundConfigurationClientInformation, w.B)
 	for done := false; !done; {
 		id, body, err := b.c.ReadPacket()
 		if err != nil {
 			return fmt.Errorf("configuration: %w", err)
 		}
 		switch id {
-		case v777.ClientboundConfigurationSelectKnownPacks:
+		case latest.ClientboundConfigurationSelectKnownPacks:
 			w.Reset()
 			w.VarInt(1)
 			w.String("minecraft")
 			w.String("core")
 			w.String(server.GameVersion)
-			b.c.Send(v777.ServerboundConfigurationSelectKnownPacks, w.B)
-		case v777.ClientboundConfigurationKeepAlive:
-			b.c.Send(v777.ServerboundConfigurationKeepAlive, body)
-		case v777.ClientboundConfigurationPing:
-			b.c.Send(v777.ServerboundConfigurationPong, body)
-		case v777.ClientboundConfigurationFinishConfiguration:
-			b.c.Send(v777.ServerboundConfigurationFinishConfiguration, nil)
+			b.c.Send(latest.ServerboundConfigurationSelectKnownPacks, w.B)
+		case latest.ClientboundConfigurationKeepAlive:
+			b.c.Send(latest.ServerboundConfigurationKeepAlive, body)
+		case latest.ClientboundConfigurationPing:
+			b.c.Send(latest.ServerboundConfigurationPong, body)
+		case latest.ClientboundConfigurationFinishConfiguration:
+			b.c.Send(latest.ServerboundConfigurationFinishConfiguration, nil)
 			done = true
-		case v777.ClientboundConfigurationDisconnect:
+		case latest.ClientboundConfigurationDisconnect:
 			return fmt.Errorf("kicked in configuration")
 		}
 	}
@@ -293,7 +293,7 @@ func (b *bot) run() error {
 			case "cmd":
 				w := &wire.Writer{}
 				w.String(strings.Join(cur[1:], " "))
-				b.write(v777.ServerboundPlayChatCommand, w)
+				b.write(latest.ServerboundPlayChatCommand, w)
 				stepEnd = time.Now().Add(1500 * time.Millisecond)
 			case "chat":
 				w := &wire.Writer{}
@@ -304,7 +304,7 @@ func (b *bot) run() error {
 				w.VarInt(0)
 				w.Raw(make([]byte, 3)) // acknowledged: fixed bitset of 20 bits
 				w.Byte(0)              // checksum
-				b.write(v777.ServerboundPlayChat, w)
+				b.write(latest.ServerboundPlayChat, w)
 				stepEnd = time.Now().Add(1500 * time.Millisecond)
 			case "walk":
 				b.mu.Lock()
@@ -336,7 +336,7 @@ func (b *bot) run() error {
 			case "respawn":
 				w := &wire.Writer{}
 				w.VarInt(0)
-				b.write(v777.ServerboundPlayClientCommand, w)
+				b.write(latest.ServerboundPlayClientCommand, w)
 				stepEnd = time.Now().Add(2 * time.Second)
 			case "expect":
 				want := strings.Join(cur[1:], " ")
@@ -401,7 +401,7 @@ func (b *bot) playerCommand(action int32) {
 	w.VarInt(1)
 	w.VarInt(action)
 	w.VarInt(0) // data (riding jump strength)
-	b.write(v777.ServerboundPlayPlayerCommand, w)
+	b.write(latest.ServerboundPlayPlayerCommand, w)
 }
 
 // solid reports whether the block at x, y, z is one the bot collides with.
@@ -450,18 +450,18 @@ func (b *bot) physicsTick() {
 	b.mu.Lock()
 	if b.dead {
 		b.mu.Unlock()
-		b.write(v777.ServerboundPlayClientTickEnd, &wire.Writer{})
+		b.write(latest.ServerboundPlayClientTickEnd, &wire.Writer{})
 		return
 	}
 	cx, cz := int32(math.Floor(b.pos[0]))>>4, int32(math.Floor(b.pos[2]))>>4
 	if b.chunks[[2]int32{cx, cz}] == nil {
 		b.mu.Unlock()
-		b.write(v777.ServerboundPlayClientTickEnd, &wire.Writer{})
+		b.write(latest.ServerboundPlayClientTickEnd, &wire.Writer{})
 		return
 	}
 	if !b.loadedSent {
 		b.loadedSent = true
-		b.write(v777.ServerboundPlayPlayerLoaded, &wire.Writer{})
+		b.write(latest.ServerboundPlayPlayerLoaded, &wire.Writer{})
 	}
 	var fwd float64
 	if b.keys&1 != 0 {
@@ -556,7 +556,7 @@ func (b *bot) physicsTick() {
 
 	w := &wire.Writer{}
 	w.Byte(keys)
-	b.write(v777.ServerboundPlayPlayerInput, w)
+	b.write(latest.ServerboundPlayPlayerInput, w)
 	w = &wire.Writer{}
 	w.Float64(pos[0])
 	w.Float64(pos[1])
@@ -571,8 +571,8 @@ func (b *bot) physicsTick() {
 		fl |= 2
 	}
 	w.Byte(fl)
-	b.write(v777.ServerboundPlayMovePlayerPosRot, w)
-	b.write(v777.ServerboundPlayClientTickEnd, &wire.Writer{})
+	b.write(latest.ServerboundPlayMovePlayerPosRot, w)
+	b.write(latest.ServerboundPlayClientTickEnd, &wire.Writer{})
 }
 
 func (b *bot) readLoop() error {
@@ -598,8 +598,8 @@ func (b *bot) handle(id int32, r *wire.Reader, body []byte, dec *jchunk.Decoder)
 		h(b, id, body)
 	}
 	switch id {
-	case v777.ClientboundPlayLogin, v777.ClientboundPlayRespawn:
-		if id == v777.ClientboundPlayLogin {
+	case latest.ClientboundPlayLogin, latest.ClientboundPlayRespawn:
+		if id == latest.ClientboundPlayLogin {
 			r.Int32()
 			r.Bool()
 			for n := r.VarInt(); n > 0; n-- {
@@ -620,7 +620,7 @@ func (b *bot) handle(id int32, r *wire.Reader, body []byte, dec *jchunk.Decoder)
 		}
 		r.Int64()
 		mode := r.VarInt()
-		if id == v777.ClientboundPlayRespawn {
+		if id == latest.ClientboundPlayRespawn {
 			b.respawns++
 			b.dead = false
 			b.loadedSent = false
@@ -628,7 +628,7 @@ func (b *bot) handle(id int32, r *wire.Reader, body []byte, dec *jchunk.Decoder)
 		} else {
 			log.Printf("login packet: dim %s mode %d", dim, mode)
 		}
-	case v777.ClientboundPlayPlayerPosition:
+	case latest.ClientboundPlayPlayerPosition:
 		tp := r.VarInt()
 		x, y, z := r.Float64(), r.Float64(), r.Float64()
 		dx, dy, dz := r.Float64(), r.Float64(), r.Float64()
@@ -664,13 +664,13 @@ func (b *bot) handle(id int32, r *wire.Reader, body []byte, dec *jchunk.Decoder)
 		go func() {
 			w := &wire.Writer{}
 			w.VarInt(tp)
-			b.write(v777.ServerboundPlayAcceptTeleportation, w)
+			b.write(latest.ServerboundPlayAcceptTeleportation, w)
 		}()
-	case v777.ClientboundPlayKeepAlive:
-		go b.write(v777.ServerboundPlayKeepAlive, &wire.Writer{B: append([]byte(nil), body...)})
-	case v777.ClientboundPlayPing:
-		go b.write(v777.ServerboundPlayPong, &wire.Writer{B: append([]byte(nil), body...)})
-	case v777.ClientboundPlayLevelChunkWithLight:
+	case latest.ClientboundPlayKeepAlive:
+		go b.write(latest.ServerboundPlayKeepAlive, &wire.Writer{B: append([]byte(nil), body...)})
+	case latest.ClientboundPlayPing:
+		go b.write(latest.ServerboundPlayPong, &wire.Writer{B: append([]byte(nil), body...)})
+	case latest.ClientboundPlayLevelChunkWithLight:
 		col := &jchunk.Column{}
 		if err := dec.Decode(r, col); err != nil {
 			return fmt.Errorf("chunk decode: %w", err)
@@ -697,22 +697,22 @@ func (b *bot) handle(id int32, r *wire.Reader, body []byte, dec *jchunk.Decoder)
 		if b.chunkCount%50 == 1 {
 			log.Printf("chunk %d at %d %d (%d bytes, %d sections, %d block entities)", b.chunkCount, col.X, col.Z, len(body), len(col.Sections), len(col.BlockEntities))
 		}
-	case v777.ClientboundPlayForgetLevelChunk:
+	case latest.ClientboundPlayForgetLevelChunk:
 		v := r.Int64()
 		delete(b.chunks, [2]int32{int32(uint32(v)), int32(uint32(uint64(v) >> 32))})
 		b.stats["forget"]++
-	case v777.ClientboundPlayChunkBatchFinished:
+	case latest.ClientboundPlayChunkBatchFinished:
 		go func() {
 			w := &wire.Writer{}
 			w.Float32(20)
-			b.write(v777.ServerboundPlayChunkBatchReceived, w)
+			b.write(latest.ServerboundPlayChunkBatchReceived, w)
 		}()
-	case v777.ClientboundPlayBlockUpdate:
+	case latest.ClientboundPlayBlockUpdate:
 		x, y, z := r.Position()
 		st := r.VarInt()
 		b.setBlock(x, y, z, uint32(st))
 		b.stats["blockUpdate"]++
-	case v777.ClientboundPlaySectionBlocksUpdate:
+	case latest.ClientboundPlaySectionBlocksUpdate:
 		sp := r.Int64()
 		sx, sy, sz := int(sp>>42), int(sp<<44>>44), int(sp<<22>>42)
 		for n := r.VarInt(); n > 0; n-- {
@@ -721,7 +721,7 @@ func (b *bot) handle(id int32, r *wire.Reader, body []byte, dec *jchunk.Decoder)
 			b.setBlock(sx*16+int(e>>8&15), sy*16+int(e&15), sz*16+int(e>>4&15), st)
 		}
 		b.stats["sectionUpdate"]++
-	case v777.ClientboundPlaySetHealth:
+	case latest.ClientboundPlaySetHealth:
 		h := r.Float32()
 		food := r.VarInt()
 		if h != b.health || food != b.food {
@@ -733,22 +733,22 @@ func (b *bot) handle(id int32, r *wire.Reader, body []byte, dec *jchunk.Decoder)
 			b.dead = true
 			log.Printf("DIED")
 		}
-	case v777.ClientboundPlayPlayerCombatKill:
+	case latest.ClientboundPlayPlayerCombatKill:
 		r.VarInt()
 		log.Printf("death screen: %s", printable(body[1:]))
-	case v777.ClientboundPlaySystemChat:
+	case latest.ClientboundPlaySystemChat:
 		msg := printable(body)
 		b.chat = append(b.chat, msg)
 		log.Printf("CHAT %s", msg)
-	case v777.ClientboundPlayDisconnect:
+	case latest.ClientboundPlayDisconnect:
 		b.kicked = printable(body)
 		return fmt.Errorf("disconnected: %s", b.kicked)
-	case v777.ClientboundPlaySetTitleText, v777.ClientboundPlaySetSubtitleText, v777.ClientboundPlaySetActionBarText:
+	case latest.ClientboundPlaySetTitleText, latest.ClientboundPlaySetSubtitleText, latest.ClientboundPlaySetActionBarText:
 		log.Printf("TITLE %#x %s", id, printable(body))
-	case v777.ClientboundPlayCustomPayload:
+	case latest.ClientboundPlayCustomPayload:
 		ch := r.String(256)
 		log.Printf("PLUGIN %s %q", ch, printable(body[min(len(body), len(ch)+1):]))
-	case v777.ClientboundPlayUpdateAttributes:
+	case latest.ClientboundPlayUpdateAttributes:
 		r.VarInt()
 		var parts []string
 		for n := r.VarInt(); n > 0 && r.Err == nil; n-- {
@@ -762,29 +762,29 @@ func (b *bot) handle(id int32, r *wire.Reader, body []byte, dec *jchunk.Decoder)
 			parts = append(parts, fmt.Sprintf("%d=%g", aid, v))
 		}
 		log.Printf("attributes %s", strings.Join(parts, " "))
-	case v777.ClientboundPlayGameEvent:
+	case latest.ClientboundPlayGameEvent:
 		ev := r.Byte()
 		v := r.Float32()
 		if ev != 13 {
 			log.Printf("game event %d %.2f", ev, v)
 		}
-	case v777.ClientboundPlayPlayerAbilities:
+	case latest.ClientboundPlayPlayerAbilities:
 		log.Printf("abilities flags %#x fly %.3f", r.Byte(), r.Float32())
-	case v777.ClientboundPlaySetEntityMotion:
+	case latest.ClientboundPlaySetEntityMotion:
 		if r.VarInt() == 1 {
 			x, y, z := r.LpVec3()
 			b.vel = [3]float64{x, y, z}
 			log.Printf("KNOCKBACK %.3f %.3f %.3f", x, y, z)
 		}
-	case v777.ClientboundPlayCommands:
+	case latest.ClientboundPlayCommands:
 		b.stats["commands"]++
 		b.onCommands(body) // commands.go
-	case v777.ClientboundPlayCommandSuggestions:
+	case latest.ClientboundPlayCommandSuggestions:
 		b.onSuggestions(r)
-	case v777.ClientboundPlayTransfer:
+	case latest.ClientboundPlayTransfer:
 		host := r.String(32767)
 		log.Printf("TRANSFER %s:%d", host, r.VarInt())
-	case v777.ClientboundPlayStoreCookie:
+	case latest.ClientboundPlayStoreCookie:
 		log.Printf("STORE COOKIE %s", r.String(32767))
 	default:
 		for _, h := range extraHandlers { // inv.go

@@ -12,12 +12,12 @@ import (
 //
 //	func init() {
 //		OnBedrock(packet.IDAddActor, (*Player).handleAddActor)
-//		OnJava(v777.ServerboundPlayInteract, (*Player).javaInteract)
+//		OnJava(latest.ServerboundPlayInteract, (*Player).javaInteract)
 //	}
 //
 // Bedrock handlers get the decoded gophertunnel packet (assert it to the concrete type) and run
 // with p.mu held, only for packets of the player's current connection. Java handlers get a
-// reader over the packet body (v777 layout) and run with p.mu held too. Several handlers may be
+// reader over the packet body (newest protocol's layout) and run with p.mu held too. Several handlers may be
 // registered for one packet; they run in registration order (file order within the package, then
 // init order), and a handler that returns true stops the ones after it.
 
@@ -54,7 +54,7 @@ func OnBedrockStop[T packet.Packet](id uint32, h func(p *Player, pk T) bool) {
 	})
 }
 
-// OnJava registers h for Java packets with this v777 id. Only call it from init.
+// OnJava registers h for Java packets with this newest-protocol id (go-mcjava/latest). Only call it from init.
 func OnJava(id int32, h func(p *Player, r *wire.Reader) error) {
 	javaHandlers[id] = append(javaHandlers[id], func(p *Player, r *wire.Reader) (bool, error) {
 		return false, h(p, r)

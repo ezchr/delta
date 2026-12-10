@@ -15,7 +15,7 @@ import (
 
 	jchunk "github.com/ezchr/go-mcjava/chunk"
 	jserver "github.com/ezchr/go-mcjava/server"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -237,7 +237,7 @@ func refuse(jp *jserver.Player, reason string) {
 	cfg.Log.Info("refused java login", "name", jp.Profile.Name, "reason", reason)
 	var w wire.Writer
 	writeText(&w, reason)
-	_ = jp.Conn.Send(jp.Version.ClientboundPlay(v777.ClientboundPlayDisconnect), w.B)
+	_ = jp.Conn.Send(jp.Version.ClientboundPlay(latest.ClientboundPlayDisconnect), w.B)
 	_ = jp.Conn.Close()
 }
 
@@ -282,7 +282,7 @@ func (p *Player) run() {
 				p.java.Close()
 				return
 			}
-			if pk.id == v777.ServerboundPlayKeepAlive {
+			if pk.id == latest.ServerboundPlayKeepAlive {
 				p.keepAliveAnswered(pk.body)
 				continue
 			}

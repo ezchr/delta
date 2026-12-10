@@ -10,7 +10,7 @@ import (
 	"github.com/df-mc/dragonfly/server/textcolour"
 	jitem "github.com/ezchr/go-mcjava/item"
 	"github.com/ezchr/go-mcjava/text"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
@@ -133,7 +133,7 @@ var bedrockEnchantments = [...]string{
 var javaEnchantment = sync.OnceValue(func() []int32 {
 	t := make([]int32, len(bedrockEnchantments))
 	for id, name := range bedrockEnchantments {
-		t[id] = v777.RegistryID("minecraft:enchantment", "minecraft:"+name)
+		t[id] = latest.RegistryID("minecraft:enchantment", "minecraft:"+name)
 	}
 	return t
 })
@@ -251,7 +251,7 @@ func (p *Player) javaStack(st protocol.ItemStack, js *jitem.Stack) {
 		// Armour trims (smithing table): minecraft:trim with registry holders (id + 1).
 		mat, _ := t["Material"].(string)
 		pat, _ := t["Pattern"].(string)
-		mi, pi := v777.RegistryID("minecraft:trim_material", "minecraft:"+mat), v777.RegistryID("minecraft:trim_pattern", "minecraft:"+pat)
+		mi, pi := latest.RegistryID("minecraft:trim_material", "minecraft:"+mat), latest.RegistryID("minecraft:trim_pattern", "minecraft:"+pat)
 		if mi >= 0 && pi >= 0 {
 			var w wire.Writer
 			w.VarInt(mi + 1)
@@ -268,7 +268,7 @@ func (p *Player) javaStack(st protocol.ItemStack, js *jitem.Stack) {
 			m, _ := l.(map[string]any)
 			code, _ := m["Pattern"].(string)
 			col, _ := nbtNum(m["Color"])
-			id := v777.RegistryID("minecraft:banner_pattern", "minecraft:"+javaBannerPatterns[code])
+			id := latest.RegistryID("minecraft:banner_pattern", "minecraft:"+javaBannerPatterns[code])
 			if id < 0 || col < 0 || col > 15 {
 				continue
 			}

@@ -4,7 +4,7 @@ import (
 	"delta/core/internal/javapack"
 
 	jitem "github.com/ezchr/go-mcjava/item"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -168,7 +168,7 @@ func (p *Player) addModelActor(pk *packet.AddActor) {
 		w.Angle(0)
 		w.Angle(0)
 		w.VarInt(0)
-		p.send(v777.ClientboundPlayAddEntity, w)
+		p.send(latest.ClientboundPlayAddEntity, w)
 		p.sendHitboxData(me)
 		p.ents.byJava[me.hitbox] = e
 		e.tag.display = me.hitbox // rides the display (sendPassengers sends it with the riders)
@@ -216,7 +216,7 @@ func (p *Player) sendModelData(e *entity, me *modelEntity, full bool) {
 	w.Float32(s)
 	w.Float32(s)
 	w.Byte(0xff)
-	p.send(v777.ClientboundPlaySetEntityData, w)
+	p.send(latest.ClientboundPlaySetEntityData, w)
 }
 
 // box is the mob's collision box: the width and height of its actor data times its scale. The
@@ -249,7 +249,7 @@ func (p *Player) sendHitboxData(me *modelEntity) {
 	w.VarInt(serBool)
 	w.Bool(true)
 	w.Byte(0xff)
-	p.send(v777.ClientboundPlaySetEntityData, w)
+	p.send(latest.ClientboundPlaySetEntityData, w)
 }
 
 // dropModelEntity removes a custom entity's hitbox (the display goes with the actor).
@@ -271,7 +271,7 @@ func (p *Player) dropModelEntity(rid uint64) {
 	w := p.pk()
 	w.VarInt(1)
 	w.VarInt(me.hitbox)
-	p.send(v777.ClientboundPlayRemoveEntities, w)
+	p.send(latest.ClientboundPlayRemoveEntities, w)
 }
 
 // setPitch keeps the head pitch of a move for the animation (the display stays level).

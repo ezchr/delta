@@ -3,7 +3,7 @@ package bridge
 import (
 	"testing"
 
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/go-gl/mathgl/mgl32"
@@ -35,7 +35,7 @@ func TestModelFx(t *testing.T) {
 	}
 	items := func(out []outPacket) (n int) {
 		for _, o := range out {
-			if o.id == v777.ClientboundPlaySetEntityData {
+			if o.id == latest.ClientboundPlaySetEntityData {
 				r := wire.NewReader(o.w.B)
 				r.VarInt()
 				if r.Byte() == displayItemIdx {
@@ -48,7 +48,7 @@ func TestModelFx(t *testing.T) {
 	// Hurt: every part gets its item with the colour, in a bundle, and the plain one later.
 	p.dispatchBedrock(&packet.ActorEvent{EntityRuntimeID: 10, EventType: packet.ActorEventHurt})
 	out := take()
-	if items(out) != 4 || count(out, v777.ClientboundPlayBundleDelimiter) != 2 || me.tintUntil == 0 || count(out, v777.ClientboundPlaySound) != 1 {
+	if items(out) != 4 || count(out, latest.ClientboundPlayBundleDelimiter) != 2 || me.tintUntil == 0 || count(out, latest.ClientboundPlaySound) != 1 {
 		t.Fatalf("hurt: %d item updates, tint until %d", items(out), me.tintUntil)
 	}
 	for i := 0; i < hurtTicks+1; i++ {
@@ -60,12 +60,12 @@ func TestModelFx(t *testing.T) {
 	// A hurt level sound for it adds nothing (the event was heard); for a custom actor that is
 	// no model it plays the generic sound.
 	p.dispatchBedrock(&packet.LevelSoundEvent{SoundType: "hurt", EntityType: "t:walker", Position: mgl32.Vec3{0, 0, 4}, EntityUniqueID: -10})
-	if out = take(); count(out, v777.ClientboundPlaySound) != 0 {
+	if out = take(); count(out, latest.ClientboundPlaySound) != 0 {
 		t.Fatalf("a second hurt sound")
 	}
 	p.dispatchBedrock(&packet.LevelSoundEvent{SoundType: "hurt", EntityType: "t:other", Position: mgl32.Vec3{0, 0, 4}, EntityUniqueID: -99})
-	if out = take(); count(out, v777.ClientboundPlaySound) != 1 {
-		t.Fatalf("hurt sound: %d sound packets", count(out, v777.ClientboundPlaySound))
+	if out = take(); count(out, latest.ClientboundPlaySound) != 1 {
+		t.Fatalf("hurt sound: %d sound packets", count(out, latest.ClientboundPlaySound))
 	}
 	// The player looks south at it (yaw 0): its name appears on a display riding the hitbox;
 	// looking away removes it.
@@ -73,13 +73,13 @@ func TestModelFx(t *testing.T) {
 	p.modelFxTick()
 	p.modelFxTick()
 	out = take()
-	if me.nameTag == 0 || count(out, v777.ClientboundPlayAddEntity) != 1 || count(out, v777.ClientboundPlaySetPassengers) != 1 {
-		t.Fatalf("looking at it: name display %d, %d added", me.nameTag, count(out, v777.ClientboundPlayAddEntity))
+	if me.nameTag == 0 || count(out, latest.ClientboundPlayAddEntity) != 1 || count(out, latest.ClientboundPlaySetPassengers) != 1 {
+		t.Fatalf("looking at it: name display %d, %d added", me.nameTag, count(out, latest.ClientboundPlayAddEntity))
 	}
 	p.mv.yaw = 180
 	p.modelFxTick()
 	p.modelFxTick()
-	if out = take(); me.nameTag != 0 || count(out, v777.ClientboundPlayRemoveEntities) != 1 {
+	if out = take(); me.nameTag != 0 || count(out, latest.ClientboundPlayRemoveEntities) != 1 {
 		t.Fatalf("looking away: name display %d", me.nameTag)
 	}
 	// Too far to show a name.
@@ -107,7 +107,7 @@ func TestModelBoxScale(t *testing.T) {
 	}
 	box := func(out []outPacket) (w, h float32) {
 		for _, o := range out {
-			if o.id != v777.ClientboundPlaySetEntityData {
+			if o.id != latest.ClientboundPlaySetEntityData {
 				continue
 			}
 			r := wire.NewReader(o.w.B)
@@ -135,7 +135,7 @@ func TestModelBoxScale(t *testing.T) {
 	p.modelFxTick()
 	p.modelFxTick()
 	for _, o := range take() {
-		if o.id == v777.ClientboundPlayAddEntity {
+		if o.id == latest.ClientboundPlayAddEntity {
 			r := wire.NewReader(o.w.B)
 			if r.VarInt() != me.nameTag {
 				continue

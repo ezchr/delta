@@ -5,7 +5,7 @@ import (
 	"log"
 	"strings"
 
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/wire"
 )
 
@@ -192,7 +192,7 @@ func (b *bot) complete(text string) {
 	w := &wire.Writer{}
 	w.VarInt(b.suggestID)
 	w.String("/" + text)
-	b.write(v777.ServerboundPlayCommandSuggestion, w)
+	b.write(latest.ServerboundPlayCommandSuggestion, w)
 }
 
 func (b *bot) onSuggestions(r *wire.Reader) {

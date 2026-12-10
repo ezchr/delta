@@ -25,7 +25,7 @@ import (
 	"delta/core/internal/javapack"
 
 	jitem "github.com/ezchr/go-mcjava/item"
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/google/uuid"
 	"github.com/sandertv/gophertunnel/minecraft"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -213,7 +213,7 @@ func init() {
 		}()
 	}
 	OnTick(packsTick)
-	OnJava(v777.ServerboundPlayResourcePack, func(p *Player, r *wireReader) error {
+	OnJava(latest.ServerboundPlayResourcePack, func(p *Player, r *wireReader) error {
 		id := r.UUID()
 		status := r.VarInt()
 		if r.Err != nil {
@@ -604,7 +604,7 @@ func packsTick(p *Player) {
 		w := p.pk()
 		w.Bool(true)
 		w.UUID(cur.id)
-		p.send(v777.ClientboundPlayResourcePackPop, w)
+		p.send(latest.ClientboundPlayResourcePackPop, w)
 	}
 	p.packs.sent, p.packs.status, p.packs.failed = want, -1, false
 	if want == nil {
@@ -628,7 +628,7 @@ func packsTick(p *Player) {
 	} else {
 		writeText(w, "§e"+targetName(p.rem.target)+"§r has a resource pack with custom items, blocks and mobs.")
 	}
-	p.send(v777.ClientboundPlayResourcePackPush, w)
+	p.send(latest.ClientboundPlayResourcePackPush, w)
 	p.log.Info("sent resource pack", "url", url, "required", want.required)
 }
 

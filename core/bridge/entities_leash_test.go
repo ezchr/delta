@@ -3,7 +3,7 @@ package bridge
 import (
 	"testing"
 
-	v777 "github.com/ezchr/go-mcjava/v777"
+	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -21,7 +21,7 @@ func links(t *testing.T, out []outPacket) []entityLink {
 	t.Helper()
 	var l []entityLink
 	for _, o := range out {
-		if o.id != v777.ClientboundPlaySetEntityLink {
+		if o.id != latest.ClientboundPlaySetEntityLink {
 			continue
 		}
 		r := wire.NewReader(o.w.B)
