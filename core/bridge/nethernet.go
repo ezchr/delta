@@ -38,7 +38,7 @@ import (
 // Bedrock Login packet (self-signed, as on RakNet) and the online-identity hook. So no Xbox
 // token is needed. The identity key must be the key the Login is signed with (BDS closes the
 // connection right after the Login otherwise), so gophertunnel's dialer hands it over through
-// DialContextKey (a local patch in third_party/gophertunnel, see docs/THIRD_PARTY.md); one key
+// DialContextIdentity (the login's key, no token: the identity is self-signed); one key
 // per connection, so the JWT's one-minute lifetime is always fresh.
 //
 // Loopback only: the WebRTC side gathers only loopback host candidates and no STUN/TURN
@@ -136,12 +136,18 @@ var signalingHTTP = &http.Client{
 type loopbackNetherNet struct{ log *slog.Logger }
 
 // DialContext dials the BDS whose signaling base URL is address with a fresh self-signed
-// identity. gophertunnel's dialer calls DialContextKey instead (the login's key).
+// identity. gophertunnel's dialer calls DialContextIdentity instead (the login's key).
 func (n loopbackNetherNet) DialContext(ctx context.Context, address string) (net.Conn, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		return nil, fmt.Errorf("nethernet: identity key: %w", err)
 	}
+	return n.DialContextKey(ctx, address, key)
+}
+
+// DialContextIdentity is how gophertunnel dials: with the key the login is signed with, and no
+// authorization-service token (the bridge logs in offline), so the identity is self-signed.
+func (n loopbackNetherNet) DialContextIdentity(ctx context.Context, address, _ string, key *ecdsa.PrivateKey) (net.Conn, error) {
 	return n.DialContextKey(ctx, address, key)
 }
 

@@ -50,6 +50,6 @@ require (
 
 replace github.com/df-mc/dragonfly => ./third_party/dragonfly
 
-replace github.com/sandertv/gophertunnel => ./third_party/gophertunnel
-
 replace delta/packconv => ../packconv
+
+replace github.com/sandertv/gophertunnel => github.com/ezchr/gophertunnel v1.63.1-0.20261210025152-33322f31e7d7

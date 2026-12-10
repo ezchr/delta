@@ -198,7 +198,7 @@ func init() {
 			if id == packet.IDResourcePacksInfo {
 				var pk packet.ResourcePacksInfo
 				pk.Marshal(r)
-				info.required = pk.TexturePackRequired
+				info.required = pk.ResourcePackRequired
 				for _, tp := range pk.TexturePacks {
 					packSizes.Store(tp.UUID.String()+"_"+tp.Version, tp.Size)
 				}

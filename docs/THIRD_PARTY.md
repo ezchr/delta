@@ -1,34 +1,33 @@
 # Third-party code
 
 The Java protocol is [go-mcjava](https://github.com/ezchr/go-mcjava) (MIT), a normal module
-dependency in `core/go.mod`.
+dependency in `core/go.mod`. The bridge writes the newest Java version's ids through its `latest`
+package; see `tools/javarenumber/README.md` for moving the Java tables when go-mcjava adds a version.
 
-Two more are vendored under `core/third_party/` and wired in with `replace` directives in
+The Bedrock client is [gophertunnel](https://github.com/Sandertv/gophertunnel) (MIT), through the
+`replace` in `core/go.mod` to [ezchr/gophertunnel](https://github.com/ezchr/gophertunnel): upstream
+plus the changes Delta needs (a Disconnect's reason code as `DisconnectReason`, `Conn.LoginStages`,
+`LoginChunkRadius`, pack caches that vouch by UUID and version alone, and recovery from a panic in a
+dialed connection's read loop). Offline logins over NetherNet need no patch any more: gophertunnel
+hands the login's key to `DialContextIdentity` with an empty token, and the bridge's loopback
+NetherNet transport (`core/bridge/nethernet.go`) self-signs its identity with it (a BDS with
+`transport=nethernet` closes the connection when the identity key is not the Login's).
+
+Dragonfly is vendored under `core/third_party/dragonfly` and wired in with a `replace` directive in
 `core/go.mod`. Only the packages the core links are kept; tests of the vendored code were removed.
 
 | Directory | Module | What | License |
 |---|---|---|---|
 | `core/third_party/dragonfly` | `github.com/df-mc/dragonfly` | `server/world/chunk`, `server/block/cube`, `server/textcolour` | MIT |
-| `core/third_party/gophertunnel` | `github.com/sandertv/gophertunnel` (a fork with the 1.26.60 protocol) | `minecraft/...`: the Bedrock client (RakNet/TCP dial, login, packets) | MIT |
-
-## Local changes
-
-* `gophertunnel/minecraft/dial.go`: `listenConn` recovers a panic while handling a packet (logs,
-  cancels the dial / closes the connection).
-* `gophertunnel/minecraft/{network,dial}.go`: a `keyDialer` interface; `DialContextNetwork` hands
-  the login's private key to a network that implements it (when there is no authorization-service
-  token). The bridge's loopback NetherNet transport (`core/bridge/nethernet.go`) needs it: a BDS
-  with `transport=nethernet` closes the connection when the NetherNet identity key is not the key
-  the Login is signed with.
-
-All are marked with a `Delta:` comment.
 
 ## Updating
 
-Copy the new versions of the same directories over these, keep the two patches above, run
-`go mod tidy` and the tests in `core/`. When the Bedrock or Java protocol version changes, the
-generated tables in `core/internal/{blocks,javamap,sounds,javapack}` and `bridge/recipesets_gen.go`
-have to be regenerated as well (the generators are not part of this repository yet).
+gophertunnel: point the `replace` at a newer commit of the fork (`go mod edit -replace
+github.com/sandertv/gophertunnel=github.com/ezchr/gophertunnel@<commit>`, `go mod tidy`). Dragonfly:
+copy the new versions of the same directories over these and run `go mod tidy`. Then the tests in
+`core/`. When the Bedrock or Java protocol version changes, the generated tables in
+`core/internal/{blocks,javamap,sounds,javapack}` and `bridge/recipesets_gen.go` may have to be
+regenerated as well.
 
 ## Bundled native hook (online identity)
 
