@@ -8,8 +8,10 @@ import (
 	"delta/core/internal/javamap"
 
 	jitem "github.com/ezchr/go-mcjava/item"
-	"github.com/ezchr/go-mcjava/text"
 	"github.com/ezchr/go-mcjava/latest"
+	"github.com/ezchr/go-mcjava/play"
+	"github.com/ezchr/go-mcjava/text"
+	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
@@ -477,10 +479,11 @@ func (p *Player) writeMobData(d dataWriter, e *entity) {
 			d.varVal(18, serFrogVariant, frogVariants[variant])
 		}
 	case "minecraft:villager_v2", "minecraft:villager", "minecraft:npc", "minecraft:zombie_villager_v2", "minecraft:zombie_villager":
-		index := byte(19)
+		index := byte(19) // Villager.DATA_VILLAGER_DATA
 		if e.bedrock == "minecraft:zombie_villager_v2" || e.bedrock == "minecraft:zombie_villager" {
-			index = 20
-			d.boolVal(19, e.flag(protocol.EntityDataFlagConverting))
+			conv := zombieVillagerConverting(p.ver())
+			index = conv + 1 // DATA_VILLAGER_DATA after DATA_CONVERTING_ID
+			d.boolVal(conv, e.flag(protocol.EntityDataFlagConverting))
 		}
 		typ, prof := int32(2), int32(0)
 		if e.bedrock == "minecraft:villager_v2" || e.bedrock == "minecraft:zombie_villager_v2" {
@@ -702,4 +705,14 @@ func (p *Player) fireworkAttached(m protocol.EntityMetadata) (int32, bool) {
 		return 0, false
 	}
 	return p.ents.JavaID(r), true
+}
+
+// zombieVillagerConverting is ZombieVillager.DATA_CONVERTING_ID for the client version v (the
+// villager data follows it): 26.4 gave Zombie DATA_FROSTBITE_CONVERSION_ID at 19, which moved the
+// zombie villager fields from 19, 20, 21 to 20, 21, 22.
+func zombieVillagerConverting(v *version.Version) byte {
+	if v == nil || v.Protocol >= play.Since26_4 {
+		return 20
+	}
+	return 19
 }
