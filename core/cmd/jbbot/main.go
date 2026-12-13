@@ -576,8 +576,7 @@ func (b *bot) physicsTick() {
 }
 
 func (b *bot) readLoop() error {
-	dec := jchunk.NewDecoder(jchunk.VanillaBlockStates, jchunk.VanillaBiomes)
-	dec.SetProtocol(server.ProtocolVersion) // the bot joins as the newest version
+	dec := jchunk.NewDecoder(server.ProtocolVersion, jchunk.VanillaBlockStates, jchunk.VanillaBiomes) // the bot joins as the newest version
 	for {
 		id, body, err := b.c.ReadPacket()
 		if err != nil {

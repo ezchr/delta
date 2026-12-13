@@ -31,8 +31,7 @@ func TestChunkBiomesPerProtocol(t *testing.T) {
 		if err := p.javaEncoder().Encode(w, &col); err != nil {
 			t.Fatalf("%d: encode: %v", proto, err)
 		}
-		dec := jchunk.NewDecoder(v.BlockStates, v.Biomes)
-		dec.SetProtocol(proto)
+		dec := jchunk.NewDecoder(proto, v.BlockStates, v.Biomes)
 		var got jchunk.Column
 		r := wire.NewReader(w.B)
 		if err := dec.Decode(r, &got); err != nil {

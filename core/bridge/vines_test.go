@@ -129,7 +129,7 @@ func TestVineColumn(t *testing.T) {
 	for _, o := range take() {
 		if o.id == latest.ClientboundPlayLevelChunkWithLight {
 			got = &jchunk.Column{}
-			if err := jchunk.NewDecoder(v.BlockStates, v.Biomes).Decode(wire.NewReader(o.w.B), got); err != nil {
+			if err := jchunk.NewDecoder(v.Protocol, v.BlockStates, v.Biomes).Decode(wire.NewReader(o.w.B), got); err != nil {
 				t.Fatal(err)
 			}
 		}

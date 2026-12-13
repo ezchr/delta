@@ -328,11 +328,10 @@ func (p *Player) javaEncoder() *jchunk.Encoder {
 	if p.enc == nil {
 		v := p.ver()
 		if v.Native() {
-			p.enc = jchunk.NewEncoder(jchunk.VanillaBlockStates, jchunk.VanillaBiomes)
+			p.enc = jchunk.NewEncoder(v.Protocol, jchunk.VanillaBlockStates, jchunk.VanillaBiomes)
 		} else {
-			p.enc = jchunk.NewEncoder(v.BlockStates, v.Biomes)
+			p.enc = jchunk.NewEncoder(v.Protocol, v.BlockStates, v.Biomes)
 		}
-		p.enc.SetProtocol(v.Protocol) // the client's light mask and biome layouts
 	}
 	return p.enc
 }

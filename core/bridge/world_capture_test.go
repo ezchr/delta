@@ -86,7 +86,7 @@ func TestCapturedChunks(t *testing.T) {
 	}
 	java, wet := w.pal.JavaFor(p.ver())
 	v := p.ver()
-	dec := jchunk.NewDecoder(v.BlockStates, v.Biomes)
+	dec := jchunk.NewDecoder(v.Protocol, v.BlockStates, v.Biomes)
 	checked, blocksChecked, fallback := 0, 0, 0
 	for pos, col := range w.cols {
 		if err := p.sendColumn(pos, col); err != nil {
