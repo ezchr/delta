@@ -86,9 +86,12 @@ in Beacon.
 4. Restart Beacon. Its log shows `Delta ... inside Beacon` with the servers Java players can reach.
 
 - Servers marked `java-native = true` in `beacon.toml` (Crossfly) speak Java themselves and are
-  left out.
-- The servers must use NetherNet (Beacon's default transport) and run on the same machine as
-  Beacon: Delta reaches them over loopback NetherNet, as the Endstone plugin does.
+  left out. Give one a `java-address = "host:port"` in `beacon.toml` and `/server` or `/send` to it
+  sends the Java player there with a Java transfer.
+- The servers run on the same machine as Beacon: Delta reaches them over loopback NetherNet, as the
+  Endstone plugin does. RakNet and TCP servers are served too, but without login signing (only for
+  servers with auth off); one with `forwarding = "endstone"` is left out rather than sent unsigned
+  logins.
 - `forwarding = "endstone"` servers need Beacon's `endstone-forwarding.pem` as
   `keys/forwarding_key.pem` and `[proxies.endgate] enabled = true`, as for Bedrock players.
   Servers with Beacon's claim need xuidforward (or Delta's Endstone plugin) to check it.
@@ -96,7 +99,32 @@ in Beacon.
 - The server's resource packs are converted for Java players as usual; Delta downloads them from
   each server.
 - Beacon restarts Delta if it crashes; Bedrock players never notice. The plugin API is Beacon's
-  `docs/PLUGINS.md`.
+  `docs/PLUGINS.md` (Delta uses version 2, and works with a version 1 Beacon without the parts below).
+
+### Beacon's commands and moderation for Java players
+
+With Beacon's plugin API 2, Java players are Beacon's players like the Bedrock ones:
+
+- They show in `/glist` (as Java, under their server), and staff of either edition can `/kick`,
+  `/ban`, `/mute` and `/send` them. A ban or a closed network (`/beacon close`) also refuses them at
+  login, with Beacon's message; so do `allowed-xuids` and a server's `allowed` list.
+- Beacon's commands work for them: `/server`, `/glist`, and for staff `/kick`, `/ban`, `/unban`,
+  `/mute`, `/unmute`, `/banlist`, `/mutelist`, and for admins `/send`, `/beacon`, `/ac`... Delta
+  intercepts only those (Beacon tells it which, per player), with tab completion from Beacon; every
+  other command goes to the server as typed. Staff are found by XUID: put a Java player's derived
+  XUID (Beacon's log shows it at `plugins: player joined`) in `admins` or `moderators` in
+  `beacon.toml`. Use `account_mode = "online"` (or hybrid), so nobody can take a staff member's name.
+- `/server <name>` and `/send` move a Java player in place: Delta connects to the new server and
+  respawns the Java client into its world (as `/jb reconnect` does), with no disconnect. The new
+  login is signed for the new server.
+- Chat goes past Beacon first: a muted player's chat and `/msg`, `/tell`, `/me`... are refused with
+  Beacon's message.
+- Beacon's messages for a Java player (a mute notice, anticheat alerts and staff command notes for
+  staff) show in their chat.
+
+`plugin.toml` asks for the permissions `players` and `commands` for this; the owner can turn either
+off under `[plugins.delta]` (`commands = false`: Beacon's commands go to the servers as typed;
+`players = false`: Java players are not Beacon's players, bans are only checked at login).
 
 ## xuidforward
 

@@ -60,8 +60,8 @@ func refusedText(err error) (string, bool) {
 
 // XUID is the player's XUID on the servers.
 func (p *Player) XUID() string {
-	if p.login != nil && p.login.IdentityData.XUID != "" {
-		return p.login.IdentityData.XUID
+	if p.xuid != "" {
+		return p.xuid
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -233,24 +233,26 @@ func (p *Player) MoveTo(target, backend, javaAddr string) error {
 		p.mu.Unlock()
 		return nil
 	}
-	var e *endgateLogin
-	if p.login != nil {
-		e = p.login.endgate
+	// The login is made anew for the new server, as for a join there: signed for it, or not
+	// signed at all for one that takes unsigned logins.
+	who := p.who
+	who.Backend = backend
+	ctx, cancel := HostContext()
+	login, err := cfg.Identity.BedrockLogin(ctx, who)
+	cancel()
+	if err != nil {
+		p.message("§cCould not move: %s", err)
+		return err
 	}
-	p.mu.Lock()
-	oldBackend := p.backend
-	p.mu.Unlock()
-	if e != nil {
-		e.backend = backend // the login for the new server is signed for it
-	}
+	old := p.login
+	p.login = login // read by the dial below, on this goroutine
 	if err := p.switchTo(target); err != nil {
-		if e != nil {
-			e.backend = oldBackend
-		}
+		p.login = old
 		return err
 	}
 	p.mu.Lock()
 	p.backend = backend
+	p.who = who
 	p.mu.Unlock()
 	if HostHooks.Switched != nil {
 		HostHooks.Switched(p)

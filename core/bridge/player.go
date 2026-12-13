@@ -60,6 +60,10 @@ type Player struct {
 	name    string
 	// login is the Bedrock login the identity provider made for this player (identity.go).
 	login *BedrockLogin
+	// who is the Java player as the identity provider got them (a move makes the login anew).
+	who JavaPlayer
+	// xuid is the XUID of the login (the same for every server).
+	xuid string
 
 	viewDistance int32
 
@@ -171,16 +175,17 @@ func serve(jp *jserver.Player) {
 		p.log.Info("server picked", "host", jp.Address, "server", backend)
 	}
 	p.home, p.backend = target, backend
-	login, err := cfg.Identity.BedrockLogin(context.Background(), JavaPlayer{
+	p.who = JavaPlayer{
 		Name: p.name, UUID: uuid.UUID(p.profile.UUID), Properties: p.profile.Properties, Locale: p.info.Locale,
 		Address: javaAddress(jp), Host: jp.Address, Backend: backend,
-	})
+	}
+	login, err := cfg.Identity.BedrockLogin(context.Background(), p.who)
 	if err != nil {
 		p.log.Info("refused: no Bedrock login", "err", err)
 		refuse(jp, err.Error())
 		return
 	}
-	p.login = login
+	p.login, p.xuid = login, login.IdentityData.XUID
 	defer p.shareTextures()()
 
 	// Connect before the Java login, so the player spawns straight into the server's world; a
