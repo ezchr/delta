@@ -72,7 +72,19 @@ func run() error {
 	logs.SetDebug(settings.Debug)
 	r := &router{s: settings, log: func(level host.Level, f string, a ...any) { logs.Add(level, f, a...) }}
 	r.setBackends(hello.Backends)
+	link := &beaconLink{c: c, r: r, log: r.log,
+		players:  hello.APIVersion >= 2 && slices.Contains(hello.Permissions, "players"),
+		commands: hello.APIVersion >= 2 && slices.Contains(hello.Permissions, "commands")}
+	if !link.players {
+		logs.Add(host.Warn, "Beacon does not give this plugin players (plugin API 2, permission players): Java players are not in /glist, and Beacon's bans, mutes and commands do not reach them once on")
+	} else if !link.commands {
+		logs.Add(host.Info, "no permission commands: Beacon's commands (/server, /glist, /ban...) go to the servers as typed")
+	}
+	bridge.HostHooks = link.hooks()
 	c.onNotify = func(method string, params json.RawMessage) {
+		if link.notified(method, params) {
+			return
+		}
 		switch method {
 		case "backends.changed":
 			var p struct {
@@ -108,7 +120,7 @@ func run() error {
 			"identity_public_key": req.IdentityPublicKey,
 			"claims":              req.Claims,
 		}, &res)
-		return res, err
+		return res, beaconErr(err) // a refusal (ban, closed network) reaches the player as Beacon wrote it
 	}
 	cfg := service.Config{Mode: "bridge", Listen: ln.Addr().String(), DataDir: os.Getenv("BEACON_PLUGIN_DATA"),
 		Debug: settings.Debug, MOTD: settings.MOTD, MaxPlayers: settings.MaxPlayers, Options: settings.Options}
@@ -168,6 +180,9 @@ type backend struct {
 	Transport  string `json:"transport"`
 	Forwarding string `json:"forwarding"`
 	JavaNative bool   `json:"java_native"`
+	// JavaAddress is a java-native server's Java address (java-address): /server and /send
+	// there transfer the Java player to it.
+	JavaAddress string `json:"java_address"`
 }
 
 // target is the bridge's target for the backend: Beacon's logins are signed over NetherNet only
@@ -176,6 +191,14 @@ func (b backend) target() (string, error) {
 	switch b.Transport {
 	case "", "nethernet":
 		return "nethernet:" + b.Address, nil
+	case "raknet", "tcp":
+		if b.Forwarding == "endstone" {
+			// Endstone forwarding needs a signed login, which Delta only rewrites on NetherNet: an
+			// unsigned one would be refused, or worse, taken by a server with auth off.
+			return "", fmt.Errorf("transport %s with forwarding endstone: Delta signs logins over NetherNet only", b.Transport)
+		}
+	}
+	switch b.Transport {
 	case "raknet":
 		// No login rewrite on RakNet: only for servers that take unsigned logins (auth off).
 		return b.Address, nil
@@ -288,6 +311,7 @@ type router struct {
 	mu       sync.RWMutex
 	backends map[string]backend // served ones, by lower-case name
 	order    []string
+	all      []backend // every server Beacon has, served or not (moves to java-native ones)
 }
 
 func (r *router) setBackends(list []backend) {
@@ -309,7 +333,7 @@ func (r *router) setBackends(list []backend) {
 		order = append(order, b.Name)
 	}
 	r.mu.Lock()
-	r.backends, r.order = served, order
+	r.backends, r.order, r.all = served, order, slices.Clone(list)
 	r.mu.Unlock()
 }
 

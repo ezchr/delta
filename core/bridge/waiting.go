@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"errors"
 	"sync"
 	"time"
 
@@ -131,12 +132,12 @@ func uint32ToState(p *Player, s int32) int32 { return p.ver().BlockState(s) }
 var switchMu sync.Mutex
 
 // switchTo connects to target and moves the player there. Called without p.mu.
-func (p *Player) switchTo(target string) {
+func (p *Player) switchTo(target string) error {
 	switchMu.Lock()
 	defer switchMu.Unlock()
 	if !p.connecting.CompareAndSwap(false, true) {
 		p.message("§cAlready connecting.")
-		return
+		return errors.New("already connecting")
 	}
 	defer p.connecting.Store(false)
 	p.mu.Lock()
@@ -155,14 +156,18 @@ func (p *Player) switchTo(target string) {
 	rem, err := p.dialRemote(target)
 	if err != nil {
 		p.log.Info("connect failed", "target", target, "err", err)
-		p.message("§cCould not connect: %s", dialErrorText(err))
-		return
+		if msg, ok := refusedText(err); ok {
+			p.message("§c%s", msg)
+		} else {
+			p.message("§cCould not connect: %s", dialErrorText(err))
+		}
+		return err // a move to another server leaves them where they were
 	}
 	p.mu.Lock()
 	if p.gone {
 		p.mu.Unlock()
 		rem.close("Java player left")
-		return
+		return errors.New("the player left")
 	}
 	old := p.rem
 	p.rem = nil
@@ -173,4 +178,5 @@ func (p *Player) switchTo(target string) {
 	p.mu.Unlock()
 	rem.startReading()
 	p.message("Connected.")
+	return nil
 }

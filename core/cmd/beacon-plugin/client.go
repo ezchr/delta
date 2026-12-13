@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// client is the plugin side of Beacon's plugin API v1: JSON-RPC 2.0, one JSON message per line,
+// client is the plugin side of Beacon's plugin API (2, and 1 with an older Beacon): JSON-RPC 2.0, one JSON message per line,
 // over the loopback connection to BEACON_PLUGIN_ADDR.
 type client struct {
 	c      net.Conn
@@ -171,7 +171,7 @@ type helloResult struct {
 }
 
 // apiVersion is the plugin API version this plugin is written for.
-const apiVersion = 1
+const apiVersion = 2
 
 func (c *client) hello(secret, version string) (helloResult, error) {
 	var h helloResult
@@ -180,7 +180,7 @@ func (c *client) hello(secret, version string) (helloResult, error) {
 	if err := c.call(ctx, "hello", map[string]any{"secret": secret, "api_version": apiVersion, "version": version}, &h); err != nil {
 		return h, fmt.Errorf("hello: %w", err)
 	}
-	if h.APIVersion != apiVersion {
+	if h.APIVersion < 1 || h.APIVersion > apiVersion {
 		return h, fmt.Errorf("Beacon speaks plugin API %d, this Delta %d", h.APIVersion, apiVersion)
 	}
 	signs := false

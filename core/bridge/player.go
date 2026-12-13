@@ -29,6 +29,14 @@ type Player struct {
 	// home is the server the player joined (Config.Target, or what Config.Route picked): where
 	// /jb reconnect goes.
 	home string
+	// backend is the host's name of the server the player is on (Config.Route's, then MoveTo's).
+	backend string
+	// hostCmds are the commands the host answers for this player (proxyhooks.go, p.mu).
+	hostCmds []HostCommand
+	hostQ    chan func()
+	hostOnce sync.Once
+	// hostJoined: HostHooks.Joined was told (Left is told when they go).
+	hostJoined atomic.Bool
 	// hudMarkers are the current server pack's HUD markers (javapack.Result.HudMarkers): titles
 	// holding one are not shown. Set when the server is dialled.
 	hudMarkers []string
@@ -162,7 +170,7 @@ func serve(jp *jserver.Player) {
 		}
 		p.log.Info("server picked", "host", jp.Address, "server", backend)
 	}
-	p.home = target
+	p.home, p.backend = target, backend
 	login, err := cfg.Identity.BedrockLogin(context.Background(), JavaPlayer{
 		Name: p.name, UUID: uuid.UUID(p.profile.UUID), Properties: p.profile.Properties, Locale: p.info.Locale,
 		Address: javaAddress(jp), Host: jp.Address, Backend: backend,
@@ -196,7 +204,7 @@ func serve(jp *jserver.Player) {
 		p.connecting.Store(false)
 		if res.err != nil {
 			p.log.Info("could not join the server", "why", dialErrorText(res.err), "err", res.err)
-			refuse(jp, "Could not join the server: "+dialErrorText(res.err))
+			refuse(jp, joinErrorText(res.err))
 			return
 		}
 		rem = res.r
@@ -211,7 +219,7 @@ func serve(jp *jserver.Player) {
 			p.connecting.Store(false)
 			if res.err != nil {
 				p.log.Info("could not join the server", "why", dialErrorText(res.err), "err", res.err)
-				p.java.Disconnect("Could not join the server: " + dialErrorText(res.err))
+				p.java.Disconnect(joinErrorText(res.err))
 				return
 			}
 			p.mu.Lock()
@@ -223,6 +231,7 @@ func serve(jp *jserver.Player) {
 			p.enterRemote(res.r, false)
 			p.mu.Unlock()
 			res.r.startReading()
+			p.tellHostJoined()
 		})
 	}
 	if !loggedIn {
@@ -230,6 +239,7 @@ func serve(jp *jserver.Player) {
 		p.enterRemote(rem, true)
 		p.mu.Unlock()
 		rem.startReading()
+		p.tellHostJoined()
 	}
 	p.run()
 
@@ -242,7 +252,39 @@ func serve(jp *jserver.Player) {
 		rem.close("Java player left")
 		rem.wait(5 * time.Second)
 	}
+	if p.hostJoined.Load() && HostHooks.Left != nil {
+		HostHooks.Left(p)
+	}
 	p.log.Info("java player left")
+}
+
+// tellHostJoined tells the host the player is on their first server; a refusal disconnects them.
+func (p *Player) tellHostJoined() {
+	if HostHooks.Joined == nil {
+		return
+	}
+	p.goSafe("host joined", func() {
+		if err := HostHooks.Joined(p); err != nil {
+			msg, ok := refusedText(err)
+			if !ok {
+				p.log.Info("the host did not take the player", "err", err)
+				return // the host is away: the server let them in, so they stay
+			}
+			p.log.Info("refused by the host", "why", msg)
+			p.java.Disconnect(msg)
+			return
+		}
+		p.hostJoined.Store(true)
+	})
+}
+
+// joinErrorText is why a first connect failed, as the player reads it: the host's refusal as it
+// is, anything else after "Could not join the server: ".
+func joinErrorText(err error) string {
+	if msg, ok := refusedText(err); ok {
+		return msg
+	}
+	return "Could not join the server: " + dialErrorText(err)
 }
 
 // refuse disconnects a player in the play state before the login packet.

@@ -92,6 +92,10 @@ func (p *Player) javaCommand(r *wireReader) error {
 	if len(f) == 0 {
 		return nil
 	}
+	if HostHooks.Command != nil && p.hostCommand(f[0], false) {
+		p.runHostCommand(strings.TrimPrefix(strings.TrimSpace(line), "/")) // the host's (Beacon's)
+		return nil
+	}
 	if run, ok := localCommands[strings.ToLower(f[0])]; ok {
 		p.goSafe("command "+f[0], func() { run(p, f[1:]) })
 		return nil
@@ -119,7 +123,7 @@ func (p *Player) jbCommand(args []string) {
 	case "ping":
 		p.pingCommand(rest)
 	case "reconnect", "rc":
-		p.switchTo(p.homeTarget())
+		_ = p.switchTo(p.homeTarget())
 	case "where", "status":
 		p.status()
 	default:
@@ -163,6 +167,11 @@ func (c *Commands) suggest(id int32, line string) {
 	if c.tree == nil {
 		c.sendTree()
 	}
+	if f := strings.Fields(line[off:]); HostHooks.Complete != nil && len(f) > 0 && c.p.hostCommand(f[0], true) &&
+		(len(f) > 1 || strings.HasSuffix(line, " ")) {
+		c.suggestHost(id, line)
+		return
+	}
 	start, vals := c.tree.suggestions(c.p, line[off:], c.soft)
 	partial := len(line) - off - start
 	w := c.p.pk()
@@ -196,6 +205,7 @@ func localTree(t *cmdTree) {
 func (c *Commands) sendTree() {
 	t := newCmdTree()
 	localTree(t)
+	c.p.hostTree(t)
 	if c.server != nil {
 		t.addBedrock(c.server)
 	}

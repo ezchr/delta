@@ -50,17 +50,35 @@ func init() {
 		if r.Err != nil {
 			return nil // signed chat fields after the message are not needed
 		}
-		if p.rem == nil {
-			p.BridgeMessage("Not connected to a server. Use §e/join <address | gamertag>§r.")
+		if HostHooks.Chat != nil { // the host checks it first (Beacon: mutes)
+			p.hostRun("chat", func() {
+				allow, lines := HostHooks.Chat(p, msg)
+				p.showLines(lines)
+				if !allow {
+					return
+				}
+				p.mu.Lock()
+				defer p.mu.Unlock()
+				p.sendChat(msg)
+			})
 			return nil
 		}
-		p.rem.write(&packet.Text{
-			TextType:   packet.TextTypeChat,
-			SourceName: p.rem.conn.IdentityData().DisplayName,
-			Message:    ampColours(msg),
-			XUID:       p.rem.conn.IdentityData().XUID,
-		})
+		p.sendChat(msg)
 		return nil
+	})
+}
+
+// sendChat sends a chat line to the server. p.mu is held.
+func (p *Player) sendChat(msg string) {
+	if p.rem == nil {
+		p.BridgeMessage("Not connected to a server. Use §e/join <address | gamertag>§r.")
+		return
+	}
+	p.rem.write(&packet.Text{
+		TextType:   packet.TextTypeChat,
+		SourceName: p.rem.conn.IdentityData().DisplayName,
+		Message:    ampColours(msg),
+		XUID:       p.rem.conn.IdentityData().XUID,
 	})
 }
 
