@@ -126,6 +126,18 @@ With Beacon's plugin API 2, Java players are Beacon's players like the Bedrock o
 off under `[plugins.delta]` (`commands = false`: Beacon's commands go to the servers as typed;
 `players = false`: Java players are not Beacon's players, bans are only checked at login).
 
+### Built into Beacon
+
+Beacon can also run Delta inside its own process (`[delta] mode = "builtin"` in beacon.toml, see
+Beacon's docs/PLUGINS.md): package `core/builtin` starts the Java listener, and each Java player's
+Bedrock side is an in-memory connection (`core/inproc`) that Beacon's relay serves as a Bedrock
+player's. Beacon then does the login forwarding, server switches, packs, commands and moderation;
+targets are `beacon:<server>`. Route by `host`, `port` or `local` (the local address, for several
+Velocity server entries on one port, e.g. `locals = { "127.0.0.2" = "lobby" }`).
+
+Behind Velocity (`velocity_secret_file`), as built in or as a plugin, Delta leaves `/server`, `/send`
+and `/glist` to the proxy and skips Beacon's ban and mute checks, which the proxy does (HybridAuth).
+
 ## xuidforward
 
 Delta includes [xuidforward](https://github.com/ezchr/xuidforward). If you use it:

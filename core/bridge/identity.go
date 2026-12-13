@@ -48,6 +48,9 @@ type BedrockLogin struct {
 	// endgate, when set (an EndgateIdentity login), signs the login for Endstone's
 	// [proxies.endgate] with the forwarding key (endgate.go). NetherNet targets only.
 	endgate *endgateLogin
+	// inProcess: the login goes to Beacon in this process (InProcessIdentity), unsigned, with
+	// the derived XUID kept in it.
+	inProcess bool
 }
 
 // IdentityProvider makes the Bedrock login for a Java player. It runs once per Java login, on

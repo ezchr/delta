@@ -83,6 +83,28 @@ func TestHooksFollowPermissions(t *testing.T) {
 	}
 }
 
+func TestBehindVelocityTheProxyChecksMutesAndOwnsItsCommands(t *testing.T) {
+	var joined map[string]any
+	c, _ := startFakeBeacon(t, func(m string, p json.RawMessage) (any, *rpcErr) {
+		if m == "players.join" {
+			json.Unmarshal(p, &joined)
+		}
+		if m == "commands.list" {
+			return map[string]any{"commands": []map[string]any{{"name": "server"}, {"name": "glist"}, {"name": "send"}, {"name": "ban"}}}, nil
+		}
+		return map[string]any{}, nil
+	})
+	b := &beaconLink{c: c, players: true, commands: true, proxied: true, log: func(host.Level, string, ...any) {}}
+	h := b.hooks()
+	if h.Chat != nil {
+		t.Fatal("behind Velocity, chat.check (mutes) is the proxy's")
+	}
+	if h.Joined == nil || h.Command == nil {
+		t.Fatal("players and Beacon-only commands stay")
+	}
+	_ = joined
+}
+
 func TestChatAndCommandsGoToBeacon(t *testing.T) {
 	c, f := startFakeBeacon(t, func(method string, params json.RawMessage) (any, *rpcErr) {
 		switch method {

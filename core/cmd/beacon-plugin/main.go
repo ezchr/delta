@@ -74,7 +74,8 @@ func run() error {
 	r.setBackends(hello.Backends)
 	link := &beaconLink{c: c, r: r, log: r.log,
 		players:  hello.APIVersion >= 2 && slices.Contains(hello.Permissions, "players"),
-		commands: hello.APIVersion >= 2 && slices.Contains(hello.Permissions, "commands")}
+		commands: hello.APIVersion >= 2 && slices.Contains(hello.Permissions, "commands"),
+		proxied:  settings.javaProxied()}
 	if !link.players {
 		logs.Add(host.Warn, "Beacon does not give this plugin players (plugin API 2, permission players): Java players are not in /glist, and Beacon's bans, mutes and commands do not reach them once on")
 	} else if !link.commands {
@@ -115,8 +116,9 @@ func run() error {
 	signer := func(ctx context.Context, req bridge.SignRequest) (bridge.SignResult, error) {
 		var res bridge.SignResult
 		err := c.call(ctx, "login.sign", map[string]any{
-			"backend":             req.Backend,
-			"player":              map[string]string{"xuid": req.XUID, "name": req.Name, "identity": req.Identity, "address": req.Address},
+			"backend": req.Backend,
+			"player": map[string]any{"xuid": req.XUID, "name": req.Name, "identity": req.Identity, "address": req.Address,
+				"proxied": link.proxied},
 			"identity_public_key": req.IdentityPublicKey,
 			"claims":              req.Claims,
 		}, &res)
@@ -280,6 +282,12 @@ func parseSettings(raw map[string]any) (settings, error) {
 		return s, fmt.Errorf(`route %q: use "host" or "port"`, s.Route)
 	}
 	return s, nil
+}
+
+// javaProxied reports whether Velocity forwarding is configured (velocity_secret or
+// velocity_secret_file).
+func (s settings) javaProxied() bool {
+	return strings.TrimSpace(s.Options["velocity_secret"]) != "" || strings.TrimSpace(s.Options["velocity_secret_file"]) != ""
 }
 
 // listener opens the Java port(s): listen, plus one per ports entry for route = "port".

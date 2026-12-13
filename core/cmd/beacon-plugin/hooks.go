@@ -42,7 +42,10 @@ type beaconLink struct {
 	r        *router
 	players  bool // permission players
 	commands bool // permission commands
-	log      func(host.Level, string, ...any)
+	// proxied: Velocity forwarding is on. The Java proxy answers /server, /send and /glist itself
+	// and checks bans and mutes (HybridAuth asks Beacon), so Delta leaves those to it.
+	proxied bool
+	log     func(host.Level, string, ...any)
 }
 
 func call(c *client, method string, params, out any) error {
@@ -57,7 +60,7 @@ func (b *beaconLink) hooks() bridge.Hooks {
 	if b.players {
 		h.Joined = func(p *bridge.Player) error {
 			err := call(b.c, "players.join", map[string]any{"xuid": p.XUID(), "name": p.Name(), "uuid": p.UUID(),
-				"server": p.Backend(), "address": p.Address()}, nil)
+				"server": p.Backend(), "address": p.Address(), "proxied": b.proxied}, nil)
 			if err != nil {
 				return beaconErr(err)
 			}
@@ -74,6 +77,9 @@ func (b *beaconLink) hooks() bridge.Hooks {
 				b.log(host.Warn, "players.switch %s: %v", p.Name(), err)
 			}
 		}
+		if b.proxied {
+			return b.commandHooks(h) // mutes: the proxy's
+		}
 		h.Chat = func(p *bridge.Player, msg string) (bool, []string) {
 			var res struct {
 				Allow bool     `json:"allow"`
@@ -86,6 +92,11 @@ func (b *beaconLink) hooks() bridge.Hooks {
 			return res.Allow, res.Lines
 		}
 	}
+	return b.commandHooks(h)
+}
+
+// commandHooks adds the command hooks (with the permissions players and commands).
+func (b *beaconLink) commandHooks(h bridge.Hooks) bridge.Hooks {
 	if b.players && b.commands {
 		// Commands need the player reported first: Beacon runs them as that player.
 		h.Command = func(p *bridge.Player, line string) (bool, []string, error) {
@@ -121,10 +132,17 @@ func (b *beaconLink) loadCommands(p *bridge.Player) {
 	}
 	cmds := make([]bridge.HostCommand, 0, len(res.Commands))
 	for _, c := range res.Commands {
+		if b.proxied && proxyCommands[strings.ToLower(c.Name)] {
+			continue // the Java proxy's own
+		}
 		cmds = append(cmds, bridge.HostCommand{Name: strings.ToLower(c.Name), Check: c.Check})
 	}
 	p.SetHostCommands(cmds)
 }
+
+// proxyCommands are the commands a Java proxy (Velocity) answers itself: behind one, Delta does
+// not take them for Beacon, nor complete them.
+var proxyCommands = map[string]bool{"server": true, "send": true, "glist": true}
 
 // playerByXUID is the online Java player with this XUID.
 func playerByXUID(xuid string) *bridge.Player {
