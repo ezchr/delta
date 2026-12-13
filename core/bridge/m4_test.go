@@ -207,7 +207,7 @@ func TestCommandTree(t *testing.T) {
 	tr.addBedrock(testCommands())
 	tr.resolve()
 	var w wire.Writer
-	tr.encode(&w, func(id int32) int32 { return id })
+	tr.encode(&w, nil)
 	nodes := decodeTree(t, w.B)
 
 	want := map[string][]string{

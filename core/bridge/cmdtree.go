@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/ezchr/go-mcjava/play"
+	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
@@ -80,6 +82,22 @@ const (
 	stringPhrase = 1
 	stringGreedy = 2
 )
+
+// parserNames are the 26.3 command_argument_type keys of the parser ids above. encode writes
+// them through play.WriteParser, which gives each client its own ids and properties (26.4
+// renumbered the types, split brigadier:string in three and gave vec3 a bool).
+var parserNames = map[int32]string{
+	parserFloat:       "brigadier:float",
+	parserInteger:     "brigadier:integer",
+	parserString:      "brigadier:string",
+	parserEntity:      "minecraft:entity",
+	parserBlockPos:    "minecraft:block_pos",
+	parserVec3:        "minecraft:vec3",
+	parserMessage:     "minecraft:message",
+	parserOperation:   "minecraft:operation",
+	parserAngle:       "minecraft:angle",
+	parserScoreHolder: "minecraft:score_holder",
+}
 
 // Brigadier node flags.
 const (
@@ -504,8 +522,10 @@ func validLiteral(s string) bool {
 	return true
 }
 
-// encode writes the commands packet body for a client of version v (parser ids remapped).
-func (t *cmdTree) encode(w *wire.Writer, mapParser func(int32) int32) {
+// encode writes the commands packet body for a client of version v: parsers and the
+// ask_server suggestion type in that version's form. v nil writes the 26.3 layout with the
+// ids above as they are (the tests read that).
+func (t *cmdTree) encode(w *wire.Writer, v *version.Version) {
 	ask := t.askNodes()
 	w.VarInt(int32(len(t.nodes)))
 	for i, n := range t.nodes {
@@ -534,10 +554,18 @@ func (t *cmdTree) encode(w *wire.Writer, mapParser func(int32) int32) {
 		if n.kind != nodeArgument {
 			continue
 		}
-		w.VarInt(mapParser(n.parser))
-		w.Raw(n.props)
+		if v == nil {
+			w.VarInt(n.parser)
+			w.Raw(n.props)
+		} else {
+			play.WriteParser(w, v, parserNames[n.parser], n.props)
+		}
 		if ask[i] {
-			w.String("minecraft:ask_server")
+			if v == nil {
+				w.String("minecraft:ask_server")
+			} else {
+				play.WriteAskServer(w, v)
+			}
 		}
 	}
 	w.VarInt(0) // root

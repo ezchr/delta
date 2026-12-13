@@ -128,7 +128,7 @@ var clientLines = []clientLine{
 func TestCommandTreeOneAskPerParent(t *testing.T) {
 	tr, _ := bdsTree(t)
 	var w wire.Writer
-	tr.encode(&w, func(id int32) int32 { return id })
+	tr.encode(&w, nil)
 	nodes := decodeTree(t, w.B)
 	asking := 0
 	for _, n := range nodes {
@@ -308,7 +308,7 @@ func TestJavaClientCommands(t *testing.T) {
 	}
 	tr, soft := bdsTree(t)
 	var w wire.Writer
-	tr.encode(&w, func(id int32) int32 { return id })
+	tr.encode(&w, nil)
 	if err := os.WriteFile(filepath.Join(dir, "tree.bin"), w.B, 0o644); err != nil {
 		t.Fatal(err)
 	}

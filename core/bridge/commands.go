@@ -201,14 +201,8 @@ func (c *Commands) sendTree() {
 	}
 	t.resolve()
 	c.tree = t
-	v := c.p.ver()
 	var w wire.Writer
-	t.encode(&w, func(id int32) int32 {
-		if v.Native() {
-			return id
-		}
-		return v.Builtin("minecraft:command_argument_type", id)
-	})
+	t.encode(&w, c.p.ver())
 	if slices.Equal(w.B, c.lastTree) {
 		return
 	}

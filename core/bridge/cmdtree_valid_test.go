@@ -78,7 +78,7 @@ func TestBDSCommandTreeValid(t *testing.T) {
 		tr.addBedrock(pkc)
 		tr.resolve()
 		var w wire.Writer
-		tr.encode(&w, func(id int32) int32 { return id })
+		tr.encode(&w, nil)
 		nodes := decodeTree(t, w.B)
 		if s, ok := javaValidate(nodes); !ok {
 			t.Fatalf("%d nodes: the Java client refuses the tree: %s", len(nodes), s)
