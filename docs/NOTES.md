@@ -837,6 +837,27 @@ What a Java client does by itself for a living mob, and cannot for one drawn wit
 - Tested: Endstone 0.11.16 + BDS 1.26.65.1, account_mode = hybrid, jbbot joined twice with the
   same derived XUID.
 
+## BDS 1.26.70.3 / Endstone 0.11.17 (2026-12-13)
+
+- Endstone 0.11.17 pins BDS 1.26.70.3 (Bedrock protocol 2259; 1.26.60 and 1.26.65 are 2225).
+- The Bedrock client is the ezchr/gophertunnel fork at 1.26.70 (see THIRD_PARTY.md). One
+  protocol per build: this Delta joins only 1.26.70 servers.
+- Identity hook, Linux: the 1.26.65.1 signature matches once; site 0x87a92e6, helper 0x6d4eb70.
+  The function head is instruction-identical apart from two ServerNetworkHandler member offsets
+  the hook does not read; the helper equals 1.26.65.1's except call displacements, so the
+  PlayerAuthenticationInfo offsets are unchanged.
+- Identity hook, Windows: the 1.26.65.1 signature matches once in bedrock_server.exe 1.26.70.3;
+  site 0x11eca20, helper 0x11eb690, same `lea r14,[rbp+0x340]` before the call. Not yet run on a
+  Windows server.
+- Endstone 0.11.17 ships `allow-list=true` in BDS's server.properties, which with
+  online-mode=false stops the server ("Using an allowlist without online authentication").
+  It also adds `connection-throttle` (loopback exempt) and a packet limiter that kicks a second
+  Login on the same connection; Delta's loopback connections are one Login each.
+- Tested: Endstone 0.11.17 + BDS 1.26.70.3, transport=nethernet, account_mode = offline: jbbot
+  joined over loopback NetherNet with its derived XUID (Delta alone, and with xuidforward
+  installed), ran commands and got items; a self-signed loopback Bedrock login with an XUID claim
+  kept its XUID through xuidforward.
+
 ## How BDS decides to correct (ServerCorrectionPolicy::shouldCorrectMovement)
 
 Read from the 26.63 client, which has the same code (BDS twin, identical body). Defaults from
