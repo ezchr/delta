@@ -145,6 +145,9 @@ func (c *customItem) apply(js *jitem.Stack) {
 		var w wire.Writer
 		w.Float32(c.useSeconds)
 		w.VarInt(c.useAnim)
+		// Raw components are in the newest (26.4) layout; go-mcjava converts them for older
+		// clients. 26.4 made the sound optional (a presence bool before the holder).
+		w.Bool(true)
 		w.VarInt(0) // the sound inline: no registry id
 		w.String(snd)
 		w.Bool(false)                   // no fixed range
