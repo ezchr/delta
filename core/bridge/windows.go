@@ -6,6 +6,7 @@ import (
 	"github.com/df-mc/dragonfly/server/block/cube"
 	jitem "github.com/ezchr/go-mcjava/item"
 	"github.com/ezchr/go-mcjava/latest"
+	"github.com/ezchr/go-mcjava/version"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -197,7 +198,11 @@ func (c *window) setContent(n int, name protocol.FullContainerName) {
 }
 
 // Java menu ids.
-func menuID(name string) int32 { return latest.BuiltinID("minecraft:menu", "minecraft:"+name) }
+// menuID is the minecraft:menu id of a menu for the client version v (the numbering differs
+// between versions).
+func menuID(v *version.Version, name string) int32 {
+	return v.BuiltinID("minecraft:menu", "minecraft:"+name)
+}
 
 // windowLayout sets the Java menu and slots of a window.
 func (w *Windows) windowLayout(c *window) bool {
@@ -522,7 +527,7 @@ func (w *Windows) showWindow() {
 	w.open = c.jid
 	wr := p.pk()
 	wr.VarInt(c.jid)
-	wr.VarInt(menuID(c.menu))
+	wr.VarInt(menuID(p.ver(), c.menu))
 	writeText(wr, title)
 	p.send(latest.ClientboundPlayOpenScreen, wr)
 	w.updateResult()

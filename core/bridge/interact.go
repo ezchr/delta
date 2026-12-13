@@ -525,7 +525,7 @@ func (p *Player) blockEvent(pk *packet.BlockEvent) {
 	default:
 		return
 	}
-	id := latest.BuiltinID("minecraft:block", name)
+	id := p.ver().BuiltinID("minecraft:block", name) // block ids differ between versions
 	if id < 0 {
 		return
 	}
