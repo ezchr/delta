@@ -13,6 +13,7 @@ import (
 
 	"github.com/df-mc/dragonfly/server/block/cube"
 	"github.com/ezchr/go-mcjava/latest"
+	"github.com/ezchr/go-mcjava/play"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/sandertv/gophertunnel/minecraft/nbt"
@@ -48,11 +49,21 @@ type particle struct {
 // writeParticle writes a particle type and its options; false if it cannot be sent (unknown to
 // the client, or options the bridge cannot fill in).
 func (p *Player) writeParticle(w *wire.Writer, pt particle) bool {
-	id := p.ver().BuiltinID("minecraft:particle_type", "minecraft:"+pt.name)
-	if id < 0 {
+	if p.ver().BuiltinID("minecraft:particle_type", "minecraft:"+pt.name) < 0 {
 		return false
 	}
-	w.VarInt(id)
+	opts := &wire.Writer{}
+	if !p.particleOptions(opts, pt) {
+		return false
+	}
+	// play.WriteParticle writes the type id and the options in the client's form (26.4 added
+	// options to bubble_column_up and current_down).
+	return play.WriteParticle(w, p.ver(), "minecraft:"+pt.name, opts.B)
+}
+
+// particleOptions writes the options of a particle in the newest form; false if the bridge
+// cannot fill them in.
+func (p *Player) particleOptions(w *wire.Writer, pt particle) bool {
 	one := func(v float32) float32 {
 		if v == 0 {
 			return 1

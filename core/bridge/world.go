@@ -331,8 +331,8 @@ func (p *Player) javaEncoder() *jchunk.Encoder {
 			p.enc = jchunk.NewEncoder(jchunk.VanillaBlockStates, jchunk.VanillaBiomes)
 		} else {
 			p.enc = jchunk.NewEncoder(v.BlockStates, v.Biomes)
-			p.enc.LongMasks = v.Protocol < 777 // 26.3 switched light masks to bytes
 		}
+		p.enc.SetProtocol(v.Protocol) // the client's light mask and biome layouts
 	}
 	return p.enc
 }
