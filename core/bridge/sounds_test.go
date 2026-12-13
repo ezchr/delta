@@ -171,7 +171,7 @@ func TestSoundsBlocks(t *testing.T) {
 }
 
 func TestSoundsNoteBlock(t *testing.T) {
-	for _, v := range []*version.Version{version.Newest, version.V776} {
+	for _, v := range []*version.Version{version.Newest, version.V777, version.V776} {
 		p, take := soundPlayer(t, v)
 		// BDS: note, ExtraData instrument<<8 | note, at the block's corner.
 		p.levelSound(&packet.LevelSoundEvent{SoundType: "note", Position: mgl32.Vec3{-54, 220, 52}, ExtraData: 1<<8 | 1, EntityUniqueID: -1})
@@ -179,7 +179,7 @@ func TestSoundsNoteBlock(t *testing.T) {
 		if len(out) != 2 || out[0].id != latest.ClientboundPlaySound || out[1].id != latest.ClientboundPlayLevelParticles {
 			t.Fatalf("%s: %d packets", v.Name, len(out))
 		}
-		if v.Native() {
+		if v.Native() { // decodeSound reads newest ids
 			s := decodeSound(t, out[0])
 			if s.name != "block.note_block.basedrum" || s.src != srcRecords || s.vol != 3 || math.Abs(float64(s.pit)-math.Pow(2, -11.0/12)) > 1e-6 || s.pos != [3]float64{-53.5, 220.5, 52.5} {
 				t.Errorf("note: %+v", s)
@@ -205,7 +205,7 @@ func decodeParticle(t *testing.T, v *version.Version, o outPacket) (string, [3]f
 		return "?"
 	}
 	var name string
-	if v.Native() {
+	if v.Protocol >= 777 {
 		name = pname(r.VarInt())
 	}
 	r.Bool()
@@ -213,7 +213,7 @@ func decodeParticle(t *testing.T, v *version.Version, o outPacket) (string, [3]f
 	pos := [3]float64{r.Float64(), r.Float64(), r.Float64()}
 	dist := [3]float64{float64(r.Float32()), float64(r.Float32()), float64(r.Float32())}
 	var n int32
-	if v.Native() {
+	if v.Protocol >= 777 {
 		r.Float32()
 		r.Float32()
 		r.Float32()

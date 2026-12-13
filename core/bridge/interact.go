@@ -6,6 +6,8 @@ import (
 
 	"github.com/df-mc/dragonfly/server/block/cube"
 	"github.com/ezchr/go-mcjava/latest"
+	"github.com/ezchr/go-mcjava/play"
+	"github.com/ezchr/go-mcjava/version"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -58,19 +60,28 @@ type crack struct {
 	stage    int
 }
 
-// javaAction maps a player_action of a client protocol to the 26.2 numbering below: 26.3 (777)
-// inserted CHANGE_DESTROY_DIRECTION at 1, moving the rest up by one. ok is false for actions the
-// numbering has no constant for (26.3's CHANGE_DESTROY_DIRECTION, STAB).
-func javaAction(protocol int32, a int32) (action int32, ok bool) {
-	if protocol >= 777 {
-		switch {
-		case a == 1:
-			return 0, false
-		case a > 1:
-			a--
-		}
+// javaAction maps a player_action of a client version to the numbering below (play.PlayerAction
+// gives the newest numbering: 26.3 inserted change_destroy_direction at 1, 26.4 cancel_use_item
+// at 7). ok is false for actions the numbering has no constant for (change_destroy_direction,
+// cancel_use_item, stab).
+func javaAction(v *version.Version, a int32) (action int32, ok bool) {
+	switch play.PlayerAction(v, a) {
+	case play.PlayerActionStartDestroyBlock:
+		return digStart, true
+	case play.PlayerActionAbortDestroyBlock:
+		return digAbort, true
+	case play.PlayerActionStopDestroyBlock:
+		return digFinish, true
+	case play.PlayerActionDropAllItems:
+		return dropStack, true
+	case play.PlayerActionDropItem:
+		return dropOne, true
+	case play.PlayerActionReleaseUseItem:
+		return releaseUse, true
+	case play.PlayerActionSwapItemWithOffhand:
+		return swapHands, true
 	}
-	return a, a >= digStart && a <= swapHands
+	return 0, false
 }
 
 // Java player_action actions (26.2 numbering).
@@ -94,7 +105,7 @@ func init() {
 			return r.Err
 		}
 		pos := protocol.BlockPos{int32(x), int32(y), int32(z)}
-		action, ok := javaAction(p.ver().Protocol, raw)
+		action, ok := javaAction(p.ver(), raw)
 		p.log.Debug("java player_action", "raw", raw, "action", action, "known", ok, "pos", pos, "face", face)
 		if !ok {
 			if raw == 1 { // CHANGE_DESTROY_DIRECTION: the same block, hit on another face

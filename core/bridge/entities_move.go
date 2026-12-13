@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/ezchr/go-mcjava/latest"
+	"github.com/ezchr/go-mcjava/play"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -121,7 +122,7 @@ func (p *Player) moveEntity(e *entity, pos mgl64.Vec3, yaw, pitch, head float32,
 	e.sentYaw, e.sentPitch, e.sentHead = by, bp, bh
 	if !fits {
 		e.base, e.sinceSync = pos, 0
-		p.sendPositionSync(e.id, pos, yaw, pitch, onGround)
+		p.sendPositionSync(e.id, pos, yaw, pitch, head, onGround)
 		w := p.pk()
 		w.VarInt(e.id)
 		w.Byte(bh)
@@ -139,7 +140,7 @@ func (p *Player) moveEntity(e *entity, pos mgl64.Vec3, yaw, pitch, head float32,
 			e.base[i] = float64(encodeDelta(e.base[i])+d[i]) / 4096
 		}
 	}
-	native := p.ver().Native()
+	native := p.layout263()
 	switch {
 	case moved && turned:
 		w := p.pk()
@@ -201,26 +202,24 @@ func groundProps(onGround bool) int32 {
 
 func encodeDelta(v float64) int64 { return int64(math.Floor(v*4096 + 0.5)) }
 
-// sendPositionSync sends entity_position_sync (a full position; 26.2 has a velocity in it).
-func (p *Player) sendPositionSync(id int32, pos mgl64.Vec3, yaw, pitch float32, onGround bool) {
+// sendPositionSync sends entity_position_sync (a full position): 26.2 has a velocity in place of
+// the path, 26.3 a path (play.EntityPositionSync), and 26.4 the head yaw too.
+func (p *Player) sendPositionSync(id int32, pos mgl64.Vec3, yaw, pitch, head float32, onGround bool) {
 	w := p.pk()
-	w.VarInt(id)
-	if p.ver().Native() {
-		w.VarInt(0) // PositionPath.LINEAR
-		w.Float64(pos[0])
-		w.Float64(pos[1])
-		w.Float64(pos[2])
+	if p.layout263() {
+		play.EntityPositionSync(w, p.ver(), id, pos[0], pos[1], pos[2], yaw, pitch, head, onGround)
 	} else {
+		w.VarInt(id)
 		w.Float64(pos[0])
 		w.Float64(pos[1])
 		w.Float64(pos[2])
 		w.Float64(0)
 		w.Float64(0)
 		w.Float64(0)
+		w.Float32(yaw)
+		w.Float32(pitch)
+		w.Bool(onGround)
 	}
-	w.Float32(yaw)
-	w.Float32(pitch)
-	w.Bool(onGround)
 	p.send(latest.ClientboundPlayEntityPositionSync, w)
 }
 

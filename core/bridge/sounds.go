@@ -119,7 +119,7 @@ func init() {
 		if r.Err != nil {
 			return nil
 		}
-		if a, ok := javaAction(p.ver().Protocol, raw); ok && a > digFinish {
+		if a, ok := javaAction(p.ver(), raw); ok && a > digFinish {
 			return nil // drops, swaps: no block
 		}
 		p.sounds().dug[cube.Pos{x, y, z}] = time.Now()

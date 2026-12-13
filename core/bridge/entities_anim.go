@@ -531,7 +531,7 @@ func (p *Player) animStep(e *entity, me *modelEntity, dt float64) {
 		if turned {
 			w := p.pk()
 			w.VarInt(pt.id)
-			if p.ver().Native() {
+			if p.layout263() {
 				w.Bool(false)
 				w.Byte(yaw)
 				w.Byte(0)

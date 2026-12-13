@@ -111,7 +111,7 @@ func actions(p *Player) []int32 {
 func near(a, b mgl64.Vec3) bool { return a.Sub(b).Len() < 1e-4 }
 
 func TestSleepSelf(t *testing.T) {
-	for _, v := range []*version.Version{version.Newest, version.ByProtocol(776)} {
+	for _, v := range []*version.Version{version.Newest, version.V777, version.ByProtocol(776)} {
 		p, take := soundPlayer(t, v)
 		p.rem.log = cfg.Log
 		p.world = newWorld(p.rem.pal, 0)
@@ -192,7 +192,7 @@ func TestSleepSelf(t *testing.T) {
 			}
 		}
 		want := int32(2) // 26.2's WAKE_UP
-		if v.Native() {
+		if v.Protocol >= 777 {
 			want = 0
 		}
 		if len(wakes) != 1 || wakes[0] != want {
@@ -220,7 +220,7 @@ func TestSleepSelf(t *testing.T) {
 }
 
 func TestSleepOtherPlayer(t *testing.T) {
-	for _, v := range []*version.Version{version.Newest, version.ByProtocol(776)} {
+	for _, v := range []*version.Version{version.Newest, version.V777, version.ByProtocol(776)} {
 		p, take := soundPlayer(t, v)
 		bed := protocol.BlockPos{2975, -60, 3003}
 		java := func(rid uint64) mgl64.Vec3 { return p.ents.shown[rid].pos }

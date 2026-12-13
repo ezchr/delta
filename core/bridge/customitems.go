@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	jitem "github.com/ezchr/go-mcjava/item"
-	"github.com/ezchr/go-mcjava/wire"
 )
 
 // Custom items (an add-on's items: ComponentBased in the server's item registry) are paper on the
@@ -131,29 +130,17 @@ func (c *customItem) apply(js *jitem.Stack) {
 		js.Add(jitem.CompMaxStackSize)
 	}
 	if c.food {
-		var w wire.Writer
-		w.VarInt(c.nutrition)
-		w.Float32(c.saturation)
-		w.Bool(c.alwaysEat)
-		js.Raw = append(js.Raw, jitem.RawComponent{Type: jitem.CompFood, Data: w.B})
+		js.SetFood(jitem.Food{Nutrition: c.nutrition, Saturation: c.saturation, CanAlwaysEat: c.alwaysEat})
 	}
 	if c.useAnim != 0 {
 		snd := "minecraft:entity.generic.eat"
 		if c.useAnim == javaUseDrink {
 			snd = "minecraft:entity.generic.drink"
 		}
-		var w wire.Writer
-		w.Float32(c.useSeconds)
-		w.VarInt(c.useAnim)
-		// Raw components are in the newest (26.4) layout; go-mcjava converts them for older
-		// clients. 26.4 made the sound optional (a presence bool before the holder).
-		w.Bool(true)
-		w.VarInt(0) // the sound inline: no registry id
-		w.String(snd)
-		w.Bool(false)                   // no fixed range
-		w.Bool(c.useAnim == javaUseEat) // particles
-		w.VarInt(0)                     // no on-consume effects: the server applies them
-		js.Raw = append(js.Raw, jitem.RawComponent{Type: jitem.CompConsumable, Data: w.B})
+		// No on-consume effects: the server applies them. go-mcjava writes each client version's
+		// layout (26.4 made the sound optional).
+		js.SetConsumable(&jitem.Consumable{Seconds: c.useSeconds, Animation: c.useAnim,
+			Sound: &jitem.Sound{Name: snd}, Particles: c.useAnim == javaUseEat})
 	}
 	if c.equipSlot >= 0 {
 		// The pack's equipment asset (packItem, before this) stays: without it the client has

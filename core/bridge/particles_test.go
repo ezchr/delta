@@ -21,7 +21,7 @@ import (
 // Particles: Bedrock level events and particle effects through the translator, the Java packets
 // read as a 26.3 and a 26.2 client reads them.
 
-var bothVersions = []*version.Version{version.Newest, version.V776}
+var bothVersions = []*version.Version{version.Newest, version.V777, version.V776}
 
 // javaParticlePk is a decoded level_particles packet.
 type javaParticlePk struct {
@@ -84,14 +84,14 @@ func decodeAnyParticle(t *testing.T, v *version.Version, o outPacket) javaPartic
 			r.VarInt()
 		}
 	}
-	if v.Native() {
+	if v.Protocol >= 777 {
 		opts()
 	}
 	r.Bool()
 	r.Bool()
 	pk.pos = [3]float64{r.Float64(), r.Float64(), r.Float64()}
 	pk.dist = [3]float64{float64(r.Float32()), float64(r.Float32()), float64(r.Float32())}
-	if v.Native() {
+	if v.Protocol >= 777 {
 		pk.speed = r.Float32()
 		r.Float32()
 		r.Float32()
@@ -165,7 +165,7 @@ func TestParticleBlockBreak(t *testing.T) {
 		if len(out) != 1 {
 			t.Fatalf("%s: no-sound break: %d packets", v.Name, len(out))
 		}
-		if v.Native() {
+		if v.Protocol >= 777 {
 			if e := decodeLevelEvent(t, out[0]); e.typ != 2014 || e.pos != bp || e.data != int32(want) {
 				t.Errorf("no-sound break %+v", e)
 			}
@@ -187,7 +187,7 @@ func TestParticleBlockBreak(t *testing.T) {
 			if len(out) != 1 {
 				t.Fatalf("%s: crack %d: %d packets", v.Name, c.ev, len(out))
 			}
-			if v.Native() {
+			if v.Protocol >= 777 {
 				if e := decodeLevelEvent(t, out[0]); e.typ != 2019 || e.pos != bp || e.data != c.face {
 					t.Errorf("crack %d face %d: %+v", c.ev, c.face, e)
 				}
@@ -218,7 +218,7 @@ func TestParticlePotionColour(t *testing.T) {
 		p, take := soundPlayer(t, v)
 		p.levelEventParticles(&packet.LevelEvent{EventType: packet.LevelEventParticlesPotionSplash, Position: mgl32.Vec3{5.5, 70, 5.5}, EventData: argb})
 		out := take()
-		if v.Native() {
+		if v.Protocol >= 777 {
 			if len(out) != 1 {
 				t.Fatalf("splash: %d packets", len(out))
 			}

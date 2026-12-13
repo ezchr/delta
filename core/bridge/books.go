@@ -5,8 +5,8 @@ import (
 	"strings"
 
 	jitem "github.com/ezchr/go-mcjava/item"
-	"github.com/ezchr/go-mcjava/text"
 	"github.com/ezchr/go-mcjava/latest"
+	"github.com/ezchr/go-mcjava/text"
 	"github.com/ezchr/go-mcjava/wire"
 )
 
@@ -47,15 +47,13 @@ func bookContent(js *jitem.Stack, nbt map[string]any) {
 		t, _ := m["text"].(string)
 		texts = append(texts, bookText(t))
 	}
-	w := &wire.Writer{}
 	title, written := nbt["title"].(string)
 	if !written {
-		w.VarInt(int32(len(texts)))
-		for _, t := range texts {
-			w.String(clipRunes(t, bookMaxPage))
-			w.Bool(false) // no filtered text
+		bp := make([]jitem.BookPage, len(texts))
+		for i, t := range texts {
+			bp[i] = jitem.BookPage{Text: clipRunes(t, bookMaxPage)}
 		}
-		js.Raw = append(js.Raw, jitem.RawComponent{Type: jitem.CompWritableBookContent, Data: w.B})
+		js.SetWritableBook(bp)
 		return
 	}
 	author, _ := nbt["author"].(string)
@@ -66,18 +64,15 @@ func bookContent(js *jitem.Stack, nbt map[string]any) {
 	case uint8:
 		gen = int32(v)
 	}
-	w.String(clipRunes(bookText(title), bookMaxTitle))
-	w.Bool(false)
-	w.String(bookText(author))
-	w.VarInt(max(0, min(3, gen)))
-	w.VarInt(int32(len(texts)))
+	b := &jitem.WrittenBook{Title: jitem.BookPage{Text: clipRunes(bookText(title), bookMaxTitle)}, Author: bookText(author),
+		Generation: max(0, min(3, gen)), Resolved: true} // resolved: the pages are final text
 	for _, t := range texts {
 		c := text.Legacy(t, text.Bedrock)
-		c.Write(w)
-		w.Bool(false)
+		var w wire.Writer
+		c.Write(&w)
+		b.Pages = append(b.Pages, jitem.WrittenPage{Text: jitem.Text{NBT: w.B}})
 	}
-	w.Bool(true) // resolved: the pages are final text
-	js.Raw = append(js.Raw, jitem.RawComponent{Type: jitem.CompWrittenBookContent, Data: w.B})
+	js.SetWrittenBook(b)
 }
 
 // bookText is a book's text without the private-use characters Bedrock packs draw as glyphs

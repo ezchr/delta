@@ -125,7 +125,7 @@ func (p *Player) sendParticle(pt particle, pos, dist mgl64.Vec3, speed float32, 
 		return
 	}
 	w := p.pk()
-	if p.ver().Native() {
+	if p.layout263() {
 		if !p.writeParticle(w, pt) {
 			return
 		}
@@ -224,7 +224,7 @@ func (p *Player) crackParticles(bp cube.Pos, face int32, st uint32) {
 	if face < 0 || face > 5 {
 		face = 1
 	}
-	if p.ver().Native() {
+	if p.layout263() {
 		p.sendLevelEvent(2019, bp, face, false)
 		return
 	}
@@ -241,7 +241,7 @@ func (p *Player) crackParticles(bp cube.Pos, face int32, st uint32) {
 
 // destroyParticles shows a block's break particles without the break sound.
 func (p *Player) destroyParticles(bp cube.Pos, st uint32) {
-	if p.ver().Native() {
+	if p.layout263() {
 		p.sendLevelEvent(2014, bp, p.ver().BlockState(int32(st)), false)
 		return
 	}
@@ -393,7 +393,7 @@ func (p *Player) levelEventParticles(pk *packet.LevelEvent) {
 	case t == packet.LevelEventParticlesElectricSpark:
 		p.sendLevelEvent(3002, bp, -1, false)
 	case t == packet.LevelEventWaxOn:
-		if p.ver().Native() {
+		if p.layout263() {
 			p.sendLevelEvent(3003, bp, 0, false)
 		} else {
 			p.blockFaceParticles(particle{name: "wax_on"}, bp, 1) // 26.2's 3003 plays the sound too
@@ -464,7 +464,7 @@ func (p *Player) levelEventParticles(pk *packet.LevelEvent) {
 
 // potionSplash shows a splash potion breaking: the bottle shards and the effect colour ring.
 func (p *Player) potionSplash(bp cube.Pos, rgb int32) {
-	if p.ver().Native() {
+	if p.layout263() {
 		p.sendLevelEvent(2002, bp, rgb, false) // 26.3: particles only (the sound is event 1053)
 		return
 	}
@@ -504,7 +504,7 @@ func (p *Player) sendShriek(bp cube.Pos, delay int) {
 	}
 	pos := mgl64.Vec3{float64(bp[0]) + 0.5, float64(bp[1]) + 0.5, float64(bp[2]) + 0.5}
 	opt := func(w *wire.Writer) { w.VarInt(id); w.VarInt(int32(delay)) }
-	if p.ver().Native() {
+	if p.layout263() {
 		opt(w)
 		w.Bool(false)
 		w.Bool(false)

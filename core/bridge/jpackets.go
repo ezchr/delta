@@ -433,8 +433,7 @@ func javaUTF(s string) []byte {
 // Transfer sends the client to host:port (transfer packet).
 func (p *Player) Transfer(host string, port int) {
 	w := p.pk()
-	w.String(host)
-	w.VarInt(int32(port))
+	play.Transfer(w, p.ver(), host, int32(port), nil)
 	p.send(latest.ClientboundPlayTransfer, w)
 }
 
@@ -569,3 +568,8 @@ func (p *Player) writeSpawnInfo(w *wire.Writer, dim string, mode int32) {
 		SeaLevel:         63,
 	})
 }
+
+// layout263 reports whether the client takes the 26.3 layouts and numbering (26.3 and 26.4) of
+// the packets that 26.3 changed from 26.2. Not version.Native, which is the newest version only
+// (the one whose ids the bridge writes).
+func (p *Player) layout263() bool { return p.ver().Protocol >= 777 }

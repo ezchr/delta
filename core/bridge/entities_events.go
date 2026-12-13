@@ -138,7 +138,7 @@ func init() {
 			p.useFrame(e, true)
 			return nil
 		}
-		if p.ver().Native() {
+		if p.layout263() {
 			// 26.2 sends swing for every swing (config.go); 26.3 only the attack.
 			p.Write(&packet.Animate{ActionType: packet.AnimateActionSwingArm, EntityRuntimeID: p.rem.gd.EntityRuntimeID})
 		}
@@ -315,7 +315,7 @@ func (p *Player) sendHurt(id int32) {
 
 // sendSwing swings an entity's arm (26.3 swing_animation; 26.2 animate 0 or 3).
 func (p *Player) sendSwing(id int32, offHand bool) {
-	if !p.ver().Native() {
+	if !p.layout263() {
 		w := p.pk()
 		w.VarInt(id)
 		if offHand {
@@ -341,7 +341,7 @@ func (p *Player) sendSwing(id int32, offHand bool) {
 // sendAnimate sends animate (26.3: 0 wake up, 1 critical hit, 2 magic critical hit; 26.2 numbers
 // them 2, 4, 5).
 func (p *Player) sendAnimate(id int32, action byte) {
-	if !p.ver().Native() {
+	if !p.layout263() {
 		action = [...]byte{2, 4, 5}[action]
 	}
 	w := p.pk()

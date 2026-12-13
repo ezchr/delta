@@ -9,8 +9,8 @@ import (
 
 	"github.com/df-mc/dragonfly/server/textcolour"
 	jitem "github.com/ezchr/go-mcjava/item"
-	"github.com/ezchr/go-mcjava/text"
 	"github.com/ezchr/go-mcjava/latest"
+	"github.com/ezchr/go-mcjava/text"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
@@ -253,17 +253,12 @@ func (p *Player) javaStack(st protocol.ItemStack, js *jitem.Stack) {
 		pat, _ := t["Pattern"].(string)
 		mi, pi := latest.RegistryID("minecraft:trim_material", "minecraft:"+mat), latest.RegistryID("minecraft:trim_pattern", "minecraft:"+pat)
 		if mi >= 0 && pi >= 0 {
-			var w wire.Writer
-			w.VarInt(mi + 1)
-			w.VarInt(pi + 1)
-			js.Raw = append(js.Raw, jitem.RawComponent{Type: jitem.CompTrim, Data: w.B})
+			js.SetTrim(jitem.Trim{Material: mi, Pattern: pi})
 		}
 	}
 	if layers, ok := nbt["Patterns"].([]any); ok && len(layers) > 0 && name == "minecraft:banner" {
 		// Banner layers (loom): minecraft:banner_patterns, Bedrock colours (0 black) as Java dye ids.
-		var w wire.Writer
-		n := 0
-		var body wire.Writer
+		var bl []jitem.BannerLayer
 		for _, l := range layers {
 			m, _ := l.(map[string]any)
 			code, _ := m["Pattern"].(string)
@@ -272,14 +267,10 @@ func (p *Player) javaStack(st protocol.ItemStack, js *jitem.Stack) {
 			if id < 0 || col < 0 || col > 15 {
 				continue
 			}
-			body.VarInt(id + 1)
-			body.VarInt(int32(15 - col))
-			n++
+			bl = append(bl, jitem.BannerLayer{Pattern: id, Color: int32(15 - col)})
 		}
-		if n > 0 {
-			w.VarInt(int32(n))
-			w.Raw(body.B)
-			js.Raw = append(js.Raw, jitem.RawComponent{Type: jitem.CompBannerPatterns, Data: w.B})
+		if len(bl) > 0 {
+			js.SetBannerPatterns(bl)
 		}
 	}
 	bookContent(js, nbt) // books.go
