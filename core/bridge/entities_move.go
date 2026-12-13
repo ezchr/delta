@@ -140,48 +140,19 @@ func (p *Player) moveEntity(e *entity, pos mgl64.Vec3, yaw, pitch, head float32,
 			e.base[i] = float64(encodeDelta(e.base[i])+d[i]) / 4096
 		}
 	}
-	native := p.layout263()
+	m := &play.Move{ID: e.id, DX: int16(d[0]), DY: int16(d[1]), DZ: int16(d[2]), Yaw: by, Pitch: bp, OnGround: onGround}
 	switch {
 	case moved && turned:
 		w := p.pk()
-		w.VarInt(e.id)
-		if native {
-			w.VarInt(groundProps(onGround))
-		}
-		w.Int16(int16(d[0]))
-		w.Int16(int16(d[1]))
-		w.Int16(int16(d[2]))
-		w.Byte(by)
-		w.Byte(bp)
-		if !native {
-			w.Bool(onGround)
-		}
+		play.MoveEntityPosRot(w, p.ver(), m)
 		p.send(latest.ClientboundPlayMoveEntityPosRot, w)
 	case moved:
 		w := p.pk()
-		w.VarInt(e.id)
-		if native {
-			w.VarInt(groundProps(onGround))
-		}
-		w.Int16(int16(d[0]))
-		w.Int16(int16(d[1]))
-		w.Int16(int16(d[2]))
-		if !native {
-			w.Bool(onGround)
-		}
+		play.MoveEntityPos(w, p.ver(), m)
 		p.send(latest.ClientboundPlayMoveEntityPos, w)
 	case turned:
 		w := p.pk()
-		w.VarInt(e.id)
-		if native {
-			w.Bool(onGround)
-			w.Byte(by)
-			w.Byte(bp)
-		} else {
-			w.Byte(by)
-			w.Byte(bp)
-			w.Bool(onGround)
-		}
+		play.MoveEntityRot(w, p.ver(), m)
 		p.send(latest.ClientboundPlayMoveEntityRot, w)
 	}
 	if headTurned {
@@ -192,34 +163,12 @@ func (p *Player) moveEntity(e *entity, pos mgl64.Vec3, yaw, pitch, head float32,
 	}
 }
 
-// groundProps is the 26.3 move properties VarInt: bit 0 on ground, no steps (a linear move).
-func groundProps(onGround bool) int32 {
-	if onGround {
-		return 1
-	}
-	return 0
-}
-
 func encodeDelta(v float64) int64 { return int64(math.Floor(v*4096 + 0.5)) }
 
-// sendPositionSync sends entity_position_sync (a full position): 26.2 has a velocity in place of
-// the path, 26.3 a path (play.EntityPositionSync), and 26.4 the head yaw too.
+// sendPositionSync sends entity_position_sync (a full position) in the client's layout.
 func (p *Player) sendPositionSync(id int32, pos mgl64.Vec3, yaw, pitch, head float32, onGround bool) {
 	w := p.pk()
-	if p.layout263() {
-		play.EntityPositionSync(w, p.ver(), id, pos[0], pos[1], pos[2], yaw, pitch, head, onGround)
-	} else {
-		w.VarInt(id)
-		w.Float64(pos[0])
-		w.Float64(pos[1])
-		w.Float64(pos[2])
-		w.Float64(0)
-		w.Float64(0)
-		w.Float64(0)
-		w.Float32(yaw)
-		w.Float32(pitch)
-		w.Bool(onGround)
-	}
+	play.EntityPositionSync(w, p.ver(), id, pos[0], pos[1], pos[2], yaw, pitch, head, onGround)
 	p.send(latest.ClientboundPlayEntityPositionSync, w)
 }
 

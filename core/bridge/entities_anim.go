@@ -10,6 +10,7 @@ import (
 	"github.com/df-mc/dragonfly/server/block/cube"
 	jitem "github.com/ezchr/go-mcjava/item"
 	"github.com/ezchr/go-mcjava/latest"
+	"github.com/ezchr/go-mcjava/play"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -530,16 +531,7 @@ func (p *Player) animStep(e *entity, me *modelEntity, dt float64) {
 		}
 		if turned {
 			w := p.pk()
-			w.VarInt(pt.id)
-			if p.layout263() {
-				w.Bool(false)
-				w.Byte(yaw)
-				w.Byte(0)
-			} else {
-				w.Byte(yaw)
-				w.Byte(0)
-				w.Bool(false)
-			}
+			play.MoveEntityRot(w, p.ver(), &play.Move{ID: pt.id, Yaw: yaw})
 			p.send(latest.ClientboundPlayMoveEntityRot, w)
 		}
 	}

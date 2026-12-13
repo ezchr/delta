@@ -190,20 +190,7 @@ func init() {
 		return nil
 	})
 	OnJava(latest.ServerboundPlaySignUpdate, func(p *Player, r *wireReader) error {
-		x, y, z := r.Position()
-		// 26.2: front (bool), then the lines; 26.3: the lines, then the side (VarInt, 1 front).
-		v263 := p.ver().Protocol >= 777
-		var front bool
-		if !v263 {
-			front = r.Bool()
-		}
-		var lines [4]string
-		for i := range lines {
-			lines[i] = r.String(384)
-		}
-		if v263 {
-			front = r.VarInt() == 1
-		}
+		x, y, z, lines, front := play.ReadSignUpdate(r, p.ver())
 		if r.Err != nil || p.rem == nil || p.inWaiting {
 			return r.Err
 		}
@@ -212,8 +199,7 @@ func init() {
 	})
 	OnBedrock(packet.IDOpenSign, func(p *Player, pk *packet.OpenSign) {
 		wr := p.pk()
-		wr.Position(int(pk.Position[0]), int(pk.Position[1]), int(pk.Position[2]))
-		wr.Bool(pk.FrontSide)
+		play.OpenSignEditor(wr, p.ver(), int(pk.Position[0]), int(pk.Position[1]), int(pk.Position[2]), pk.FrontSide)
 		p.send(latest.ClientboundPlayOpenSignEditor, wr)
 	})
 	OnBedrock(packet.IDLevelEvent, (*Player).crackEvent)

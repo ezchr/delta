@@ -124,42 +124,13 @@ func (p *Player) sendParticle(pt particle, pos, dist mgl64.Vec3, speed float32, 
 	if !valid(pos[0]) || !valid(pos[1]) || !valid(pos[2]) {
 		return
 	}
-	w := p.pk()
-	if p.layout263() {
-		if !p.writeParticle(w, pt) {
-			return
-		}
-		w.Bool(false) // override limiter
-		w.Bool(false) // always show
-		w.Float64(pos[0])
-		w.Float64(pos[1])
-		w.Float64(pos[2])
-		w.Float32(float32(dist[0]))
-		w.Float32(float32(dist[1]))
-		w.Float32(float32(dist[2]))
-		w.Float32(speed)
-		w.Float32(speed)
-		w.Float32(speed)
-		w.VarInt(count)
-		w.VarInt(0) // RandomizationType.DEFAULT
-	} else {
-		// 26.2: the options last, one max speed, an int count.
-		var opt wire.Writer
-		if !p.writeParticle(&opt, pt) {
-			return
-		}
-		w.Bool(false)
-		w.Bool(false)
-		w.Float64(pos[0])
-		w.Float64(pos[1])
-		w.Float64(pos[2])
-		w.Float32(float32(dist[0]))
-		w.Float32(float32(dist[1]))
-		w.Float32(float32(dist[2]))
-		w.Float32(speed)
-		w.Int32(count)
-		w.Raw(opt.B)
+	var opt wire.Writer
+	if !p.writeParticle(&opt, pt) {
+		return
 	}
+	w := p.pk()
+	play.LevelParticles(w, p.ver(), &play.Particles{X: pos[0], Y: pos[1], Z: pos[2],
+		DX: float32(dist[0]), DY: float32(dist[1]), DZ: float32(dist[2]), MaxSpeed: speed, Count: count, Options: opt.B})
 	p.send(latest.ClientboundPlayLevelParticles, w)
 }
 
@@ -497,37 +468,14 @@ func (p *Player) dragonEggParticles(from cube.Pos, data int32) {
 
 // sendShriek sends one sculk shriek particle (delay in ticks) above a shrieker.
 func (p *Player) sendShriek(bp cube.Pos, delay int) {
-	w := p.pk()
-	id := p.ver().BuiltinID("minecraft:particle_type", "minecraft:shriek")
-	if id < 0 {
+	var delayOpt, opt wire.Writer
+	delayOpt.VarInt(int32(delay))
+	if !play.WriteParticle(&opt, p.ver(), "minecraft:shriek", delayOpt.B) {
 		return
 	}
-	pos := mgl64.Vec3{float64(bp[0]) + 0.5, float64(bp[1]) + 0.5, float64(bp[2]) + 0.5}
-	opt := func(w *wire.Writer) { w.VarInt(id); w.VarInt(int32(delay)) }
-	if p.layout263() {
-		opt(w)
-		w.Bool(false)
-		w.Bool(false)
-		w.Float64(pos[0])
-		w.Float64(pos[1])
-		w.Float64(pos[2])
-		for i := 0; i < 6; i++ {
-			w.Float32(0)
-		}
-		w.VarInt(1)
-		w.VarInt(0)
-	} else {
-		w.Bool(false)
-		w.Bool(false)
-		w.Float64(pos[0])
-		w.Float64(pos[1])
-		w.Float64(pos[2])
-		for i := 0; i < 4; i++ {
-			w.Float32(0)
-		}
-		w.Int32(1)
-		opt(w)
-	}
+	w := p.pk()
+	play.LevelParticles(w, p.ver(), &play.Particles{X: float64(bp[0]) + 0.5, Y: float64(bp[1]) + 0.5, Z: float64(bp[2]) + 0.5,
+		Count: 1, Options: opt.B})
 	p.send(latest.ClientboundPlayLevelParticles, w)
 }
 

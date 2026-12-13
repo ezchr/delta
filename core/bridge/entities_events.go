@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/ezchr/go-mcjava/latest"
+	"github.com/ezchr/go-mcjava/play"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -313,41 +314,18 @@ func (p *Player) sendHurt(id int32) {
 	p.send(latest.ClientboundPlayDamageEvent, w)
 }
 
-// sendSwing swings an entity's arm (26.3 swing_animation; 26.2 animate 0 or 3).
+// sendSwing swings an entity's arm (play.Swing: 26.3 swing_animation, 26.2 animate 0 or 3).
 func (p *Player) sendSwing(id int32, offHand bool) {
-	if !p.layout263() {
-		w := p.pk()
-		w.VarInt(id)
-		if offHand {
-			w.Byte(3)
-		} else {
-			w.Byte(0)
-		}
-		p.send(latest.ClientboundPlayAnimate, w)
-		return
-	}
 	w := p.pk()
-	w.VarInt(id)
-	if offHand {
-		w.VarInt(1)
-	} else {
-		w.VarInt(0)
-	}
-	w.VarInt(1) // SwingAnimationType.WHACK
-	w.VarInt(6) // ticks
-	p.send(latest.ClientboundPlaySwingAnimation, w)
+	p.send(play.Swing(w, p.ver(), id, offHand), w)
 }
 
-// sendAnimate sends animate (26.3: 0 wake up, 1 critical hit, 2 magic critical hit; 26.2 numbers
-// them 2, 4, 5).
+// sendAnimate sends animate with an action in the 26.3 numbering (play.Animate*).
 func (p *Player) sendAnimate(id int32, action byte) {
-	if !p.layout263() {
-		action = [...]byte{2, 4, 5}[action]
-	}
 	w := p.pk()
-	w.VarInt(id)
-	w.Byte(action)
-	p.send(latest.ClientboundPlayAnimate, w)
+	if play.Animate(w, p.ver(), id, action) {
+		p.send(latest.ClientboundPlayAnimate, w)
+	}
 }
 
 // mobEffect shows the player's own effects.

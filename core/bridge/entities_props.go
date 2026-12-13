@@ -6,6 +6,7 @@ import (
 
 	jitem "github.com/ezchr/go-mcjava/item"
 	"github.com/ezchr/go-mcjava/latest"
+	"github.com/ezchr/go-mcjava/play"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -366,7 +367,7 @@ func (p *Player) writeEffectData(d dataWriter, e *entity) {
 	ids, ambient := visibleEffects(packed)
 	colourType := p.ver().BuiltinID("minecraft:particle_type", "minecraft:entity_effect")
 	type particle struct {
-		typ    int32
+		name   string
 		colour int32
 		plain  bool
 	}
@@ -376,7 +377,7 @@ func (p *Player) writeEffectData(d dataWriter, e *entity) {
 		allAmbient = allAmbient && ambient[i]
 		if name, ok := effectParticles[id]; ok {
 			if t := p.ver().BuiltinID("minecraft:particle_type", name); t >= 0 {
-				list = append(list, particle{typ: t, plain: true})
+				list = append(list, particle{name: name, plain: true})
 			}
 			continue
 		}
@@ -388,15 +389,16 @@ func (p *Player) writeEffectData(d dataWriter, e *entity) {
 		if ambient[i] {
 			alpha = effectAmbientAlpha
 		}
-		list = append(list, particle{typ: colourType, colour: alpha<<24 | c})
+		list = append(list, particle{name: "minecraft:entity_effect", colour: alpha<<24 | c})
 	}
 	d.head(10, serParticles)
 	d.w.VarInt(int32(len(list)))
 	for _, pt := range list {
-		d.w.VarInt(pt.typ)
+		var opts wire.Writer
 		if !pt.plain {
-			d.w.Int32(pt.colour)
+			opts.Int32(pt.colour)
 		}
+		play.WriteParticle(d.w, p.ver(), pt.name, opts.B)
 	}
 	d.boolVal(11, allAmbient)
 }
