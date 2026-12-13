@@ -125,7 +125,7 @@ func run() error {
 	cfg := service.Config{Mode: "bridge", Listen: ln.Addr().String(), DataDir: os.Getenv("BEACON_PLUGIN_DATA"),
 		Debug: settings.Debug, MOTD: settings.MOTD, MaxPlayers: settings.MaxPlayers, Options: settings.Options}
 	svc, err := service.StartBridge(cfg, logs, service.Overrides{
-		Identity: bridge.SignedIdentity{Sign: signer, Namespace: ns},
+		Identity: bridge.SignedIdentity{Sign: signer, Namespace: ns, Unsigned: r.unsigned},
 		Route:    r.route,
 		Listener: ln,
 	})
@@ -335,6 +335,14 @@ func (r *router) setBackends(list []backend) {
 	r.mu.Lock()
 	r.backends, r.order, r.all = served, order, slices.Clone(list)
 	r.mu.Unlock()
+}
+
+// unsigned reports whether a backend is reached without Beacon signing the login (not NetherNet).
+func (r *router) unsigned(name string) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	b, ok := r.backends[strings.ToLower(name)]
+	return ok && b.Transport != "" && b.Transport != "nethernet"
 }
 
 func (r *router) served() []string {

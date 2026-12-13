@@ -54,6 +54,8 @@ type SignFunc func(ctx context.Context, r SignRequest) (SignResult, error)
 type SignedIdentity struct {
 	Sign      SignFunc
 	Namespace uuid.UUID
+	// Unsigned, when set, names backends whose logins go unsigned (RakNet/TCP servers with auth off).
+	Unsigned func(backend string) bool
 }
 
 // BedrockLogin builds the login: the derived identity, signed through Sign at dial time.
@@ -66,6 +68,9 @@ func (s SignedIdentity) BedrockLogin(ctx context.Context, j JavaPlayer) (*Bedroc
 		return nil, err
 	}
 	bl.trustSecret, bl.selfSignedID = "", ""
+	if s.Unsigned != nil && s.Unsigned(j.Backend) {
+		return bl, nil
+	}
 	bl.endgate = &endgateLogin{sign: s.Sign, backend: j.Backend, Address: j.Address}
 	return bl, nil
 }
