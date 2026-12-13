@@ -10,6 +10,7 @@ import (
 	"context"
 	"github.com/google/uuid"
 	"log/slog"
+	"net"
 	"os"
 	"runtime/debug"
 	"strconv"
@@ -48,6 +49,10 @@ type Config struct {
 	Identity IdentityProvider
 	// Options are free-form settings (packs, debug switches); see option().
 	Options map[string]string
+	// Route, when set, picks each player's server from the address they typed (host) and the
+	// port they came in on (local): its target (as Target) and its name, given to the identity
+	// provider as JavaPlayer.Backend. An error refuses the player with its text. nil: Target.
+	Route func(host string, local net.Addr) (target, backend string, err error)
 }
 
 var cfg Config

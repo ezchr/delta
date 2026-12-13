@@ -57,6 +57,47 @@ All settings: [docs/CONFIG.md](docs/CONFIG.md).
   `[bedrock]`; for Beacon, its `endstone-forwarding.key`) and Java players' logins are signed with it,
   with their real address. See [docs/CONFIG.md](docs/CONFIG.md#endstone-endgate-bedrock-endgate_key_file).
 
+## Running inside Beacon
+
+Delta can also run as a [Beacon](https://github.com/ezchr/beacon-proxy) plugin instead of an
+Endstone plugin. Java players then join the Bedrock servers behind Beacon, and nothing is installed
+on those servers: no Delta, no xuidforward. Beacon signs each Java player's login for the server
+they go to with that server's forwarding (Endstone's endgate, or Beacon's claim), so its keys stay
+in Beacon.
+
+1. Build it: `cd core && go build -trimpath -ldflags "-X main.version=<version>" -o delta-beacon ./cmd/beacon-plugin`.
+2. Make the folder `plugins/delta` next to `beacon.toml` and put in it `delta-beacon` and
+   [`plugin.toml`](core/cmd/beacon-plugin/plugin.toml).
+3. Add `[plugins.delta]` to `beacon.toml` (all keys optional):
+
+   ```toml
+   [plugins.delta]
+   listen = "0.0.0.0:25565"   # the Java port, for every server
+   route = "host"             # pick the server by the address the player typed, or "port"
+   default = "lobby"          # the server for an address that names none
+   # hosts = { "play.example.com" = "survival" }  # address -> server; else the first label
+   #                                              # of the address is tried as a server name
+   # ports = { lobby = 25566, survival = 25567 }  # route = "port": one Java port per server
+   # servers = ["lobby", "survival"]              # only these; default: all but java-native
+   motd = "My network"
+   account_mode = "online"    # and any other core option (docs/CONFIG.md, [core.options])
+   ```
+
+4. Restart Beacon. Its log shows `Delta ... inside Beacon` with the servers Java players can reach.
+
+- Servers marked `java-native = true` in `beacon.toml` (Crossfly) speak Java themselves and are
+  left out.
+- The servers must use NetherNet (Beacon's default transport) and run on the same machine as
+  Beacon: Delta reaches them over loopback NetherNet, as the Endstone plugin does.
+- `forwarding = "endstone"` servers need Beacon's `endstone-forwarding.pem` as
+  `keys/forwarding_key.pem` and `[proxies.endgate] enabled = true`, as for Bedrock players.
+  Servers with Beacon's claim need xuidforward (or Delta's Endstone plugin) to check it.
+- A Java player keeps the same derived XUID as with the Endstone plugin, so their saves carry over.
+- The server's resource packs are converted for Java players as usual; Delta downloads them from
+  each server.
+- Beacon restarts Delta if it crashes; Bedrock players never notice. The plugin API is Beacon's
+  `docs/PLUGINS.md`.
+
 ## xuidforward
 
 Delta includes [xuidforward](https://github.com/ezchr/xuidforward). If you use it:

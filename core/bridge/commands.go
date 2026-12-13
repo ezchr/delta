@@ -119,7 +119,7 @@ func (p *Player) jbCommand(args []string) {
 	case "ping":
 		p.pingCommand(rest)
 	case "reconnect", "rc":
-		p.switchTo(cfg.Target)
+		p.switchTo(p.homeTarget())
 	case "where", "status":
 		p.status()
 	default:
@@ -213,4 +213,12 @@ func (c *Commands) sendTree() {
 	if c.server != nil {
 		c.p.log.Debug("command tree sent", "nodes", len(t.nodes), "bytes", len(w.B), "server commands", len(c.server.Commands))
 	}
+}
+
+// homeTarget is the server the player joined.
+func (p *Player) homeTarget() string {
+	if p.home != "" {
+		return p.home
+	}
+	return cfg.Target
 }

@@ -1,0 +1,8 @@
+# Beacon plugin manifest for Delta (Beacon's docs/PLUGINS.md). Put it in plugins/delta/ next to
+# beacon.toml, with the delta-beacon program built from this folder.
+name = "delta"
+version = "dev"
+api-version = 1
+description = "Java Edition players on the Bedrock servers behind Beacon"
+executable = "delta-beacon"
+permissions = ["sign-logins"]

@@ -104,7 +104,11 @@ func (e EndgateIdentity) BedrockLogin(ctx context.Context, j JavaPlayer) (*Bedro
 
 // endgateLogin is how one player's login is signed for endgate.
 type endgateLogin struct {
+	// Key is the forwarding key, when Delta has it (endgate_key_file). Nil when sign is set.
 	Key *ecdsa.PrivateKey
+	// sign, when set, has Beacon sign the login for backend instead (beacon.go).
+	sign    SignFunc
+	backend string
 	// Address is the player's IP, without a port.
 	Address string
 }
@@ -128,6 +132,7 @@ func endgateFrom(ctx context.Context) *endgateLogin {
 type endgateConn struct {
 	*nethernet.Conn
 	e    *endgateLogin
+	key  *ecdsa.PrivateKey // the connection's own key (signed by Beacon: beacon.go)
 	mu   sync.Mutex
 	done bool
 }
@@ -136,6 +141,9 @@ func (c *endgateConn) Write(b []byte) (int, error) {
 	c.mu.Lock()
 	if !c.done {
 		out, found, err := rewriteLoginBatch(b, c.Conn.BatchHeader(), func(req []byte) ([]byte, error) {
+			if c.e.sign != nil {
+				return signedRequest(c.e, req, c.key)
+			}
 			return endgateRequest(c.e, req, time.Now())
 		})
 		if err != nil {

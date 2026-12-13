@@ -26,6 +26,9 @@ import (
 // handlers never need locks of their own. Handlers must not block (writes to either side are
 // queued); anything slow (dialing, HTTP) runs on its own goroutine and takes mu when done.
 type Player struct {
+	// home is the server the player joined (Config.Target, or what Config.Route picked): where
+	// /jb reconnect goes.
+	home string
 	// hudMarkers are the current server pack's HUD markers (javapack.Result.HudMarkers): titles
 	// holding one are not shown. Set when the server is dialled.
 	hudMarkers []string
@@ -149,9 +152,20 @@ func serve(jp *jserver.Player) {
 	defer players.CompareAndDelete(strings.ToLower(p.name), p)
 	p.log.Info("java player joined", "protocol", jp.Protocol, "addr", jp.Conn.NetConn().RemoteAddr())
 
+	target, backend := cfg.Target, ""
+	if cfg.Route != nil {
+		var err error
+		if target, backend, err = cfg.Route(jp.Address, jp.Conn.NetConn().LocalAddr()); err != nil {
+			p.log.Info("refused: no server for this address", "host", jp.Address, "err", err)
+			refuse(jp, err.Error())
+			return
+		}
+		p.log.Info("server picked", "host", jp.Address, "server", backend)
+	}
+	p.home = target
 	login, err := cfg.Identity.BedrockLogin(context.Background(), JavaPlayer{
 		Name: p.name, UUID: uuid.UUID(p.profile.UUID), Properties: p.profile.Properties, Locale: p.info.Locale,
-		Address: javaAddress(jp),
+		Address: javaAddress(jp), Host: jp.Address, Backend: backend,
 	})
 	if err != nil {
 		p.log.Info("refused: no Bedrock login", "err", err)
@@ -165,7 +179,6 @@ func serve(jp *jserver.Player) {
 	// server that takes longer than firstDialWait (busy, still starting) is waited for in the
 	// waiting area instead, where the Java client is not left without packets long enough to
 	// time out.
-	target := cfg.Target
 	var rem *Remote
 	loggedIn := false
 	p.connecting.Store(true)

@@ -22,6 +22,8 @@ type JavaPlayer struct {
 	Properties []jserver.Property // the login profile's properties (textures...)
 	Locale     string             // client locale, e.g. "en_us"
 	Address    string             // remote address of the Java connection
+	Host       string             // the address the client typed (handshake host)
+	Backend    string             // the server the player goes to, when Config.Route picked one
 }
 
 // BedrockLogin is the login the bridge's Bedrock client uses for one player.
