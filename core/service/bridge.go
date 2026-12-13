@@ -28,6 +28,7 @@ type bridgeService struct {
 	done      chan struct{}
 	secret    string // per-start trust secret the plugin reads with jb_call("identity_secret")
 	namespace string
+	endgate   bool // logins are signed for Endstone's [proxies.endgate]: no hook needed
 }
 
 func startBridge(cfg Config, logs *host.Logs) (host.Service, error) {
@@ -92,6 +93,38 @@ func startBridge(cfg Config, logs *host.Logs) (host.Service, error) {
 		identity = bridge.OnlineIdentity{Secret: secret, Namespace: ns}
 		namespaceStr = ns.String()
 	}
+	// Endstone's [proxies.endgate] (endstone.toml): BDS accepts only logins signed with the
+	// forwarding key, so Java players' logins are signed with it (bridge/endgate.go) and carry
+	// the same derived XUID as the hook gives; the hook is then not needed.
+	endgate := false
+	endgateFile := strings.TrimSpace(opt("endgate_key_file"))
+	endgateOn := strings.EqualFold(strings.TrimSpace(opt("endgate")), "true")
+	switch {
+	case endgateFile != "":
+		key, err := bridge.LoadEndgateKey(endgateFile)
+		if err != nil {
+			log.Error("could not read endgate_key_file: Java players cannot join this server until it is fixed", "file", endgateFile, "err", err)
+		} else {
+			ns := bridge.DefaultNamespace()
+			if v := strings.TrimSpace(opt("namespace_uuid")); v != "" {
+				if u, err := uuid.Parse(v); err == nil {
+					ns = u
+				}
+			}
+			identity = bridge.EndgateIdentity{Key: key, Namespace: ns}
+			secret, namespaceStr, endgate, useHook = "", ns.String(), true, false
+			log.Info("endgate mode: Java players' logins are signed with the forwarding key for Endstone's [proxies.endgate] (no xuidforward hook)",
+				"key_file", endgateFile, "kid", bridge.EndgateKeyID(&key.PublicKey))
+			if !endgateOn {
+				log.Warn("endgate_key_file is set but endstone.toml does not have [proxies.endgate] enabled = true; signing logins for endgate anyway")
+			}
+		}
+	case endgateOn:
+		log.Error("Endstone's [proxies.endgate] is enabled in endstone.toml, so this server refuses every login not signed with the " +
+			"forwarding key, Java players' included. Set endgate_key_file under [bedrock] in plugins/delta/config.toml to the " +
+			"forwarding PRIVATE key (the PEM whose public half is the server's keys/forwarding_key.pem; for Beacon, its " +
+			"endstone-forwarding.key), or turn [proxies.endgate] off.")
+	}
 	jcfg := jserver.Config{
 		CompressionThreshold: 256,
 		Brand:                bridge.ProductName,
@@ -117,7 +150,7 @@ func startBridge(cfg Config, logs *host.Logs) (host.Service, error) {
 		_ = ln.Close()
 		return nil, fmt.Errorf("java listener on %s: %w", cfg.Listen, err)
 	}
-	s := &bridgeService{logs: logs, l: l, done: make(chan struct{}), secret: secret, namespace: namespaceStr}
+	s := &bridgeService{logs: logs, l: l, done: make(chan struct{}), secret: secret, namespace: namespaceStr, endgate: endgate}
 	bc := bridge.Config{
 		Log:          log,
 		Target:       cfg.Bedrock,
@@ -132,7 +165,7 @@ func startBridge(cfg Config, logs *host.Logs) (host.Service, error) {
 		bridge.Run(bc, l)
 	}, nil)
 	log.Info("Java listener started", "addr", l.Addr().String(), "bedrock", cfg.Bedrock, "account_mode", accountMode,
-		"mojang_check", acct.JavaAuth, "velocity", len(veloSecret) > 0, "stable_xuid", useHook)
+		"mojang_check", acct.JavaAuth, "velocity", len(veloSecret) > 0, "stable_xuid", useHook || endgate, "endgate", endgate)
 	return s, nil
 }
 
@@ -162,7 +195,7 @@ func (s *bridgeService) Call(method string, params json.RawMessage) (any, error)
 	case "identity_secret":
 		// The per-start trust secret, for the loopback plugin hook. Empty in offline mode (no
 		// hook needed). Returned only through this in-process call; never logged.
-		return map[string]any{"secret": s.secret, "namespace": s.namespace}, nil
+		return map[string]any{"secret": s.secret, "namespace": s.namespace, "endgate": s.endgate}, nil
 	}
 	return nil, errors.New("unknown method " + method)
 }

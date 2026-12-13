@@ -162,6 +162,38 @@ the server log has `java client could not use the resource pack` with the addres
 `SelfSignedId` consistency check). The default is baked into both; only change it if you run several
 independent Delta networks that must not share derived ids.
 
+## Endstone endgate (`[bedrock] endgate_key_file`)
+
+Endstone's `[proxies.endgate]` (in `endstone.toml`, Endstone 0.11.17 and later) makes the server
+accept only logins signed with one forwarding key, each carrying an `endgate:player_info` claim with
+the player's address. There is no exception for loopback, so Delta's own logins for Java players
+must be signed with that key too:
+
+```toml
+[bedrock]
+# The forwarding PRIVATE key, PEM (P-384, "EC PRIVATE KEY" or PKCS#8). Its public half is the
+# server's keys/forwarding_key.pem. Relative paths are from plugins/delta/.
+endgate_key_file = "endgate_forwarding.key"
+```
+
+With Beacon in front (`forwarding = "endstone"`), this is Beacon's `endstone-forwarding.key` from its
+run folder (the `.pem` beside it is the server's `keys/forwarding_key.pem`). Keep the file private
+(mode 600).
+
+Each Java player's login then carries their derived XUID and name (the same ones the hook gives, so
+saves carry over), the `endgate:player_info` claim with their real IP (the Java client's, or the one
+Velocity forwarded), and is signed with the key, whose public half is the token's `kid` and `cpk`.
+The connection is dialed with a NetherNet identity for the same key, as endgate and Beacon do. BDS
+checks every login itself, so the xuidforward hook is not installed in this mode, and
+`trusted_proxies` / `forwarding_secret_file` have no effect (Bedrock players get their XUID from
+their own proxy's endgate signature).
+
+Delta reads `endstone.toml`: when `[proxies.endgate]` is enabled and no `endgate_key_file` is set,
+it logs an error at startup saying what to set, and Java players cannot join. The startup log shows
+`endgate mode: ...` with the key's `kid` when it is in use. Endgate signing needs the server on
+`transport=nethernet` (Delta's loopback NetherNet dial); a RakNet target refuses the join with that
+message.
+
 ## Bedrock players through a proxy
 
 A Bedrock proxy in front of this server (Beacon or another relay) verifies its players with Xbox

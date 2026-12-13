@@ -58,6 +58,10 @@ transport = "auto"
 # trusted_proxies = ["local"]
 # Or by Beacon's signature, for a Beacon on another machine (Beacon's forwarding.secret):
 # forwarding_secret_file = "forwarding.secret"
+# Endstone's [proxies.endgate] enabled in endstone.toml? Then this server takes only logins signed
+# with the forwarding key, and Java players' logins must be signed too: the forwarding PRIVATE key
+# (PEM; for Beacon, its endstone-forwarding.key). Relative paths are from this folder.
+# endgate_key_file = "endgate_forwarding.key"
 
 [packs]
 # The server's Bedrock resource packs, converted for Java players. They download the result from
@@ -124,6 +128,15 @@ class DeltaPlugin(Plugin):
         # config schema. Default is premium (online).
         account_mode = str(java.get("account_mode", "online")).strip().lower() or "online"
         options.setdefault("account_mode", account_mode)
+        # Endstone [proxies.endgate]: the core signs Java logins with the forwarding key.
+        endgate_key = str(bedrock.get("endgate_key_file", "")).strip()
+        if endgate_key:
+            p = Path(endgate_key)
+            if not p.is_absolute():
+                p = folder / p
+            options.setdefault("endgate_key_file", str(p))
+        if self._endgate_enabled():
+            options.setdefault("endgate", "true")
         packs = raw.get("packs", {})
         if "enabled" in packs:
             options.setdefault("packs", "on" if packs["enabled"] else "off")
@@ -200,6 +213,18 @@ class DeltaPlugin(Plugin):
             pass
         return out
 
+    def _endgate_enabled(self) -> bool:
+        """Whether endstone.toml has [proxies.endgate] enabled = true. Best-effort."""
+        try:
+            for base in (Path.cwd(), *Path(self.data_folder).resolve().parents[:3]):
+                f = base / "endstone.toml"
+                if f.exists():
+                    raw = tomllib.loads(f.read_text(encoding="utf-8"))
+                    return bool(raw.get("proxies", {}).get("endgate", {}).get("enabled", False))
+        except Exception:  # noqa: BLE001
+            pass
+        return False
+
     def _bds_online_mode(self) -> bool:
         """Read BDS's server.properties online-mode (default false in Endstone). Best-effort."""
         return self._server_properties().get("online-mode", "").lower() == "true"
@@ -255,8 +280,15 @@ class DeltaPlugin(Plugin):
             info = self._native.call("identity_secret")
             secret = str((info or {}).get("secret", "") or "")
             namespace = str((info or {}).get("namespace", "") or "")
+            endgate = bool((info or {}).get("endgate", False))
         except Exception as e:  # noqa: BLE001
             self.logger.warning(f"online identity: could not read the trust secret ({e}); online identity off")
+            return
+        if endgate:
+            # BDS checks every login itself (Endstone's endgate): Java logins are signed with the
+            # forwarding key by the core, relayed Bedrock players by their proxy. No hook.
+            self.logger.info("endgate mode: Endstone's [proxies.endgate] checks every login; Java players' logins are "
+                             "signed with the forwarding key (endgate_key_file), the xuidforward hook is not installed")
             return
         trust = self._trust()
         proxies = trust["sources"]

@@ -43,6 +43,9 @@ type BedrockLogin struct {
 	// against uuid5(namespace, xuid); the bridge copies it into the login's client data in
 	// place of the random per-device one. Empty for offline logins.
 	selfSignedID string
+	// endgate, when set (an EndgateIdentity login), signs the login for Endstone's
+	// [proxies.endgate] with the forwarding key (endgate.go). NetherNet targets only.
+	endgate *endgateLogin
 }
 
 // IdentityProvider makes the Bedrock login for a Java player. It runs once per Java login, on

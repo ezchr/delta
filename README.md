@@ -52,6 +52,10 @@ All settings: [docs/CONFIG.md](docs/CONFIG.md).
 - **Bedrock through Beacon or another proxy:** Bedrock players keep their real Xbox XUID. Delta
   trusts a proxy on the same machine by default, or one elsewhere by Beacon's signed login
   (`forwarding_secret_file` under `[bedrock]`).
+- **Endstone endgate:** with `[proxies.endgate]` enabled in `endstone.toml`, the server takes only
+  logins signed with the forwarding key. Give Delta the private key (`endgate_key_file` under
+  `[bedrock]`; for Beacon, its `endstone-forwarding.key`) and Java players' logins are signed with it,
+  with their real address. See [docs/CONFIG.md](docs/CONFIG.md#endstone-endgate-bedrock-endgate_key_file).
 
 ## xuidforward
 

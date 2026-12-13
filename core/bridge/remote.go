@@ -131,6 +131,15 @@ func (p *Player) dial(ctx context.Context, target string) (*minecraft.Conn, erro
 		}
 		d.ClientLogin = true
 	}
+	if lg.endgate != nil {
+		// Endstone [proxies.endgate] (endgate.go): keep the derived XUID in the login (it becomes
+		// the signed xid claim) and let the NetherNet dial rewrite the login with the forwarding key.
+		d.KeepXBLIdentityData = true
+		if !strings.HasPrefix(target, netherNetPrefix) {
+			return nil, fmt.Errorf("endgate forwarding needs this server on transport=nethernet (target %s)", target)
+		}
+		ctx = withEndgate(ctx, lg.endgate)
+	}
 	network, addr := "raknet", target
 	if a, ok := strings.CutPrefix(addr, "tcp:"); ok {
 		network, addr = "tcp", a

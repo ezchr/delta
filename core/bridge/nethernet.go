@@ -148,6 +148,20 @@ func (n loopbackNetherNet) DialContext(ctx context.Context, address string) (net
 // DialContextIdentity is how gophertunnel dials: with the key the login is signed with, and no
 // authorization-service token (the bridge logs in offline), so the identity is self-signed.
 func (n loopbackNetherNet) DialContextIdentity(ctx context.Context, address, _ string, key *ecdsa.PrivateKey) (net.Conn, error) {
+	if e := endgateFrom(ctx); e != nil {
+		// Endstone [proxies.endgate]: dialed with the forwarding key's identity, as endgate does,
+		// and the login rewritten to be signed with it (endgate.go).
+		conn, err := n.DialContextKey(ctx, address, e.Key)
+		if err != nil {
+			return nil, err
+		}
+		nc, ok := conn.(*nethernet.Conn)
+		if !ok {
+			_ = conn.Close()
+			return nil, fmt.Errorf("nethernet: unexpected connection type %T", conn)
+		}
+		return &endgateConn{Conn: nc, e: e}, nil
+	}
 	return n.DialContextKey(ctx, address, key)
 }
 

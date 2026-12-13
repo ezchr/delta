@@ -151,7 +151,7 @@ func serve(jp *jserver.Player) {
 
 	login, err := cfg.Identity.BedrockLogin(context.Background(), JavaPlayer{
 		Name: p.name, UUID: uuid.UUID(p.profile.UUID), Properties: p.profile.Properties, Locale: p.info.Locale,
-		Address: jp.Conn.NetConn().RemoteAddr().String(),
+		Address: javaAddress(jp),
 	})
 	if err != nil {
 		p.log.Info("refused: no Bedrock login", "err", err)
@@ -385,3 +385,12 @@ func OnReset(f func(p *Player, newConn bool)) { resetHooks = append(resetHooks, 
 
 // errNotConnected is for actions that need a Bedrock server.
 var errNotConnected = errors.New("not connected to a server")
+
+// javaAddress is where a Java player connected from: the address a Velocity proxy forwarded, or
+// the connection's own.
+func javaAddress(jp *jserver.Player) string {
+	if jp.ForwardedIP != "" {
+		return jp.ForwardedIP
+	}
+	return jp.Conn.NetConn().RemoteAddr().String()
+}
