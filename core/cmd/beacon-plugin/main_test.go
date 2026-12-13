@@ -28,8 +28,8 @@ func testRouter(t *testing.T, raw map[string]any) *router {
 
 func TestRouteByHost(t *testing.T) {
 	r := testRouter(t, map[string]any{"hosts": map[string]any{"play.example.com": "survival"}, "default": "lobby"})
-	if got := r.served(); len(got) != 2 || got[0] != "lobby" || got[1] != "survival" {
-		t.Fatalf("served %v (crossfly is java-native, old is RakNet)", got)
+	if got := r.served(); len(got) != 3 || got[0] != "lobby" || got[1] != "survival" || got[2] != "old" {
+		t.Fatalf("served %v (crossfly is java-native; old is RakNet, served without login signing)", got)
 	}
 	cases := map[string]string{
 		"play.example.com":             "survival",

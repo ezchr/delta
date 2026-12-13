@@ -176,6 +176,11 @@ func (b backend) target() (string, error) {
 	switch b.Transport {
 	case "", "nethernet":
 		return "nethernet:" + b.Address, nil
+	case "raknet":
+		// No login rewrite on RakNet: only for servers that take unsigned logins (auth off).
+		return b.Address, nil
+	case "tcp":
+		return "tcp:" + b.Address, nil
 	}
 	return "", fmt.Errorf("transport %s: Delta inside Beacon reaches servers over NetherNet only", b.Transport)
 }
