@@ -1,10 +1,11 @@
 package bridge
 
 import (
+	"github.com/ezchr/go-mcjava/play"
 	"math"
 
-	"github.com/ezchr/go-mcjava/text"
 	"github.com/ezchr/go-mcjava/latest"
+	"github.com/ezchr/go-mcjava/text"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/go-gl/mathgl/mgl64"
@@ -78,18 +79,9 @@ func (p *Player) sendLogin(dim string, mode int32) {
 	w.Bool(false) // reduced debug info
 	w.Bool(true)  // death screen
 	w.Bool(false) // limited crafting
-	w.VarInt(p.ver().RegistryID("minecraft:dimension_type", dim))
-	w.String(dim)
-	w.Int64(0)     // hashed seed
-	w.VarInt(mode) // game mode
-	w.VarInt(0)    // previous game mode (javasession's encoding)
-	w.Bool(false)  // debug world
-	w.Bool(false)  // flat
-	w.Bool(false)  // no death location
-	w.VarInt(0)    // portal cooldown
-	w.VarInt(63)   // sea level
-	w.Bool(false)  // online mode (javasession's layout)
-	w.Bool(false)  // enforces secure chat
+	p.writeSpawnInfo(w, dim, mode)
+	w.Bool(false) // online mode (javasession's layout)
+	w.Bool(false) // enforces secure chat
 	p.send(latest.ClientboundPlayLogin, w)
 	p.javaDim = dim
 	p.javaMode = mode
@@ -98,16 +90,7 @@ func (p *Player) sendLogin(dim string, mode int32) {
 // sendRespawn sends a respawn into dim. keep: 1 attributes, 2 entity data.
 func (p *Player) sendRespawn(dim string, mode int32, keep byte) {
 	w := p.pk()
-	w.VarInt(p.ver().RegistryID("minecraft:dimension_type", dim))
-	w.String(dim)
-	w.Int64(0)
-	w.VarInt(mode)
-	w.VarInt(0)
-	w.Bool(false)
-	w.Bool(false)
-	w.Bool(false) // no death location
-	w.VarInt(0)
-	w.VarInt(63)
+	p.writeSpawnInfo(w, dim, mode)
 	w.Byte(keep)
 	p.send(latest.ClientboundPlayRespawn, w)
 	p.javaDim = dim
@@ -573,4 +556,16 @@ func (p *Player) sendSelfSharedFlags() {
 	w.Byte(v)
 	w.Byte(0xff)
 	p.send(latest.ClientboundPlaySetEntityData, w)
+}
+
+// writeSpawnInfo writes the spawn info shared by login and respawn in the client's own layout
+// (26.4 dropped the hashed seed and the debug flag).
+func (p *Player) writeSpawnInfo(w *wire.Writer, dim string, mode int32) {
+	play.WriteSpawnInfo(w, p.ver(), &play.SpawnInfo{
+		DimensionType:    p.ver().RegistryID("minecraft:dimension_type", dim),
+		Dimension:        dim,
+		GameMode:         mode,
+		PreviousGameMode: -1,
+		SeaLevel:         63,
+	})
 }
