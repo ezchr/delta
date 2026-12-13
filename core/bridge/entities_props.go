@@ -31,21 +31,7 @@ import (
 // Java effect particle list (LivingEntity data 10) and its ambient flag (11).
 
 // Java entity data serializers used here (26.2 and 26.3 have the same ids).
-const (
-	serParticles      = 17
-	serCatSound       = 22
-	serCowVariant     = 23
-	serCowSound       = 24
-	serWolfSound      = 26
-	serPigVariant     = 28
-	serPigSound       = 29
-	serChickenVariant = 30
-	serChickenSound   = 31
-	serNautilusVar    = 32
-	serArmadillo      = 36
-	serCopperGolem    = 37
-	serWeathering     = 38
-)
+const ()
 
 // SyncActorProperty property types.
 const (
@@ -211,12 +197,12 @@ func soundVariant(v string) string {
 
 // registryVal writes a variant holder (the plain network id of a synchronised registry entry),
 // if the client's registry has the entry.
-func (p *Player) registryVal(d dataWriter, index byte, ser int32, registry, entry string) {
+func (p *Player) registryVal(d dataWriter, f edField, registry, entry string) {
 	if entry == "" {
 		return
 	}
 	if id := p.ver().RegistryID(registry, "minecraft:"+entry); id >= 0 {
-		d.varVal(index, ser, id)
+		d.varVal(f, id)
 	}
 }
 
@@ -228,7 +214,7 @@ func (p *Player) writePropData(d dataWriter, e *entity) {
 		// large).
 		s, ok := e.meta[protocol.EntityDataKeyScale].(float32)
 		if ok {
-			d.intVal(17, max(0, min(2, int32(math.Round(float64(s)*2))-1)))
+			d.intVal(edSalmonType, max(0, min(2, int32(math.Round(float64(s)*2))-1)))
 		}
 		return
 	}
@@ -239,24 +225,24 @@ func (p *Player) writePropData(d dataWriter, e *entity) {
 	sound := soundVariant(e.propEnum("minecraft:sound_variant"))
 	switch e.bedrock {
 	case "minecraft:cow":
-		p.registryVal(d, 18, serCowVariant, "minecraft:cow_variant", climate)
-		p.registryVal(d, 19, serCowSound, "minecraft:cow_sound_variant", sound)
+		p.registryVal(d, edCowVariant, "minecraft:cow_variant", climate)
+		p.registryVal(d, edCowSound, "minecraft:cow_sound_variant", sound)
 	case "minecraft:pig":
-		p.registryVal(d, 19, serPigVariant, "minecraft:pig_variant", climate)
-		p.registryVal(d, 20, serPigSound, "minecraft:pig_sound_variant", sound)
+		p.registryVal(d, edPigVariant, "minecraft:pig_variant", climate)
+		p.registryVal(d, edPigSound, "minecraft:pig_sound_variant", sound)
 	case "minecraft:chicken":
-		p.registryVal(d, 18, serChickenVariant, "minecraft:chicken_variant", climate)
-		p.registryVal(d, 19, serChickenSound, "minecraft:chicken_sound_variant", sound)
+		p.registryVal(d, edChickenVariant, "minecraft:chicken_variant", climate)
+		p.registryVal(d, edChickenSound, "minecraft:chicken_sound_variant", sound)
 	case "minecraft:cat":
-		p.registryVal(d, 24, serCatSound, "minecraft:cat_sound_variant", sound)
+		p.registryVal(d, edCatSound, "minecraft:cat_sound_variant", sound)
 	case "minecraft:wolf":
-		p.registryVal(d, 24, serWolfSound, "minecraft:wolf_sound_variant", sound)
+		p.registryVal(d, edWolfSound, "minecraft:wolf_sound_variant", sound)
 	case "minecraft:zombie_nautilus":
 		v := map[string]string{"default": "temperate", "coral": "warm"}[e.propEnum("minecraft:variant")]
-		p.registryVal(d, 21, serNautilusVar, "minecraft:zombie_nautilus_variant", v)
+		p.registryVal(d, edNautilusVariant, "minecraft:zombie_nautilus_variant", v)
 	case "minecraft:armadillo":
 		if st, ok := armadilloStates[e.propEnum("minecraft:armadillo_state")]; ok {
-			d.varVal(18, serArmadillo, st)
+			d.varVal(edArmadilloState, st)
 		}
 	case "minecraft:creaking":
 		st := e.propEnum("minecraft:creaking_state")
@@ -265,27 +251,27 @@ func (p *Player) writePropData(d dataWriter, e *entity) {
 		}
 		// Java: can move (nobody looks at it), active (hostile: the eyes glow), tearing down
 		// (crumbling after its heart broke).
-		d.boolVal(16, st == "neutral" || st == "hostile_unobserved")
-		d.boolVal(17, st != "neutral")
-		d.boolVal(18, st == "crumbling")
+		d.boolVal(edCreakingCanMove, st == "neutral" || st == "hostile_unobserved")
+		d.boolVal(edCreakingActive, st != "neutral")
+		d.boolVal(edCreakingTearing, st == "crumbling")
 	case "minecraft:bee":
 		if v, ok := e.propBool("minecraft:has_nectar"); ok {
 			var fl byte
 			if v {
 				fl = 0x08
 			}
-			d.byteVal(18, fl)
+			d.byteVal(edBeeFlags, fl)
 		}
 	case "minecraft:copper_golem":
 		if st, ok := copperOxidation[e.propEnum("minecraft:oxidation_level")]; ok {
-			d.varVal(16, serWeathering, st)
+			d.varVal(edCopperWeather, st)
 		}
 		if st, ok := copperGolemStates[e.propEnum("minecraft:chest_interaction")]; ok {
-			d.varVal(17, serCopperGolem, st)
+			d.varVal(edCopperGolemState, st)
 		}
 	case "minecraft:happy_ghast":
 		if v, ok := e.propBool("minecraft:can_move"); ok {
-			d.boolVal(19, !v)
+			d.boolVal(edHappyGhastStill, !v)
 		}
 	case "minecraft:egg":
 		// A thrown egg shows its item: blue (cold) and brown (warm) eggs.
@@ -293,8 +279,9 @@ func (p *Player) writePropData(d dataWriter, e *entity) {
 		if id := latest.BuiltinID("minecraft:item", item); item != "" && id >= 0 {
 			var js jitem.Stack
 			js.ID, js.Count = id, 1
-			d.head(8, serItemStack)
-			js.EncodeFor(d.w, jitem.For(p.ver()))
+			if d.head(edThrownItem) {
+				js.EncodeFor(d.w, jitem.For(p.ver()))
+			}
 		}
 	}
 }
@@ -391,7 +378,9 @@ func (p *Player) writeEffectData(d dataWriter, e *entity) {
 		}
 		list = append(list, particle{name: "minecraft:entity_effect", colour: alpha<<24 | c})
 	}
-	d.head(10, serParticles)
+	if !d.head(edEffectParticles) {
+		return
+	}
 	d.w.VarInt(int32(len(list)))
 	for _, pt := range list {
 		var opts wire.Writer
@@ -400,7 +389,7 @@ func (p *Player) writeEffectData(d dataWriter, e *entity) {
 		}
 		play.WriteParticle(d.w, p.ver(), pt.name, opts.B)
 	}
-	d.boolVal(11, allAmbient)
+	d.boolVal(edEffectAmbience, allAmbient)
 }
 
 // Scale.

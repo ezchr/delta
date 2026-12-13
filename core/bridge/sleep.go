@@ -84,16 +84,17 @@ func (p *Player) sendSelfSleep() {
 	s := &p.self
 	w := p.pk()
 	w.VarInt(SelfEntityID)
-	d := dataWriter{w, &dataTable{}}
+	d := dataWriter{w, &dataTable{}, p.ver()}
 	pose := int32(poseStanding)
 	if s.sleeping {
 		pose = poseSleeping
 	}
-	d.varVal(6, serPose, pose)
-	d.head(14, serOptBlockPos)
-	w.Bool(s.sleeping)
-	if s.sleeping {
-		w.Position(int(s.bed[0]), int(s.bed[1]), int(s.bed[2]))
+	d.varVal(edPose, pose)
+	if d.head(edSleepingPos) {
+		w.Bool(s.sleeping)
+		if s.sleeping {
+			w.Position(int(s.bed[0]), int(s.bed[1]), int(s.bed[2]))
+		}
 	}
 	w.Byte(0xff)
 	p.send(latest.ClientboundPlaySetEntityData, w)

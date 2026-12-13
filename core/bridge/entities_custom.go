@@ -21,18 +21,6 @@ import (
 // This file's handlers run before entities_spawn/_move/_meta's (file order), so they can change
 // the packets those see.
 
-// Display and interaction entity data indices (26.3).
-const (
-	displayPosInterp   = 10 // int: position/rotation interpolation duration
-	displayTranslation = 11 // vector3
-	displayScaleIdx    = 12 // vector3
-	displayItemIdx     = 23 // item stack
-	interactionWidth   = 8  // float
-	interactionHeight  = 9  // float
-	interactionRespond = 10 // bool
-	serVector3Data     = 39
-)
-
 // modelEntity is a shown custom entity (p.packs.ents by runtime id).
 type modelEntity struct {
 	m      javapack.Entity
@@ -185,11 +173,8 @@ func (p *Player) sendModelData(e *entity, me *modelEntity, full bool) {
 	w := p.pk()
 	w.VarInt(e.id)
 	if full {
-		w.Byte(displayPosInterp)
-		w.VarInt(serInt)
-		w.VarInt(3)
-		w.Byte(displayItemIdx)
-		w.VarInt(serItemStack)
+		writeIntData(w, p.ver(), edDisplayPosInterp, 3)
+		dataHead(w, p.ver(), edItemDisplayItem) // in every version
 		var js jitem.Stack
 		js.Reset()
 		js.ID, js.Count = javaPaper, 1
@@ -205,16 +190,16 @@ func (p *Player) sendModelData(e *entity, me *modelEntity, full bool) {
 		js.EncodeFor(w, p.win.proto())
 	}
 	s := float32(me.m.Scale) * me.scale * me.script
-	w.Byte(displayTranslation)
-	w.VarInt(serVector3Data)
-	for _, v := range me.m.Translation {
-		w.Float32(float32(v) * me.scale * me.script)
+	if dataHead(w, p.ver(), edDisplayTranslation) {
+		for _, v := range me.m.Translation {
+			w.Float32(float32(v) * me.scale * me.script)
+		}
 	}
-	w.Byte(displayScaleIdx)
-	w.VarInt(serVector3Data)
-	w.Float32(s)
-	w.Float32(s)
-	w.Float32(s)
+	if dataHead(w, p.ver(), edDisplayScale) {
+		w.Float32(s)
+		w.Float32(s)
+		w.Float32(s)
+	}
 	w.Byte(0xff)
 	p.send(latest.ClientboundPlaySetEntityData, w)
 }
@@ -239,15 +224,15 @@ func (p *Player) sendHitboxData(me *modelEntity) {
 	bw, bh := me.box()
 	w := p.pk()
 	w.VarInt(me.hitbox)
-	w.Byte(interactionWidth)
-	w.VarInt(serFloat)
-	w.Float32(bw)
-	w.Byte(interactionHeight)
-	w.VarInt(serFloat)
-	w.Float32(bh)
-	w.Byte(interactionRespond)
-	w.VarInt(serBool)
-	w.Bool(true)
+	if dataHead(w, p.ver(), edInteractionWidth) {
+		w.Float32(bw)
+	}
+	if dataHead(w, p.ver(), edInteractionHeight) {
+		w.Float32(bh)
+	}
+	if dataHead(w, p.ver(), edInteractionRespond) {
+		w.Bool(true)
+	}
 	w.Byte(0xff)
 	p.send(latest.ClientboundPlaySetEntityData, w)
 }

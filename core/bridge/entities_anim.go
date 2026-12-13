@@ -11,6 +11,7 @@ import (
 	jitem "github.com/ezchr/go-mcjava/item"
 	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/play"
+	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -71,14 +72,6 @@ var (
 )
 
 const animFullKeep = 2
-
-// Display entity data indices (26.3) beyond those in entities_custom.go.
-const (
-	displayInterpDelay    = 8  // int: ticks until the interpolation starts (sending it restarts it)
-	displayInterpDuration = 9  // int: transformation interpolation duration
-	displayLeftRotation   = 13 // quaternion
-	serQuaternion         = 40
-)
 
 // debugAnim ([core.options] debug_anim) logs when a mob's displays come and go and what its
 // controllers play; animOff (animations = "off") shows every custom mob as its static model.
@@ -397,8 +390,8 @@ func (p *Player) animStart(e *entity, me *modelEntity, period int, full bool) {
 			for i := range a.parts {
 				w := p.pk()
 				w.VarInt(a.parts[i].id)
-				writeIntData(w, displayInterpDuration, int32(period))
-				writeIntData(w, displayPosInterp, int32(period))
+				writeIntData(w, p.ver(), edDisplayInterpDuration, int32(period))
+				writeIntData(w, p.ver(), edDisplayPosInterp, int32(period))
 				w.Byte(0xff)
 				p.send(latest.ClientboundPlaySetEntityData, w)
 			}
@@ -437,11 +430,10 @@ func (p *Player) animStart(e *entity, me *modelEntity, period int, full bool) {
 		pt.sent, pt.hasSent = pose, true
 		w = p.pk()
 		w.VarInt(pt.id)
-		writeIntData(w, displayInterpDuration, int32(period))
-		writeIntData(w, displayPosInterp, int32(period))
-		writePose(w, pose, true)
-		w.Byte(displayItemIdx)
-		w.VarInt(serItemStack)
+		writeIntData(w, p.ver(), edDisplayInterpDuration, int32(period))
+		writeIntData(w, p.ver(), edDisplayPosInterp, int32(period))
+		writePose(w, p.ver(), pose, true)
+		dataHead(w, p.ver(), edItemDisplayItem) // in every version
 		var js jitem.Stack
 		js.Reset()
 		js.ID, js.Count = javaPaper, 1
@@ -523,8 +515,8 @@ func (p *Player) animStep(e *entity, me *modelEntity, dt float64) {
 		if moved {
 			w := p.pk()
 			w.VarInt(pt.id)
-			writeIntData(w, displayInterpDelay, 0)
-			writePose(w, pose, !pt.hasSent || pose.S != pt.sent.S)
+			writeIntData(w, p.ver(), edDisplayInterpDelay, 0)
+			writePose(w, p.ver(), pose, !pt.hasSent || pose.S != pt.sent.S)
 			w.Byte(0xff)
 			p.send(latest.ClientboundPlaySetEntityData, w)
 			pt.sent, pt.hasSent = pose, true
@@ -567,31 +559,23 @@ func scaledPose(ps anim.PartPose, scale float32) anim.PartPose {
 }
 
 // writePose writes a part's transformation as display entity data.
-func writePose(w *wire.Writer, ps anim.PartPose, withScale bool) {
-	w.Byte(displayTranslation)
-	w.VarInt(serVector3Data)
-	w.Float32(ps.T[0])
-	w.Float32(ps.T[1])
-	w.Float32(ps.T[2])
-	w.Byte(displayLeftRotation)
-	w.VarInt(serQuaternion)
-	w.Float32(ps.Q[0])
-	w.Float32(ps.Q[1])
-	w.Float32(ps.Q[2])
-	w.Float32(ps.Q[3])
-	if withScale {
-		w.Byte(displayScaleIdx)
-		w.VarInt(serVector3Data)
+func writePose(w *wire.Writer, v *version.Version, ps anim.PartPose, withScale bool) {
+	if dataHead(w, v, edDisplayTranslation) {
+		w.Float32(ps.T[0])
+		w.Float32(ps.T[1])
+		w.Float32(ps.T[2])
+	}
+	if dataHead(w, v, edDisplayLeftRotation) {
+		w.Float32(ps.Q[0])
+		w.Float32(ps.Q[1])
+		w.Float32(ps.Q[2])
+		w.Float32(ps.Q[3])
+	}
+	if withScale && dataHead(w, v, edDisplayScale) {
 		w.Float32(ps.S[0])
 		w.Float32(ps.S[1])
 		w.Float32(ps.S[2])
 	}
-}
-
-func writeIntData(w *wire.Writer, index byte, v int32) {
-	w.Byte(index)
-	w.VarInt(serInt)
-	w.VarInt(v)
 }
 
 func init() {

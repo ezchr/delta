@@ -34,8 +34,6 @@ const (
 
 // Text display entity data: translation 11, billboard 15, brightness 16, text 23, style 27.
 const (
-	serComponent     = 5
-	serVector3       = 39
 	textBillboardAll = 3
 	textSeeThrough   = 0x02
 	textDefaultBack  = 0x04
@@ -253,31 +251,29 @@ func (p *Player) showTagDisplay(e *entity, tag string, sneak bool) {
 	w := p.pk()
 	w.VarInt(nt.display)
 	if isNew {
-		w.Byte(11)
-		w.VarInt(serVector3)
-		w.Float32(0)
-		w.Float32(float32(textLift))
-		w.Float32(0)
-		w.Byte(15)
-		w.VarInt(serByte)
-		w.Byte(textBillboardAll)
-		w.Byte(16)
-		w.VarInt(serInt)
-		w.VarInt(15<<4 | 15<<20) // full bright, as name tags are drawn
+		if dataHead(w, p.ver(), edDisplayTranslation) {
+			w.Float32(0)
+			w.Float32(float32(textLift))
+			w.Float32(0)
+		}
+		if dataHead(w, p.ver(), edDisplayBillboard) {
+			w.Byte(textBillboardAll)
+		}
+		writeIntData(w, p.ver(), edDisplayBrightness, 15<<4|15<<20) // full bright, as name tags are drawn
 	}
 	if isNew || nt.text != tag {
-		w.Byte(23)
-		w.VarInt(serComponent)
-		writeText(w, tag)
+		if dataHead(w, p.ver(), edTextDisplayText) {
+			writeText(w, tag)
+		}
 	}
 	if isNew || nt.sneak != sneak {
 		style := byte(textDefaultBack)
 		if !sneak {
 			style |= textSeeThrough // as a name tag: through walls unless sneaking
 		}
-		w.Byte(27)
-		w.VarInt(serByte)
-		w.Byte(style)
+		if dataHead(w, p.ver(), edTextDisplayStyle) {
+			w.Byte(style)
+		}
 	}
 	w.Byte(0xff)
 	p.send(latest.ClientboundPlaySetEntityData, w)

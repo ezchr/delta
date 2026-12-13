@@ -31,15 +31,6 @@ import (
 // dialogue) is shown by forms.go and npc.go. The Java client opens no screen of its own for a
 // villager: the trade screen only ever comes from the server.
 
-// Mannequin entity data (26.2 and 26.3): Avatar 15 main hand, 16 skin parts; Mannequin 17
-// profile, 18 immovable, 19 description (the "NPC" line under the name; none here).
-const (
-	mannequinSkinParts   = 16
-	mannequinProfile     = 17
-	mannequinDescription = 19
-	serProfile           = 41
-)
-
 // standIn is a shown actor's stand-in state.
 type standIn struct {
 	def  *javapack.StandIn
@@ -158,15 +149,18 @@ func (p *Player) sendStandInData(e *entity, first bool) {
 	w := p.pk()
 	w.VarInt(e.id)
 	if first {
-		w.Byte(mannequinSkinParts)
-		w.VarInt(serByte)
-		w.Byte(0x7f) // every outer layer
-		w.Byte(mannequinDescription)
-		w.VarInt(serOptComponent)
-		w.Bool(false)
+		if dataHead(w, p.ver(), edPlayerSkinParts) {
+			w.Byte(0x7f) // every outer layer
+		}
+		if dataHead(w, p.ver(), edMannequinDescription) {
+			w.Bool(false)
+		}
 	}
-	w.Byte(mannequinProfile)
-	w.VarInt(serProfile)
+	if !dataHead(w, p.ver(), edMannequinProfile) {
+		w.Byte(0xff)
+		p.send(latest.ClientboundPlaySetEntityData, w)
+		return
+	}
 	w.Bool(false) // a partial profile:
 	w.Bool(false) // no name,
 	w.Bool(false) // no id,

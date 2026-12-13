@@ -7,8 +7,8 @@ import (
 	"delta/core/internal/anim"
 
 	jitem "github.com/ezchr/go-mcjava/item"
-	"github.com/ezchr/go-mcjava/text"
 	"github.com/ezchr/go-mcjava/latest"
+	"github.com/ezchr/go-mcjava/text"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -36,8 +36,6 @@ const (
 	aimNameRange = 8.0      // blocks: how far the name of a mob looked at shows
 	aimNameTicks = 2        // how often the crosshair is tested
 
-	textDisplayText  = 23 // text component
-	displayBillboard = 15 // byte: 3 = faces the camera
 )
 
 // hurtFlashTicks is how long a hurt mob stays red ([core.options] hurt_flash_ticks; half a
@@ -54,8 +52,7 @@ func tintStack(js *jitem.Stack, me *modelEntity) {
 
 // partStack is the item of a part display.
 func (p *Player) writePartItem(w *wire.Writer, mp anim.Part, me *modelEntity) {
-	w.Byte(displayItemIdx)
-	w.VarInt(serItemStack)
+	dataHead(w, p.ver(), edItemDisplayItem) // in every version
 	var js jitem.Stack
 	js.Reset()
 	js.ID, js.Count = javaPaper, 1
@@ -193,18 +190,18 @@ func (p *Player) showAimName(e *entity, me *modelEntity) {
 	p.send(latest.ClientboundPlayAddEntity, w)
 	w = p.pk()
 	w.VarInt(me.nameTag)
-	w.Byte(displayTranslation)
-	w.VarInt(serVector3Data)
-	w.Float32(0)
-	w.Float32(0.3)
-	w.Float32(0)
-	w.Byte(displayBillboard)
-	w.VarInt(serByte)
-	w.Byte(3)
-	w.Byte(textDisplayText)
-	w.VarInt(serComponent)
-	c := text.Legacy(name, text.Bedrock)
-	c.Write(w)
+	if dataHead(w, p.ver(), edDisplayTranslation) {
+		w.Float32(0)
+		w.Float32(0.3)
+		w.Float32(0)
+	}
+	if dataHead(w, p.ver(), edDisplayBillboard) {
+		w.Byte(3)
+	}
+	if dataHead(w, p.ver(), edTextDisplayText) {
+		c := text.Legacy(name, text.Bedrock)
+		c.Write(w)
+	}
 	w.Byte(0xff)
 	p.send(latest.ClientboundPlaySetEntityData, w)
 	w = p.pk() // it rides the hitbox: on top of the mob's box, and it moves with the mob

@@ -55,15 +55,17 @@ func (p *Player) writeTextData(d dataWriter, e *entity) {
 		metaInt(m, protocol.EntityDataKeyAlwaysShowNameTag) == 0 {
 		name = ""
 	}
-	d.head(11, serVector3)
-	d.w.Float32(0)
-	d.w.Float32(h + textShift(name))
-	d.w.Float32(0)
-	d.byteVal(15, textBillboardAll)
-	d.intVal(16, 15<<4|15<<20) // full bright, as name tags are drawn
-	d.head(23, serComponent)
-	writeText(d.w, name)
-	d.byteVal(27, textDefaultBack|textSeeThrough)
+	if d.head(edDisplayTranslation) {
+		d.w.Float32(0)
+		d.w.Float32(h + textShift(name))
+		d.w.Float32(0)
+	}
+	d.byteVal(edDisplayBillboard, textBillboardAll)
+	d.intVal(edDisplayBrightness, 15<<4|15<<20) // full bright, as name tags are drawn
+	if d.head(edTextDisplayText) {
+		writeText(d.w, name)
+	}
+	d.byteVal(edTextDisplayStyle, textDefaultBack|textSeeThrough)
 }
 
 // textShift is how far up a text display is drawn so its text sits where Bedrock draws the name

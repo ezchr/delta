@@ -211,9 +211,9 @@ func (p *Player) sendHealth(health float32, food int32, saturation float32) {
 func (p *Player) sendAbsorption(v float32) {
 	w := p.pk()
 	w.VarInt(SelfEntityID)
-	w.Byte(17)
-	w.VarInt(3) // float
-	w.Float32(v)
+	if dataHead(w, p.ver(), edAbsorption) {
+		w.Float32(v)
+	}
 	w.Byte(0xff)
 	p.send(latest.ClientboundPlaySetEntityData, w)
 }
@@ -486,13 +486,13 @@ func (p *Player) sendSelfTab(mode int32) {
 	p.send(latest.ClientboundPlayPlayerInfoUpdate, w)
 }
 
-// sendSkinParts sends the player's own skin layers (entity data 16).
+// sendSkinParts sends the player's own skin layers (Avatar entity data).
 func (p *Player) sendSkinParts() {
 	w := p.pk()
 	w.VarInt(SelfEntityID)
-	w.Byte(16)
-	w.VarInt(0) // byte
-	w.Byte(p.info.SkinParts)
+	if dataHead(w, p.ver(), edPlayerSkinParts) {
+		w.Byte(p.info.SkinParts)
+	}
 	w.Byte(0xff)
 	p.send(latest.ClientboundPlaySetEntityData, w)
 }
@@ -518,9 +518,9 @@ func (p *Player) stopJavaSprint() {
 	// the server holds it in the glide on the ground (BDS clears its flag later than the client).
 	w := p.pk()
 	w.VarInt(SelfEntityID)
-	w.Byte(0)
-	w.VarInt(serByte)
-	w.Byte(v)
+	if dataHead(w, p.ver(), edSharedFlags) {
+		w.Byte(v)
+	}
 	w.Byte(0xff)
 	p.send(latest.ClientboundPlaySetEntityData, w)
 	p.mv.sprinting = false
@@ -550,9 +550,9 @@ func (p *Player) sendSelfSharedFlags() {
 	}
 	w := p.pk()
 	w.VarInt(SelfEntityID)
-	w.Byte(0)
-	w.VarInt(serByte)
-	w.Byte(v)
+	if dataHead(w, p.ver(), edSharedFlags) {
+		w.Byte(v)
+	}
 	w.Byte(0xff)
 	p.send(latest.ClientboundPlaySetEntityData, w)
 }

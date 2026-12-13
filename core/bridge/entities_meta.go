@@ -9,7 +9,6 @@ import (
 
 	jitem "github.com/ezchr/go-mcjava/item"
 	"github.com/ezchr/go-mcjava/latest"
-	"github.com/ezchr/go-mcjava/play"
 	"github.com/ezchr/go-mcjava/text"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
@@ -22,26 +21,7 @@ import (
 // (entityKind): a wrong index or serializer makes the Java client drop the connection.
 
 // Java entity data serializer ids (26.2 and 26.3 have the same).
-const (
-	serByte          = 0
-	serInt           = 1
-	serLong          = 2
-	serFloat         = 3
-	serOptComponent  = 6
-	serItemStack     = 7
-	serBool          = 8
-	serRotations     = 9
-	serOptBlockPos   = 11
-	serDirection     = 12
-	serOptBlockState = 15
-	serVillagerData  = 18
-	serOptUInt       = 19
-	serPose          = 20
-	serCatVariant    = 21
-	serWolfVariant   = 25
-	serFrogVariant   = 27
-	serPainting      = 34
-)
+const ()
 
 // Java poses.
 const (
@@ -187,6 +167,7 @@ func init() {
 type dataWriter struct {
 	w *wire.Writer
 	t *dataTable
+	v *version.Version // the client version: the indexes and serializers are its
 }
 
 type dataTable struct {
@@ -195,22 +176,50 @@ type dataTable struct {
 	start [48]uint16
 }
 
-func (d dataWriter) head(index byte, ser int32) {
+func (d dataWriter) head(f edField) bool {
+	v := d.v
+	if v == nil {
+		v = version.Newest
+	}
+	index, ser, ok := v.EntityDataField(f.class, f.field)
+	if !ok {
+		return false
+	}
 	if d.t.n < len(d.t.index) {
 		d.t.index[d.t.n], d.t.start[d.t.n] = index, uint16(len(d.w.B))
 		d.t.n++
 	}
 	d.w.Byte(index)
 	d.w.VarInt(ser)
+	return true
 }
-func (d dataWriter) byteVal(index byte, v byte) { d.head(index, serByte); d.w.Byte(v) }
-func (d dataWriter) intVal(index byte, v int32) { d.head(index, serInt); d.w.VarInt(v) }
-func (d dataWriter) boolVal(index byte, v bool) { d.head(index, serBool); d.w.Bool(v) }
-func (d dataWriter) floatVal(index byte, v float32) {
-	d.head(index, serFloat)
-	d.w.Float32(v)
+func (d dataWriter) byteVal(f edField, v byte) {
+	if d.head(f) {
+		d.w.Byte(v)
+	}
 }
-func (d dataWriter) varVal(index byte, ser, v int32) { d.head(index, ser); d.w.VarInt(v) }
+func (d dataWriter) intVal(f edField, v int32) {
+	if d.head(f) {
+		d.w.VarInt(v)
+	}
+}
+func (d dataWriter) boolVal(f edField, v bool) {
+	if d.head(f) {
+		d.w.Bool(v)
+	}
+}
+func (d dataWriter) floatVal(f edField, v float32) {
+	if d.head(f) {
+		d.w.Float32(v)
+	}
+}
+
+// varVal writes a VarInt value (an enum, a registry id, an optional int).
+func (d dataWriter) varVal(f edField, v int32) {
+	if d.head(f) {
+		d.w.VarInt(v)
+	}
+}
 
 // sendEntityData sends e's entity data: all of it (full, a spawn), else the entries that changed
 // since the last time (servers resend unchanged metadata often).
@@ -218,7 +227,7 @@ func (p *Player) sendEntityData(e *entity, full bool) {
 	s := &p.ents.scratch
 	s.Reset()
 	var t dataTable
-	p.writeEntityData(dataWriter{s, &t}, e)
+	p.writeEntityData(dataWriter{s, &t, p.ver()}, e)
 	var starts, ends [32]uint16
 	var changed uint64
 	for i := 0; i < t.n; i++ {
@@ -272,15 +281,15 @@ func (p *Player) writeEntityData(d dataWriter, e *entity) {
 	}
 
 	// Entity.
-	d.byteVal(0, bit(protocol.EntityDataFlagOnFire, 0x01)|bit(protocol.EntityDataFlagSneaking, 0x02)|
+	d.byteVal(edSharedFlags, bit(protocol.EntityDataFlagOnFire, 0x01)|bit(protocol.EntityDataFlagSneaking, 0x02)|
 		bit(protocol.EntityDataFlagSprinting, 0x08)|bit(protocol.EntityDataFlagSwimming, 0x10)|
 		bit(protocol.EntityDataFlagInvisible, 0x20)|bit(protocol.EntityDataFlagGliding, 0x80))
 	if v, ok := m[protocol.EntityDataKeyAirSupply].(int16); ok && e.living() {
-		d.intVal(1, int32(v))
+		d.intVal(edAirSupply, int32(v))
 	}
 	if kind&entPlayer == 0 {
 		name := shownName(e, m) // npc.go: NPCs show their raw-text name
-		d.head(2, serOptComponent)
+		d.head(edCustomName)
 		d.w.Bool(name != "")
 		if name != "" {
 			c := text.Legacy(name, text.Bedrock)
@@ -288,11 +297,11 @@ func (p *Player) writeEntityData(d dataWriter, e *entity) {
 		}
 		always := e.flag(protocol.EntityDataFlagAlwaysShowName) || metaInt(m, protocol.EntityDataKeyAlwaysShowNameTag) != 0
 		// A tag of several lines is a text display instead (mobTag): Java's is one line.
-		d.boolVal(3, name != "" && always && !multiLineTag(name))
+		d.boolVal(edCustomNameVisible, name != "" && always && !multiLineTag(name))
 	}
-	d.boolVal(4, e.flag(protocol.EntityDataFlagSilent))
+	d.boolVal(edSilent, e.flag(protocol.EntityDataFlagSilent))
 	if kind&(entProjectile) != 0 && e.flags != 0 {
-		d.boolVal(5, !e.flag(protocol.EntityDataFlagHasGravity))
+		d.boolVal(edNoGravity, !e.flag(protocol.EntityDataFlagHasGravity))
 	}
 	pose := int32(poseStanding)
 	switch {
@@ -313,59 +322,63 @@ func (p *Player) writeEntityData(d dataWriter, e *entity) {
 	case e.bedrock == "minecraft:warden" && e.flag(protocol.EntityDataFlagSniffing):
 		pose = poseSniffing
 	}
-	d.varVal(6, serPose, pose)
+	d.varVal(edPose, pose)
 	if f := metaFloat(m, protocol.EntityDataKeyFreezingEffectStrength); f > 0 && e.living() {
-		d.intVal(7, int32(f*140))
+		d.intVal(edTicksFrozen, int32(f*140))
 	}
 
 	if e.living() {
-		d.byteVal(8, bit(protocol.EntityDataFlagUsingItem, 0x01))
+		d.byteVal(edLivingFlags, bit(protocol.EntityDataFlagUsingItem, 0x01))
 		if e.hasHealth {
 			h := e.health
 			if e.dead {
 				h = 0
 			}
-			d.floatVal(9, h)
+			d.floatVal(edHealth, h)
 		}
 		p.writeEffectData(d, e)
 		bp, ok := m[protocol.EntityDataKeyBedPosition].(protocol.BlockPos)
 		sleeping := ok && e.flag(protocol.EntityDataFlagSleeping)
-		d.head(14, serOptBlockPos)
-		d.w.Bool(sleeping)
-		if sleeping {
-			d.w.Position(int(bp[0]), int(bp[1]), int(bp[2]))
+		if d.head(edSleepingPos) {
+			d.w.Bool(sleeping)
+			if sleeping {
+				d.w.Position(int(bp[0]), int(bp[1]), int(bp[2]))
+			}
 		}
 	}
 	if kind&entMob != 0 {
 		target, _ := m[protocol.EntityDataKeyTarget].(int64)
-		d.byteVal(15, bit(protocol.EntityDataFlagNoAI, 0x01)|bit(protocol.EntityDataFlagAngry, 0x04)|aggressive(target))
+		d.byteVal(edMobFlags, bit(protocol.EntityDataFlagNoAI, 0x01)|bit(protocol.EntityDataFlagAngry, 0x04)|aggressive(target))
 	}
 	baby := e.flag(protocol.EntityDataFlagBaby)
-	if kind&(entAgeable|entZombieBaby) != 0 {
-		d.boolVal(16, baby)
+	switch {
+	case kind&entZombieBaby != 0:
+		d.boolVal(edZombieBaby, baby)
+	case kind&entAgeable != 0:
+		d.boolVal(edAgeableBaby, baby)
 	}
 	if kind&entPiglinBaby != 0 {
-		d.boolVal(17, baby)
+		d.boolVal(edPiglinBaby, baby)
 	}
 	switch {
 	case kind&entPlayer != 0:
-		d.byteVal(16, 0x7f) // skin layers
+		d.byteVal(edPlayerSkinParts, 0x7f) // skin layers
 	case e.bedrock == "minecraft:armor_stand":
-		d.byteVal(15, 0x04) // arms: Bedrock stands always have them
+		d.byteVal(edArmourStandFlags, 0x04) // arms: Bedrock stands always have them
 		pose := armourStandPoses[0]
 		if i := metaInt(m, protocol.EntityDataKeyPoseIndex); i >= 0 && int(i) < len(armourStandPoses) {
 			pose = armourStandPoses[i]
 		}
 		for i, r := range pose {
-			d.head(byte(16+i), serRotations)
-			d.w.Float32(r[0])
-			d.w.Float32(r[1])
-			d.w.Float32(r[2])
+			if d.head(edArmourStandPoses[i]) {
+				d.w.Float32(r[0])
+				d.w.Float32(r[1])
+				d.w.Float32(r[2])
+			}
 		}
 	case e.bedrock == "minecraft:item":
 		var js jitem.Stack
-		if p.javaItem(e.item, &js) {
-			d.head(8, serItemStack)
+		if p.javaItem(e.item, &js) && d.head(edItemEntityItem) {
 			js.EncodeFor(d.w, jitem.For(p.ver()))
 		}
 	case e.bedrock == "minecraft:fireworks_rocket":
@@ -373,26 +386,28 @@ func (p *Player) writeEntityData(d dataWriter, e *entity) {
 		// optional entity id) every tick until it goes, the same push BDS gives the shooter. Not
 		// attached, the Java client did not boost at all and only BDS corrections pulled it along.
 		if id, ok := p.fireworkAttached(m); ok {
-			d.varVal(latest.DataFireworkAttached, latest.SerializerOptionalUnsignedInt, id+1)
+			d.varVal(edFireworkAttached, id+1)
 		}
 	case e.bedrock == "minecraft:xp_orb":
-		d.intVal(8, max(1, metaInt(m, protocol.EntityDataKeyValue)))
+		d.intVal(edXPValue, max(1, metaInt(m, protocol.EntityDataKeyValue)))
 	case e.bedrock == "minecraft:tnt":
-		d.intVal(8, max(0, metaInt(m, protocol.EntityDataKeyFuseTime)))
+		d.intVal(edTNTFuse, max(0, metaInt(m, protocol.EntityDataKeyFuseTime)))
 	case kind&entArrow != 0:
-		d.byteVal(8, bit(protocol.EntityDataFlagCritical, 0x01))
+		d.byteVal(edArrowFlags, bit(protocol.EntityDataFlagCritical, 0x01))
 		if e.bedrock == "minecraft:thrown_trident" {
-			d.boolVal(12, e.flag(protocol.EntityDataFlagEnchanted))
+			d.boolVal(edTridentFoil, e.flag(protocol.EntityDataFlagEnchanted))
 		}
 	case e.bedrock == "minecraft:painting":
-		d.varVal(8, serDirection, e.data)
+		d.varVal(edHangingDirection, e.data)
 		if id := p.ver().RegistryID("minecraft:painting_variant", "minecraft:"+e.painting); id >= 0 {
-			d.varVal(9, serPainting, id+1)
+			d.varVal(edPaintingVariant, id+1)
 		}
 	case e.bedrock == "minecraft:frame":
-		d.varVal(8, serDirection, e.data)
+		d.varVal(edHangingDirection, e.data)
 		var js jitem.Stack
-		d.head(9, serItemStack)
+		if !d.head(edFrameItem) {
+			break
+		}
 		if frameItem(e.frameNBT, &js) {
 			if it, ok := e.frameNBT["Item"].(map[string]any); ok {
 				// A custom item: paper with the converted pack's model and name, as in inventories.
@@ -405,9 +420,9 @@ func (p *Player) writeEntityData(d dataWriter, e *entity) {
 		} else {
 			jitem.WriteEmpty(d.w)
 		}
-		d.intVal(10, frameRotation(e.frameNBT))
+		d.intVal(edFrameRotation, frameRotation(e.frameNBT))
 	case e.bedrock == "minecraft:wither_skull_dangerous":
-		d.boolVal(8, true)
+		d.boolVal(edWitherSkullDanger, true)
 	case e.bedrock == "minecraft:egg":
 		p.writePropData(d, e)
 	case kind&entMob != 0:
@@ -440,50 +455,49 @@ func (p *Player) writeMobData(d dataWriter, e *entity) {
 	switch e.bedrock {
 	case "minecraft:horse", "minecraft:donkey", "minecraft:mule", "minecraft:llama", "minecraft:trader_llama",
 		"minecraft:skeleton_horse", "minecraft:zombie_horse", "minecraft:camel", "minecraft:camel_husk":
-		d.byteVal(18, bit(protocol.EntityDataFlagTamed, 0x02)|bit(protocol.EntityDataFlagEating, 0x10)|bit(protocol.EntityDataFlagStanding, 0x20))
+		d.byteVal(edHorseFlags, bit(protocol.EntityDataFlagTamed, 0x02)|bit(protocol.EntityDataFlagEating, 0x10)|bit(protocol.EntityDataFlagStanding, 0x20))
 		switch e.bedrock {
 		case "minecraft:horse":
-			d.intVal(19, variant&0xff|(mark&0xff)<<8)
+			d.intVal(edHorseVariant, variant&0xff|(mark&0xff)<<8)
 		case "minecraft:donkey", "minecraft:mule":
-			d.boolVal(19, e.flag(protocol.EntityDataFlagChested))
+			d.boolVal(edChested, e.flag(protocol.EntityDataFlagChested))
 		case "minecraft:llama", "minecraft:trader_llama":
-			d.boolVal(19, e.flag(protocol.EntityDataFlagChested))
-			d.intVal(20, max(1, min(5, metaInt(m, protocol.EntityDataKeyStrength))))
-			d.intVal(21, max(0, min(3, variant)))
+			d.boolVal(edChested, e.flag(protocol.EntityDataFlagChested))
+			d.intVal(edLlamaStrength, max(1, min(5, metaInt(m, protocol.EntityDataKeyStrength))))
+			d.intVal(edLlamaVariant, max(0, min(3, variant)))
 		}
 	case "minecraft:sheep":
-		d.byteVal(18, byte(colour&0x0f)|bit(protocol.EntityDataFlagSheared, 0x10))
+		d.byteVal(edSheepWool, byte(colour&0x0f)|bit(protocol.EntityDataFlagSheared, 0x10))
 	case "minecraft:cat":
-		d.byteVal(18, tame)
+		d.byteVal(edTameFlags, tame)
 		if variant >= 0 && int(variant) < len(catVariants) {
-			d.varVal(20, serCatVariant, catVariants[variant])
+			d.varVal(edCatVariant, catVariants[variant])
 		}
-		d.boolVal(21, e.flag(protocol.EntityDataFlagResting))
+		d.boolVal(edCatLying, e.flag(protocol.EntityDataFlagResting))
 		if e.flag(protocol.EntityDataFlagTamed) {
-			d.intVal(23, colour&0x0f)
+			d.intVal(edCatCollar, colour&0x0f)
 		}
 	case "minecraft:wolf":
-		d.byteVal(18, tame)
-		d.boolVal(20, e.flag(protocol.EntityDataFlagInterested))
+		d.byteVal(edTameFlags, tame)
+		d.boolVal(edWolfInterested, e.flag(protocol.EntityDataFlagInterested))
 		if e.flag(protocol.EntityDataFlagTamed) {
-			d.intVal(21, colour&0x0f)
+			d.intVal(edWolfCollar, colour&0x0f)
 		}
 		if variant >= 0 && int(variant) < len(wolfVariants) {
-			d.varVal(23, serWolfVariant, wolfVariants[variant])
+			d.varVal(edWolfVariant, wolfVariants[variant])
 		}
 	case "minecraft:parrot":
-		d.byteVal(18, tame)
-		d.intVal(20, max(0, min(4, variant)))
+		d.byteVal(edTameFlags, tame)
+		d.intVal(edParrotVariant, max(0, min(4, variant)))
 	case "minecraft:frog":
 		if variant >= 0 && int(variant) < len(frogVariants) {
-			d.varVal(18, serFrogVariant, frogVariants[variant])
+			d.varVal(edFrogVariant, frogVariants[variant])
 		}
 	case "minecraft:villager_v2", "minecraft:villager", "minecraft:npc", "minecraft:zombie_villager_v2", "minecraft:zombie_villager":
-		index := byte(19) // Villager.DATA_VILLAGER_DATA
+		data := edVillagerData
 		if e.bedrock == "minecraft:zombie_villager_v2" || e.bedrock == "minecraft:zombie_villager" {
-			conv := zombieVillagerConverting(p.ver())
-			index = conv + 1 // DATA_VILLAGER_DATA after DATA_CONVERTING_ID
-			d.boolVal(conv, e.flag(protocol.EntityDataFlagConverting))
+			data = edZVillagerData
+			d.boolVal(edZVillagerConverting, e.flag(protocol.EntityDataFlagConverting))
 		}
 		typ, prof := int32(2), int32(0)
 		if e.bedrock == "minecraft:villager_v2" || e.bedrock == "minecraft:zombie_villager_v2" {
@@ -494,79 +508,80 @@ func (p *Player) writeMobData(d dataWriter, e *entity) {
 				prof = villagerProfession[variant]
 			}
 		}
-		d.head(index, serVillagerData)
-		d.w.VarInt(typ)
-		d.w.VarInt(prof)
-		d.w.VarInt(max(1, metaInt(m, protocol.EntityDataKeyTradeTier)+1))
+		if d.head(data) {
+			d.w.VarInt(typ)
+			d.w.VarInt(prof)
+			d.w.VarInt(max(1, metaInt(m, protocol.EntityDataKeyTradeTier)+1))
+		}
 	case "minecraft:fox":
-		d.intVal(18, max(0, min(1, variant)))
-		d.byteVal(19, bit(protocol.EntityDataFlagSitting, 0x01)|bit(protocol.EntityDataFlagSneaking, 0x04)|
+		d.intVal(edFoxType, max(0, min(1, variant)))
+		d.byteVal(edFoxFlags, bit(protocol.EntityDataFlagSitting, 0x01)|bit(protocol.EntityDataFlagSneaking, 0x04)|
 			bit(protocol.EntityDataFlagInterested, 0x08)|bit(protocol.EntityDataFlagSleeping, 0x20))
 	case "minecraft:rabbit":
-		d.intVal(18, max(0, min(5, variant)))
+		d.intVal(edRabbitType, max(0, min(5, variant)))
 	case "minecraft:mooshroom":
-		d.intVal(18, max(0, min(1, variant)))
+		d.intVal(edMooshroomType, max(0, min(1, variant)))
 	case "minecraft:axolotl":
 		v := max(0, min(4, variant))
 		if v == 1 || v == 3 {
 			v = 4 - v // Bedrock 1 cyan / 3 wild, Java 1 wild / 3 cyan
 		}
-		d.intVal(18, v)
-		d.boolVal(19, e.flag(protocol.EntityDataFlagPlayingDead))
+		d.intVal(edAxolotlVariant, v)
+		d.boolVal(edAxolotlPlayingDead, e.flag(protocol.EntityDataFlagPlayingDead))
 	case "minecraft:tropicalfish":
-		d.intVal(17, variant&0xff|(mark&0xff)<<8|(colour&0xff)<<16|(metaInt(m, protocol.EntityDataKeyColorTwoIndex)&0xff)<<24)
+		d.intVal(edTropicalVariant, variant&0xff|(mark&0xff)<<8|(colour&0xff)<<16|(metaInt(m, protocol.EntityDataKeyColorTwoIndex)&0xff)<<24)
 	case "minecraft:pufferfish":
-		d.intVal(17, max(0, min(2, metaInt(m, protocol.EntityDataKeyPuffedState))))
+		d.intVal(edPuffState, max(0, min(2, metaInt(m, protocol.EntityDataKeyPuffedState))))
 	case "minecraft:slime", "minecraft:magma_cube":
 		size := int32(math.Round(float64(metaFloat(m, protocol.EntityDataKeyWidth)) / 0.52))
-		d.intVal(18, max(1, size))
+		d.intVal(edSlimeSize, max(1, size))
 	case "minecraft:goat":
 		horns := metaInt(m, protocol.EntityDataKeyGoatHornCount)
-		d.boolVal(19, horns >= 1)
-		d.boolVal(20, horns >= 2)
+		d.boolVal(edGoatLeftHorn, horns >= 1)
+		d.boolVal(edGoatRightHorn, horns >= 2)
 	case "minecraft:creeper":
 		swell := int32(-1)
 		if e.flag(protocol.EntityDataFlagIgnited) || metaInt(m, protocol.EntityDataKeySwell) > 0 {
 			swell = 1
 		}
-		d.intVal(16, swell)
-		d.boolVal(17, e.flag(protocol.EntityDataFlagPowered))
-		d.boolVal(18, e.flag(protocol.EntityDataFlagIgnited))
+		d.intVal(edCreeperSwell, swell)
+		d.boolVal(edCreeperPowered, e.flag(protocol.EntityDataFlagPowered))
+		d.boolVal(edCreeperIgnited, e.flag(protocol.EntityDataFlagIgnited))
 	case "minecraft:enderman":
 		state := int32(0)
 		if rid := metaInt(m, protocol.EntityDataKeyCarryBlockRuntimeID); rid != 0 {
 			state = p.ver().BlockState(p.blockState(uint32(rid)))
 		}
-		d.varVal(16, serOptBlockState, state)
-		d.boolVal(18, e.flag(protocol.EntityDataFlagAngry))
+		d.varVal(edEndermanCarry, state)
+		d.boolVal(edEndermanStaredAt, e.flag(protocol.EntityDataFlagAngry))
 	case "minecraft:bat":
-		d.byteVal(16, bit(protocol.EntityDataFlagResting, 0x01))
+		d.byteVal(edBatFlags, bit(protocol.EntityDataFlagResting, 0x01))
 	case "minecraft:spider", "minecraft:cave_spider":
-		d.byteVal(16, bit(protocol.EntityDataFlagWallClimbing, 0x01))
+		d.byteVal(edSpiderFlags, bit(protocol.EntityDataFlagWallClimbing, 0x01))
 	case "minecraft:blaze":
-		d.byteVal(16, bit(protocol.EntityDataFlagOnFire, 0x01)|bit(protocol.EntityDataFlagCharged, 0x01))
+		d.byteVal(edBlazeFlags, bit(protocol.EntityDataFlagOnFire, 0x01)|bit(protocol.EntityDataFlagCharged, 0x01))
 	case "minecraft:snow_golem":
-		d.byteVal(16, 0x10&^bit(protocol.EntityDataFlagSheared, 0x10))
+		d.byteVal(edSnowGolemPumpkin, 0x10&^bit(protocol.EntityDataFlagSheared, 0x10))
 	case "minecraft:polar_bear":
-		d.boolVal(18, e.flag(protocol.EntityDataFlagStanding))
+		d.boolVal(edPolarBearStanding, e.flag(protocol.EntityDataFlagStanding))
 	case "minecraft:turtle":
-		d.boolVal(18, e.flag(protocol.EntityDataFlagPregnant))
-		d.boolVal(19, e.flag(protocol.EntityDataFlagLayingEgg))
+		d.boolVal(edTurtleHasEgg, e.flag(protocol.EntityDataFlagPregnant))
+		d.boolVal(edTurtleLayingEgg, e.flag(protocol.EntityDataFlagLayingEgg))
 	case "minecraft:ghast":
-		d.boolVal(16, metaInt(m, protocol.EntityDataKeyChargeAmount) > 0)
+		d.boolVal(edGhastCharging, metaInt(m, protocol.EntityDataKeyChargeAmount) > 0)
 	case "minecraft:pillager":
-		d.boolVal(16, e.flag(protocol.EntityDataFlagCelebrating))
-		d.boolVal(17, e.flag(protocol.EntityDataFlagCharging))
+		d.boolVal(edRaiderCelebrating, e.flag(protocol.EntityDataFlagCelebrating))
+		d.boolVal(edPillagerCharging, e.flag(protocol.EntityDataFlagCharging))
 	case "minecraft:vindicator", "minecraft:ravager", "minecraft:evocation_illager":
-		d.boolVal(16, e.flag(protocol.EntityDataFlagCelebrating))
+		d.boolVal(edRaiderCelebrating, e.flag(protocol.EntityDataFlagCelebrating))
 	case "minecraft:witch":
-		d.boolVal(16, e.flag(protocol.EntityDataFlagCelebrating))
-		d.boolVal(17, e.flag(protocol.EntityDataFlagUsingItem))
+		d.boolVal(edRaiderCelebrating, e.flag(protocol.EntityDataFlagCelebrating))
+		d.boolVal(edWitchUsingItem, e.flag(protocol.EntityDataFlagUsingItem))
 	case "minecraft:vex":
-		d.byteVal(16, bit(protocol.EntityDataFlagCharging, 0x01))
+		d.byteVal(edVexFlags, bit(protocol.EntityDataFlagCharging, 0x01))
 	case "minecraft:piglin":
-		d.boolVal(18, e.flag(protocol.EntityDataFlagCharging))
-		d.boolVal(19, e.flag(protocol.EntityDataFlagDancing))
+		d.boolVal(edPiglinCharging, e.flag(protocol.EntityDataFlagCharging))
+		d.boolVal(edPiglinDancing, e.flag(protocol.EntityDataFlagDancing))
 	}
 }
 
@@ -705,14 +720,4 @@ func (p *Player) fireworkAttached(m protocol.EntityMetadata) (int32, bool) {
 		return 0, false
 	}
 	return p.ents.JavaID(r), true
-}
-
-// zombieVillagerConverting is ZombieVillager.DATA_CONVERTING_ID for the client version v (the
-// villager data follows it): 26.4 gave Zombie DATA_FROSTBITE_CONVERSION_ID at 19, which moved the
-// zombie villager fields from 19, 20, 21 to 20, 21, 22.
-func zombieVillagerConverting(v *version.Version) byte {
-	if v == nil || v.Protocol >= play.Since26_4 {
-		return 20
-	}
-	return 19
 }
