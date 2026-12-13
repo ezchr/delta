@@ -674,7 +674,12 @@ func (p *Player) packItem(name string, js *jitem.Stack) {
 	}
 	res := p.rem.jpack.res
 	if n, ok := res.ItemNames[name]; ok {
-		js.ItemName = itemText(n, true)
+		var extra []jitem.Text
+		js.ItemName, extra = itemNameLines(n)
+		if len(extra) > 0 {
+			js.Lore = append(extra, js.Lore...)
+			js.Add(jitem.CompLore)
+		}
 	}
 	jp := p.packFor()
 	if jp != nil {

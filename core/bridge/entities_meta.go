@@ -165,9 +165,10 @@ func init() {
 // dataWriter writes entity data entries, noting where each starts (for sending only the ones
 // that changed).
 type dataWriter struct {
-	w *wire.Writer
-	t *dataTable
-	v *version.Version // the client version: the indexes and serializers are its
+	w   *wire.Writer
+	t   *dataTable
+	v   *version.Version // the client version: the indexes and serializers are its
+	typ string           // the Java type sent for the entity ("" unknown): fields not of its classes are skipped
 }
 
 type dataTable struct {
@@ -177,11 +178,7 @@ type dataTable struct {
 }
 
 func (d dataWriter) head(f edField) bool {
-	v := d.v
-	if v == nil {
-		v = version.Newest
-	}
-	index, ser, ok := v.EntityDataField(f.class, f.field)
+	index, ser, ok := lookupField(d.v, d.typ, f)
 	if !ok {
 		return false
 	}
@@ -227,7 +224,7 @@ func (p *Player) sendEntityData(e *entity, full bool) {
 	s := &p.ents.scratch
 	s.Reset()
 	var t dataTable
-	p.writeEntityData(dataWriter{s, &t, p.ver()}, e)
+	p.writeEntityData(dataWriter{s, &t, p.ver(), p.sentType(e.id)}, e)
 	var starts, ends [32]uint16
 	var changed uint64
 	for i := 0; i < t.n; i++ {
@@ -352,6 +349,8 @@ func (p *Player) writeEntityData(d dataWriter, e *entity) {
 	}
 	baby := e.flag(protocol.EntityDataFlagBaby)
 	switch {
+	case e.java == "minecraft:zoglin": // a Monster with a baby field of its own, not a Zombie
+		d.boolVal(edZoglinBaby, baby)
 	case kind&entZombieBaby != 0:
 		d.boolVal(edZombieBaby, baby)
 	case kind&entAgeable != 0:

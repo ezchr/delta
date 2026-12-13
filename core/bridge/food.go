@@ -80,7 +80,7 @@ func (p *Player) sendUsingFlags(using bool) {
 	}
 	wr := p.pk()
 	wr.VarInt(SelfEntityID)
-	if dataHead(wr, p.ver(), edLivingFlags) {
+	if p.dataHead(wr, edLivingFlags) {
 		wr.Byte(v)
 	}
 	wr.Byte(0xff)

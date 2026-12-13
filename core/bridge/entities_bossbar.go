@@ -70,7 +70,7 @@ func (p *Player) bossEvent(pk *packet.BossEvent) {
 				w := p.pk()
 				w.UUID(id)
 				w.VarInt(3)
-				writeText(w, nb.title)
+				writeText(w, oneLine(nb.title))
 				p.send(latest.ClientboundPlayBossEvent, w)
 			}
 			if nb.colour != b.colour || nb.style != b.style {
@@ -88,7 +88,7 @@ func (p *Player) bossEvent(pk *packet.BossEvent) {
 		w := p.pk()
 		w.UUID(bossUUID(pk.BossEntityUniqueID))
 		w.VarInt(0) // add
-		writeText(w, nb.title)
+		writeText(w, oneLine(nb.title))
 		w.Float32(nb.health)
 		w.VarInt(nb.colour)
 		w.VarInt(nb.style)
@@ -114,7 +114,7 @@ func (p *Player) bossEvent(pk *packet.BossEvent) {
 			w := p.pk()
 			w.UUID(bossUUID(pk.BossEntityUniqueID))
 			w.VarInt(3)
-			writeText(w, b.title)
+			writeText(w, oneLine(b.title))
 			p.send(latest.ClientboundPlayBossEvent, w)
 		}
 	case packet.BossEventAppearanceProperties, packet.BossEventTexture:

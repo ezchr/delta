@@ -20,6 +20,10 @@ type JavaConn struct {
 	conn *wire.Conn
 	ver  *version.Version
 
+	// sentTypes is the Java type sent for each entity id (add_entity), for its entity data.
+	sentMu    sync.Mutex
+	sentTypes map[int32]string
+
 	outMu  sync.Mutex
 	out    []outPacket
 	wake   chan struct{}

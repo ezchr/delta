@@ -173,8 +173,8 @@ func (p *Player) sendModelData(e *entity, me *modelEntity, full bool) {
 	w := p.pk()
 	w.VarInt(e.id)
 	if full {
-		writeIntData(w, p.ver(), edDisplayPosInterp, 3)
-		dataHead(w, p.ver(), edItemDisplayItem) // in every version
+		p.writeIntData(w, edDisplayPosInterp, 3)
+		p.dataHead(w, edItemDisplayItem) // in every version
 		var js jitem.Stack
 		js.Reset()
 		js.ID, js.Count = javaPaper, 1
@@ -190,12 +190,12 @@ func (p *Player) sendModelData(e *entity, me *modelEntity, full bool) {
 		js.EncodeFor(w, p.win.proto())
 	}
 	s := float32(me.m.Scale) * me.scale * me.script
-	if dataHead(w, p.ver(), edDisplayTranslation) {
+	if p.dataHead(w, edDisplayTranslation) {
 		for _, v := range me.m.Translation {
 			w.Float32(float32(v) * me.scale * me.script)
 		}
 	}
-	if dataHead(w, p.ver(), edDisplayScale) {
+	if p.dataHead(w, edDisplayScale) {
 		w.Float32(s)
 		w.Float32(s)
 		w.Float32(s)
@@ -224,13 +224,13 @@ func (p *Player) sendHitboxData(me *modelEntity) {
 	bw, bh := me.box()
 	w := p.pk()
 	w.VarInt(me.hitbox)
-	if dataHead(w, p.ver(), edInteractionWidth) {
+	if p.dataHead(w, edInteractionWidth) {
 		w.Float32(bw)
 	}
-	if dataHead(w, p.ver(), edInteractionHeight) {
+	if p.dataHead(w, edInteractionHeight) {
 		w.Float32(bh)
 	}
-	if dataHead(w, p.ver(), edInteractionRespond) {
+	if p.dataHead(w, edInteractionRespond) {
 		w.Bool(true)
 	}
 	w.Byte(0xff)

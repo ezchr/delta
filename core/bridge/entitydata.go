@@ -1,6 +1,10 @@
 package bridge
 
 import (
+	"fmt"
+	"sync"
+
+	v778 "github.com/ezchr/go-mcjava/v778"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
 )
@@ -30,6 +34,7 @@ var (
 	edAgeableBaby     = edField{"AgeableMob", "DATA_BABY_ID"}
 	edZombieBaby      = edField{"Zombie", "DATA_BABY_ID"}
 	edPiglinBaby      = edField{"Piglin", "DATA_BABY_ID"}
+	edZoglinBaby      = edField{"Zoglin", "DATA_BABY_ID"}
 	edPlayerSkinParts = edField{"Avatar", "DATA_PLAYER_MODE_CUSTOMISATION"}
 	edAbsorption      = edField{"Player", "DATA_PLAYER_ABSORPTION_ID"}
 
@@ -134,14 +139,36 @@ var (
 	edMannequinDescription  = edField{"Mannequin", "DATA_DESCRIPTION"}
 )
 
-// dataHead writes the head of an entity data entry, the field's index and serializer in the
-// client version v. false (nothing written): v's class has no such field, and the caller writes
-// no value either.
-func dataHead(w *wire.Writer, v *version.Version, f edField) bool {
+// edStrict makes a refused field panic (the tests); a server skips it (logged at debug), which
+// keeps the client connected: data of a class the entity is not drops it ("Invalid entity data
+// item type").
+var edStrict bool
+
+// lookupField is f's index and serializer for an entity of Java type typ ("minecraft:slime"; ""
+// unknown) in client version v (nil: the newest). ok is false when v has no f, or typ is known and
+// f's class is not one of typ's classes in v.
+func lookupField(v *version.Version, typ string, f edField) (index byte, ser int32, ok bool) {
 	if v == nil {
 		v = version.Newest
 	}
-	i, s, ok := v.EntityDataField(f.class, f.field)
+	if typ == "" {
+		return v.EntityDataField(f.class, f.field)
+	}
+	index, ser, ok = v.EntityDataFieldFor(typ, f.class, f.field)
+	if !ok && v.EntityTypeClasses(typ) != nil {
+		if edStrict {
+			panic(fmt.Sprintf("bridge: entity data %s.%s refused for %s in %s (classes %v)", f.class, f.field, typ, v.Name, v.EntityTypeClasses(typ)))
+		}
+		cfg.Log.Debug("entity data field not of the entity's classes; skipped", "class", f.class, "field", f.field, "type", typ, "version", v.Name)
+	}
+	return index, ser, ok
+}
+
+// dataHead writes the head of an entity data entry, the field's index and serializer in the
+// client version v, for an entity of Java type typ ("" unknown). false (nothing written): the
+// type has no such field for v, and the caller writes no value either.
+func dataHead(w *wire.Writer, v *version.Version, typ string, f edField) bool {
+	i, s, ok := lookupField(v, typ, f)
 	if !ok {
 		return false
 	}
@@ -150,9 +177,72 @@ func dataHead(w *wire.Writer, v *version.Version, f edField) bool {
 	return true
 }
 
+// dataHead writes the head of an entry of the set_entity_data body w, whose entity id it starts
+// with: checked against the Java type this client was sent for that entity.
+func (p *Player) dataHead(w *wire.Writer, f edField) bool {
+	return dataHead(w, p.ver(), p.sentTypeOf(w.B), f)
+}
+
+// javaTypeNames maps a version's entity_type ids to their names.
+var javaTypeNames sync.Map // *version.Version -> map[int32]string
+
+func javaTypeName(v *version.Version, id int32) string {
+	if m, ok := javaTypeNames.Load(v); ok {
+		return m.(map[int32]string)[id]
+	}
+	m := map[int32]string{}
+	for name := range v778.Builtin["minecraft:entity_type"] {
+		if i := v.BuiltinID("minecraft:entity_type", name); i >= 0 {
+			m[i] = name
+		}
+	}
+	javaTypeNames.Store(v, m)
+	return m[id]
+}
+
+// noteSent records the Java type of the entity an add_entity body (id, UUID, type) tells the
+// client of, so that its entity data is checked against that type (a stand-in's, not the actor's).
+func (c *JavaConn) noteSent(b []byte) {
+	r := wire.NewReader(b)
+	eid := r.VarInt()
+	r.UUID()
+	typ := r.VarInt()
+	if r.Err != nil || c.ver == nil {
+		return
+	}
+	name := javaTypeName(c.ver, typ)
+	c.sentMu.Lock()
+	if c.sentTypes == nil {
+		c.sentTypes = map[int32]string{}
+	}
+	c.sentTypes[eid] = name
+	c.sentMu.Unlock()
+}
+
+// sentType is the Java type this client was sent for entity id ("" unknown).
+func (p *Player) sentType(id int32) string {
+	if id == SelfEntityID {
+		return "minecraft:player"
+	}
+	c := p.java
+	c.sentMu.Lock()
+	defer c.sentMu.Unlock()
+	return c.sentTypes[id]
+}
+
+// sentTypeOf is the Java type sent for the entity whose id body starts with ("" unknown).
+func (p *Player) sentTypeOf(body []byte) string {
+	r := wire.NewReader(body)
+	id := r.VarInt()
+	if r.Err != nil {
+		return ""
+	}
+	return p.sentType(id)
+}
+
 // writeIntData writes an int entity data entry.
-func writeIntData(w *wire.Writer, v *version.Version, f edField, val int32) {
-	if dataHead(w, v, f) {
+func (p *Player) writeIntData(w *wire.Writer, f edField, val int32) {
+	if p.dataHead(w, f) {
 		w.VarInt(val)
 	}
 }

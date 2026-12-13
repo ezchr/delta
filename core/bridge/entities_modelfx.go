@@ -52,7 +52,7 @@ func tintStack(js *jitem.Stack, me *modelEntity) {
 
 // partStack is the item of a part display.
 func (p *Player) writePartItem(w *wire.Writer, mp anim.Part, me *modelEntity) {
-	dataHead(w, p.ver(), edItemDisplayItem) // in every version
+	p.dataHead(w, edItemDisplayItem) // in every version
 	var js jitem.Stack
 	js.Reset()
 	js.ID, js.Count = javaPaper, 1
@@ -190,15 +190,15 @@ func (p *Player) showAimName(e *entity, me *modelEntity) {
 	p.send(latest.ClientboundPlayAddEntity, w)
 	w = p.pk()
 	w.VarInt(me.nameTag)
-	if dataHead(w, p.ver(), edDisplayTranslation) {
+	if p.dataHead(w, edDisplayTranslation) {
 		w.Float32(0)
 		w.Float32(0.3)
 		w.Float32(0)
 	}
-	if dataHead(w, p.ver(), edDisplayBillboard) {
+	if p.dataHead(w, edDisplayBillboard) {
 		w.Byte(3)
 	}
-	if dataHead(w, p.ver(), edTextDisplayText) {
+	if p.dataHead(w, edTextDisplayText) {
 		c := text.Legacy(name, text.Bedrock)
 		c.Write(w)
 	}

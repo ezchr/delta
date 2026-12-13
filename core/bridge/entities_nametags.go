@@ -251,18 +251,18 @@ func (p *Player) showTagDisplay(e *entity, tag string, sneak bool) {
 	w := p.pk()
 	w.VarInt(nt.display)
 	if isNew {
-		if dataHead(w, p.ver(), edDisplayTranslation) {
+		if p.dataHead(w, edDisplayTranslation) {
 			w.Float32(0)
 			w.Float32(float32(textLift))
 			w.Float32(0)
 		}
-		if dataHead(w, p.ver(), edDisplayBillboard) {
+		if p.dataHead(w, edDisplayBillboard) {
 			w.Byte(textBillboardAll)
 		}
-		writeIntData(w, p.ver(), edDisplayBrightness, 15<<4|15<<20) // full bright, as name tags are drawn
+		p.writeIntData(w, edDisplayBrightness, 15<<4|15<<20) // full bright, as name tags are drawn
 	}
 	if isNew || nt.text != tag {
-		if dataHead(w, p.ver(), edTextDisplayText) {
+		if p.dataHead(w, edTextDisplayText) {
 			writeText(w, tag)
 		}
 	}
@@ -271,7 +271,7 @@ func (p *Player) showTagDisplay(e *entity, tag string, sneak bool) {
 		if !sneak {
 			style |= textSeeThrough // as a name tag: through walls unless sneaking
 		}
-		if dataHead(w, p.ver(), edTextDisplayStyle) {
+		if p.dataHead(w, edTextDisplayStyle) {
 			w.Byte(style)
 		}
 	}

@@ -280,13 +280,20 @@ func (p *Player) javaStack(st protocol.ItemStack, js *jitem.Stack) {
 	}
 	if d, ok := nbt["display"].(map[string]any); ok {
 		if n, ok := d["Name"].(string); ok && n != "" {
-			js.CustomName = itemText(n, true)
+			var extra []jitem.Text
+			js.CustomName, extra = itemNameLines(n)
 			js.Add(jitem.CompCustomName)
+			js.Lore = extra // the item name's other lines (packItem) are not shown under a custom name
+			if len(extra) > 0 {
+				js.Add(jitem.CompLore)
+			}
 		}
 		if lore, ok := d["Lore"].([]any); ok && len(lore) > 0 {
 			for _, l := range lore {
 				if s, ok := l.(string); ok {
-					js.Lore = append(js.Lore, itemText(s, false))
+					for _, line := range bedrockLines(s) {
+						js.Lore = append(js.Lore, itemText(line, false))
+					}
 				}
 			}
 			if len(js.Lore) > 0 {

@@ -84,7 +84,7 @@ func (p *Player) sendSelfSleep() {
 	s := &p.self
 	w := p.pk()
 	w.VarInt(SelfEntityID)
-	d := dataWriter{w, &dataTable{}, p.ver()}
+	d := dataWriter{w, &dataTable{}, p.ver(), p.sentType(SelfEntityID)}
 	pose := int32(poseStanding)
 	if s.sleeping {
 		pose = poseSleeping

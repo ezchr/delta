@@ -54,9 +54,14 @@ const (
 	GameSpectator = 3
 )
 
-func (p *Player) pk() *wire.Writer              { return p.java.Packet() }
-func (p *Player) send(id int32, w *wire.Writer) { p.java.Queue(id, w) }
-func (p *Player) ver() *version.Version         { return p.java.ver }
+func (p *Player) pk() *wire.Writer { return p.java.Packet() }
+func (p *Player) send(id int32, w *wire.Writer) {
+	if id == latest.ClientboundPlayAddEntity {
+		p.java.noteSent(w.B)
+	}
+	p.java.Queue(id, w)
+}
+func (p *Player) ver() *version.Version { return p.java.ver }
 
 // writeText writes Bedrock-formatted text (§ codes) as a component.
 func writeText(w *wire.Writer, s string) {
@@ -211,7 +216,7 @@ func (p *Player) sendHealth(health float32, food int32, saturation float32) {
 func (p *Player) sendAbsorption(v float32) {
 	w := p.pk()
 	w.VarInt(SelfEntityID)
-	if dataHead(w, p.ver(), edAbsorption) {
+	if p.dataHead(w, edAbsorption) {
 		w.Float32(v)
 	}
 	w.Byte(0xff)
@@ -355,19 +360,19 @@ func (p *Player) sendSuggest(message, command, hover string) {
 // sendActionBar sets the action bar text.
 func (p *Player) sendActionBar(s string) {
 	w := p.pk()
-	writeText(w, s)
+	writeText(w, oneLine(s))
 	p.send(latest.ClientboundPlaySetActionBarText, w)
 }
 
 func (p *Player) sendTitle(s string) {
 	w := p.pk()
-	writeText(w, s)
+	writeText(w, oneLine(s))
 	p.send(latest.ClientboundPlaySetTitleText, w)
 }
 
 func (p *Player) sendSubtitle(s string) {
 	w := p.pk()
-	writeText(w, s)
+	writeText(w, oneLine(s))
 	p.send(latest.ClientboundPlaySetSubtitleText, w)
 }
 
@@ -490,7 +495,7 @@ func (p *Player) sendSelfTab(mode int32) {
 func (p *Player) sendSkinParts() {
 	w := p.pk()
 	w.VarInt(SelfEntityID)
-	if dataHead(w, p.ver(), edPlayerSkinParts) {
+	if p.dataHead(w, edPlayerSkinParts) {
 		w.Byte(p.info.SkinParts)
 	}
 	w.Byte(0xff)
@@ -518,7 +523,7 @@ func (p *Player) stopJavaSprint() {
 	// the server holds it in the glide on the ground (BDS clears its flag later than the client).
 	w := p.pk()
 	w.VarInt(SelfEntityID)
-	if dataHead(w, p.ver(), edSharedFlags) {
+	if p.dataHead(w, edSharedFlags) {
 		w.Byte(v)
 	}
 	w.Byte(0xff)
@@ -550,7 +555,7 @@ func (p *Player) sendSelfSharedFlags() {
 	}
 	w := p.pk()
 	w.VarInt(SelfEntityID)
-	if dataHead(w, p.ver(), edSharedFlags) {
+	if p.dataHead(w, edSharedFlags) {
 		w.Byte(v)
 	}
 	w.Byte(0xff)

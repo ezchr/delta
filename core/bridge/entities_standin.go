@@ -149,14 +149,14 @@ func (p *Player) sendStandInData(e *entity, first bool) {
 	w := p.pk()
 	w.VarInt(e.id)
 	if first {
-		if dataHead(w, p.ver(), edPlayerSkinParts) {
+		if p.dataHead(w, edPlayerSkinParts) {
 			w.Byte(0x7f) // every outer layer
 		}
-		if dataHead(w, p.ver(), edMannequinDescription) {
+		if p.dataHead(w, edMannequinDescription) {
 			w.Bool(false)
 		}
 	}
-	if !dataHead(w, p.ver(), edMannequinProfile) {
+	if !p.dataHead(w, edMannequinProfile) {
 		w.Byte(0xff)
 		p.send(latest.ClientboundPlaySetEntityData, w)
 		return

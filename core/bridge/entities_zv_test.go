@@ -18,7 +18,7 @@ func TestZombieVillagerDataIndexes(t *testing.T) {
 		e := &entity{bedrock: "minecraft:zombie_villager", meta: protocol.EntityMetadata{}}
 		var w wire.Writer
 		var tb dataTable
-		p.writeMobData(dataWriter{&w, &tb, v}, e)
+		p.writeMobData(dataWriter{&w, &tb, v, "minecraft:zombie_villager"}, e)
 		conv := byte(19)
 		if v.Protocol >= 778 {
 			conv = 20

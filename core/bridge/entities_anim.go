@@ -11,7 +11,6 @@ import (
 	jitem "github.com/ezchr/go-mcjava/item"
 	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/play"
-	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -390,8 +389,8 @@ func (p *Player) animStart(e *entity, me *modelEntity, period int, full bool) {
 			for i := range a.parts {
 				w := p.pk()
 				w.VarInt(a.parts[i].id)
-				writeIntData(w, p.ver(), edDisplayInterpDuration, int32(period))
-				writeIntData(w, p.ver(), edDisplayPosInterp, int32(period))
+				p.writeIntData(w, edDisplayInterpDuration, int32(period))
+				p.writeIntData(w, edDisplayPosInterp, int32(period))
 				w.Byte(0xff)
 				p.send(latest.ClientboundPlaySetEntityData, w)
 			}
@@ -430,10 +429,10 @@ func (p *Player) animStart(e *entity, me *modelEntity, period int, full bool) {
 		pt.sent, pt.hasSent = pose, true
 		w = p.pk()
 		w.VarInt(pt.id)
-		writeIntData(w, p.ver(), edDisplayInterpDuration, int32(period))
-		writeIntData(w, p.ver(), edDisplayPosInterp, int32(period))
-		writePose(w, p.ver(), pose, true)
-		dataHead(w, p.ver(), edItemDisplayItem) // in every version
+		p.writeIntData(w, edDisplayInterpDuration, int32(period))
+		p.writeIntData(w, edDisplayPosInterp, int32(period))
+		p.writePose(w, pose, true)
+		p.dataHead(w, edItemDisplayItem) // in every version
 		var js jitem.Stack
 		js.Reset()
 		js.ID, js.Count = javaPaper, 1
@@ -515,8 +514,8 @@ func (p *Player) animStep(e *entity, me *modelEntity, dt float64) {
 		if moved {
 			w := p.pk()
 			w.VarInt(pt.id)
-			writeIntData(w, p.ver(), edDisplayInterpDelay, 0)
-			writePose(w, p.ver(), pose, !pt.hasSent || pose.S != pt.sent.S)
+			p.writeIntData(w, edDisplayInterpDelay, 0)
+			p.writePose(w, pose, !pt.hasSent || pose.S != pt.sent.S)
 			w.Byte(0xff)
 			p.send(latest.ClientboundPlaySetEntityData, w)
 			pt.sent, pt.hasSent = pose, true
@@ -559,19 +558,19 @@ func scaledPose(ps anim.PartPose, scale float32) anim.PartPose {
 }
 
 // writePose writes a part's transformation as display entity data.
-func writePose(w *wire.Writer, v *version.Version, ps anim.PartPose, withScale bool) {
-	if dataHead(w, v, edDisplayTranslation) {
+func (p *Player) writePose(w *wire.Writer, ps anim.PartPose, withScale bool) {
+	if p.dataHead(w, edDisplayTranslation) {
 		w.Float32(ps.T[0])
 		w.Float32(ps.T[1])
 		w.Float32(ps.T[2])
 	}
-	if dataHead(w, v, edDisplayLeftRotation) {
+	if p.dataHead(w, edDisplayLeftRotation) {
 		w.Float32(ps.Q[0])
 		w.Float32(ps.Q[1])
 		w.Float32(ps.Q[2])
 		w.Float32(ps.Q[3])
 	}
-	if withScale && dataHead(w, v, edDisplayScale) {
+	if withScale && p.dataHead(w, edDisplayScale) {
 		w.Float32(ps.S[0])
 		w.Float32(ps.S[1])
 		w.Float32(ps.S[2])

@@ -112,7 +112,7 @@ func loadLang() {
 		if !ok || strings.HasPrefix(k, "#") {
 			continue
 		}
-		lang[strings.TrimSpace(k)] = strings.TrimRight(v, " \t\r")
+		lang[strings.TrimSpace(k)] = strings.ReplaceAll(strings.TrimRight(v, " \t\r"), `\n`, "\n") // as Bedrock shows it
 	}
 }
 

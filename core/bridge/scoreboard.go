@@ -109,7 +109,7 @@ func (p *Player) setDisplayObjective(pk *packet.SetDisplayObjective) {
 	w := p.pk()
 	w.String(pk.ObjectiveName)
 	w.Byte(mode)
-	writeText(w, pk.DisplayName)
+	writeText(w, oneLine(pk.DisplayName))
 	w.VarInt(0)   // integer render type
 	w.Bool(false) // default number format (styled per slot; scores may set their own)
 	p.send(latest.ClientboundPlaySetObjective, w)
@@ -200,7 +200,7 @@ func (p *Player) sendScore(se *scoreEntry) {
 	w.String(e.ObjectiveName)
 	w.VarInt(value)
 	w.Bool(true)
-	writeText(w, shown)
+	writeText(w, oneLine(shown))
 	switch {
 	case e.IdentityType == protocol.ScoreboardIdentityFakePlayer:
 		w.Bool(true)

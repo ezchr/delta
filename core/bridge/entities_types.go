@@ -17,7 +17,7 @@ const (
 	entLiving     entityKind = 1 << iota // LivingEntity: 8 hand flags, 9 health, ... 14 sleeping pos
 	entMob                               // Mob: 15 flags
 	entAgeable                           // AgeableMob: 16 baby (BOOLEAN)
-	entZombieBaby                        // Zombie: 16 baby (BOOLEAN), not ageable
+	entZombieBaby                        // Zombie (and Zoglin, its own field): 16 baby (BOOLEAN), not ageable
 	entPiglinBaby                        // Piglin: 17 baby
 	entPlayer                            // Avatar/Player: 16 skin parts
 	entBoat                              // Java turns boats 90 degrees from Bedrock

@@ -19,6 +19,7 @@ import (
 // Disconnect reasons and the command tree.
 
 func TestMain(m *testing.M) {
+	edStrict = true // a refused entity data field panics
 	cfg.Log = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))
 	cfg.LangFile = filepath.Join(os.TempDir(), "delta-no-such-lang-file") // the built-in copy
 	os.Exit(m.Run())
