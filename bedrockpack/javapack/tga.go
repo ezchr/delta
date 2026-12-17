@@ -114,3 +114,38 @@ func toPNG(b []byte, tga bool) ([]byte, image.Point, error) {
 	}
 	return buf.Bytes(), img.Bounds().Size(), nil
 }
+
+// smallPNG is a PNG of few colours with a palette instead, when that is smaller (the same picture).
+func smallPNG(b []byte) []byte {
+	img, err := png.Decode(bytes.NewReader(b))
+	if err != nil {
+		return b
+	}
+	r := img.Bounds()
+	out := image.NewPaletted(image.Rect(0, 0, r.Dx(), r.Dy()), nil)
+	index := map[color.NRGBA]uint8{}
+	for y := range r.Dy() {
+		for x := range r.Dx() {
+			src := img.At(r.Min.X+x, r.Min.Y+y)
+			if _, deep := src.(color.NRGBA64); deep {
+				return b
+			}
+			c := color.NRGBAModel.Convert(src).(color.NRGBA)
+			i, ok := index[c]
+			if !ok {
+				if len(out.Palette) == 256 {
+					return b
+				}
+				i = uint8(len(out.Palette))
+				index[c] = i
+				out.Palette = append(out.Palette, c)
+			}
+			out.Pix[y*out.Stride+x] = i
+		}
+	}
+	var w bytes.Buffer
+	if (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&w, out) != nil || w.Len() >= len(b) {
+		return b
+	}
+	return w.Bytes()
+}

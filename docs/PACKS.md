@@ -9,7 +9,7 @@ runtime registries, into
   item, block, entity and sound,
 * a **report** (`Result.Report`, Markdown): what was converted, approximated or skipped, and why.
 
-It started as a copy of the converter of the bridge the core is based on (`core/internal/javapack`)
+It started as a copy of the converter of the bridge the core is based on (`bedrockpack/javapack`)
 and keeps its API, so the core can switch to it by changing the import (see "Using it from the
 core").
 
@@ -81,7 +81,7 @@ south (yaw 0), it appears where the Bedrock bone is. `model_yaw: 180` is the
 
 ## Animated entities (the core's converter)
 
-The converter the bridge uses (`core/internal/javapack`) animates custom mobs; `packconv` does
+The converter the bridge uses (`bedrockpack/javapack`) animates custom mobs; `packconv` does
 not yet (its entities are static and it writes a part per bone). What the core's does, per
 client entity with `scripts.animate`:
 

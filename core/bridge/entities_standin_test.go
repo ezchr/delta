@@ -3,7 +3,7 @@ package bridge
 import (
 	"testing"
 
-	"delta/core/internal/javapack"
+	"github.com/ezchr/delta/bedrockpack/javapack"
 
 	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/version"

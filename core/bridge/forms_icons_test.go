@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"delta/core/internal/javapack"
+	"github.com/ezchr/delta/bedrockpack/javapack"
 )
 
 // TestMenuColumns: a plain menu is two columns only when it is long and every label is short.

@@ -4,10 +4,12 @@ import (
 	"archive/zip"
 	"bufio"
 	"bytes"
+	"compress/flate"
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"hash/crc32"
 	"image"
 	"path"
 	"regexp"
@@ -15,17 +17,18 @@ import (
 	"strings"
 	"time"
 
-	"delta/core/internal/anim"
+	"github.com/ezchr/delta/bedrockpack/anim"
 )
 
 // Version changes when the converter's output changes (part of the conversion cache key).
-const Version = 10
+const Version = 11
 
-// Java 26.3's resource pack format (version.json pack_version.resource_major/minor); 26.2 clients
-// (88) are in the range too.
-var (
+// The resource pack formats of Java 26.2 (88) to 26.4 (104), and of 1.21.4 (46), the oldest client
+// whose item definitions can do what the converted ones do (Input.OldClients).
+const (
 	minFormat = 88
-	maxFormat = []int{97, 1}
+	maxFormat = 104
+	oldFormat = 46
 )
 
 // Namespace is the Java namespace the converted assets live in.
@@ -51,6 +54,26 @@ type Input struct {
 	// FormIcons adds the font of the form icons (icons.go): a glyph for every texture a form's
 	// button could name.
 	FormIcons bool
+	// Want, if set, says which custom entities are converted.
+	Want func(id string) bool
+	// OldClients makes the pack for clients older than 26.2 (1.21.4 and up, behind a version
+	// translating proxy) instead of for 26.2 to 26.4: the same files, another pack.mcmeta.
+	OldClients bool
+	// PartsOnly leaves out the model of the whole mob for an entity drawn as its moving parts
+	// (Entity.Model is then ""): for a caller that shows the parts standing still instead.
+	PartsOnly bool
+	// EntityIcons gives every entity's whole model a "gui" display transform, so its item model
+	// can be a menu icon too.
+	EntityIcons bool
+	// Hurtable says which entities can be hurt. If it is set, those get a second version of their
+	// item models, red over every colour as the game's own hurt flash, shown while the item's
+	// custom model data has its first flag set, and no entity model takes a tint. Without it every
+	// entity model takes one (tintedModel), which can only take colours away: a blue entity turns
+	// nearly black in it.
+	Hurtable func(id string) bool
+	// Files are Java pack files put over the converted ones (path in the zip -> content): a model,
+	// texture or item definition made by hand for Java wins over the converted one.
+	Files map[string][]byte
 	// Description is the pack's description line.
 	Description string
 }
@@ -73,6 +96,7 @@ type Entity struct {
 	Model       string     // item_model id
 	Scale       float64    // display scale (the model was shrunk by 1/Scale to fit Java's box)
 	Translation [3]float64 // display translation, blocks
+	Rotation    [4]float32 // display left rotation, a quaternion x y z w (all 0: none)
 	Name        string     // the lang name ("" if none)
 	// Anim is set for an entity whose file has scripts: its rig (scripts.scale, animations) and,
 	// when animations move it, the per-part models (Anim.Moves).
@@ -147,6 +171,8 @@ type builder struct {
 	in    *Input
 	files map[string][]byte
 	res   *Result
+	// shapes are the entity models written so far by their elements (entityModel).
+	shapes map[string]entityShape
 
 	lang        map[string]string
 	itemTex     map[string]string            // item_texture.json short name -> path
@@ -214,9 +240,16 @@ func Convert(in *Input) (*Result, error) {
 	if desc == "" {
 		desc = "Bedrock server resources (delta)"
 	}
-	b.json("pack.mcmeta", map[string]any{"pack": map[string]any{
-		"description": desc, "min_format": minFormat, "max_format": maxFormat,
-	}})
+	meta := map[string]any{"description": desc, "min_format": minFormat, "max_format": maxFormat}
+	if in.OldClients {
+		// Older clients want the two older keys, which newer ones refuse.
+		meta = map[string]any{"description": desc, "min_format": oldFormat, "max_format": minFormat, "pack_format": oldFormat,
+			"supported_formats": map[string]int{"min_inclusive": oldFormat, "max_inclusive": minFormat}}
+	}
+	b.json("pack.mcmeta", map[string]any{"pack": meta})
+	for n, data := range in.Files {
+		b.files[n] = data
+	}
 	z, err := b.zip()
 	if err != nil {
 		return nil, err
@@ -227,7 +260,7 @@ func Convert(in *Input) (*Result, error) {
 }
 
 func (b *builder) json(name string, v any) {
-	data, _ := json.MarshalIndent(v, "", " ")
+	data, _ := json.Marshal(v)
 	b.files[name] = data
 }
 
@@ -240,13 +273,37 @@ func (b *builder) zip() ([]byte, error) {
 	sort.Strings(names)
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
-	t := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	const date = (2026-1980)<<9 | 1<<5 | 1 // 1 January 2026, in MS-DOS form
+	var packed bytes.Buffer
+	fw, err := flate.NewWriter(&packed, flate.BestCompression)
+	if err != nil {
+		return nil, err
+	}
 	for _, n := range names {
-		w, err := zw.CreateHeader(&zip.FileHeader{Name: n, Method: zip.Deflate, Modified: t})
+		data := b.files[n]
+		packed.Reset()
+		fw.Reset(&packed)
+		if _, err := fw.Write(data); err != nil {
+			return nil, err
+		}
+		if err := fw.Close(); err != nil {
+			return nil, err
+		}
+		// Sizes in the header: no data descriptor after each file, and no second time field, 34
+		// bytes a file that a pack of many small models would pay for nothing.
+		h := &zip.FileHeader{Name: n, Method: zip.Deflate, CRC32: crc32.ChecksumIEEE(data),
+			UncompressedSize64: uint64(len(data))}
+		h.ModifiedDate, h.ModifiedTime = date, 0
+		body := packed.Bytes()
+		if len(body) >= len(data) {
+			h.Method, body = zip.Store, data
+		}
+		h.CompressedSize64 = uint64(len(body))
+		w, err := zw.CreateRaw(h)
 		if err != nil {
 			return nil, err
 		}
-		if _, err := w.Write(b.files[n]); err != nil {
+		if _, err := w.Write(body); err != nil {
 			return nil, err
 		}
 	}
@@ -393,7 +450,7 @@ func (b *builder) textureAt(dir, root, p string) (texInfo, bool) {
 	}
 	name := strings.TrimPrefix(strings.ToLower(p), "textures/")
 	safe := b.safeName("tex/"+dir, name)
-	b.files["assets/"+Namespace+"/textures/"+dir+"/"+safe+".png"] = png
+	b.files["assets/"+Namespace+"/textures/"+dir+"/"+safe+".png"] = smallPNG(png)
 	t := texInfo{id: Namespace + ":" + dir + "/" + safe, size: size}
 	b.texDone[key] = t
 	return t, true

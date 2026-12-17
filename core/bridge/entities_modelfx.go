@@ -4,7 +4,7 @@ import (
 	"math"
 	"strings"
 
-	"delta/core/internal/anim"
+	"github.com/ezchr/delta/bedrockpack/anim"
 
 	jitem "github.com/ezchr/go-mcjava/item"
 	"github.com/ezchr/go-mcjava/latest"
@@ -18,10 +18,12 @@ import (
 // What a Java client does by itself for a living mob and cannot do for a custom mob drawn with
 // item displays: the red flash when it is hurt, and its name when the player looks at it.
 //
-// The flash: every entity model's faces have tintindex 0 and its item definition a tint from
-// the item's custom model data (first colour, white when there is none), so the bridge can
-// colour a mob by sending its displays their item again with a colour. On ActorEvent Hurt it
-// sends hurtTint, and the plain item again hurtTicks ticks later.
+// The flash: the pack has a red copy of every custom mob's models, shown while the first flag of
+// the item's custom model data is set. A pack with very many mobs (maxHurtModels) has none: there
+// every entity model's faces have tintindex 0 and its item definition a tint from the item's
+// custom model data (first colour, white when there is none). On ActorEvent Hurt the bridge sends
+// the mob's displays their item again with both the flag and hurtTint (a pack uses one of them),
+// and the plain item hurtTicks ticks later.
 //
 // The name: a display entity draws no name tag, and the client's "name of the mob under the
 // crosshair" is for living entities only. The bridge works out which custom mob the player
@@ -42,11 +44,12 @@ const (
 // second as on Java unless set, and longer to look at it at leisure).
 var hurtFlashTicks uint64 = hurtTicks
 
-// tintStack colours a model's item while its mob is hurt.
+// tintStack makes a model's item the red one while its mob is hurt.
 func tintStack(js *jitem.Stack, me *modelEntity) {
 	if me.tintUntil == 0 {
 		return
 	}
+	js.CustomModelData.Flags = append(js.CustomModelData.Flags[:0], true)
 	js.CustomModelData.Colors = append(js.CustomModelData.Colors[:0], hurtTint)
 }
 

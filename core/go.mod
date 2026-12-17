@@ -21,6 +21,7 @@ require (
 	github.com/df-mc/go-xsapi/v2 v2.0.3 // indirect
 	github.com/df-mc/jsonc v1.0.5 // indirect
 	github.com/df-mc/worldupgrader v1.0.22 // indirect
+	github.com/ezchr/delta/bedrockpack v0.0.0
 	github.com/go-jose/go-jose/v4 v4.1.4 // indirect
 	github.com/klauspost/compress v1.18.4 // indirect
 	github.com/pion/datachannel v1.6.3 // indirect
@@ -53,3 +54,5 @@ replace github.com/df-mc/dragonfly => ./third_party/dragonfly
 replace delta/packconv => ../packconv
 
 replace github.com/sandertv/gophertunnel => github.com/ezchr/gophertunnel v1.63.1-0.20261210025152-33322f31e7d7
+
+replace github.com/ezchr/delta/bedrockpack => ../bedrockpack

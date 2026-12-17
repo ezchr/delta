@@ -991,3 +991,13 @@ func (p *parser) math(name string, args []node) node {
 	p.unknown["math."+name] = true
 	return constNode(0)
 }
+
+// Clone is a copy of the environment for host h.
+func (e *Env) Clone(h Host) *Env {
+	c := *e
+	c.Host = h
+	c.vars = append([]float64(nil), e.vars...)
+	c.set = append([]bool(nil), e.set...)
+	c.temps = append([]float64(nil), e.temps...)
+	return &c
+}

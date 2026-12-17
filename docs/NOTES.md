@@ -113,7 +113,7 @@ where the code is, and how to test it.
 - **A Java 26 client refuses a model whose face UV leaves its texture** ("Unable to bake model:
   Cannot compute translucency out of bounds: [71, 62, 74, 62] in 64x64 image") and draws the
   missing-model cube; the rest of the pack still loads. Bedrock geometry does this often (box UVs
-  past the edge). `faceUV`/`fitUV` in `internal/javapack/geometry.go` wrap a span that is wholly
+  past the edge). `faceUV`/`fitUV` in `bedrockpack/javapack/geometry.go` wrap a span that is wholly
   outside and cut what sticks out. Only a real client shows this: the bot checks that JSON parses.
 - **A dialog (a server form) replaces the pack prompt screen.** Forms that arrive while the prompt is
   pending wait (`packPending`, `heldForms` in `bridge/packs.go`) until the client answered, for two
@@ -132,9 +132,9 @@ where the code is, and how to test it.
 
 ## Custom mob animations
 
-Custom (add-on) mobs animate for Java players since 0.3.4. Code: `core/internal/molang` (Molang
-to closures), `core/internal/anim` (animation files, controllers, the running state, the plan
-of which bones get a display), `core/internal/javapack/entities.go` (the models),
+Custom (add-on) mobs animate for Java players since 0.3.4. Code: `bedrockpack/molang` (Molang
+to closures), `bedrockpack/anim` (animation files, controllers, the running state, the plan
+of which bones get a display), `bedrockpack/javapack/entities.go` (the models),
 `core/bridge/entities_anim.go` (the displays), `core/cmd/animpreview` (pictures).
 
 **What Bedrock does.** A client entity file names animations and animation controllers
@@ -386,7 +386,7 @@ mob of that type is first shown, for its parts' bones only.
 
 **How to test.**
 
-- `go test ./internal/molang ./internal/anim ./internal/javapack ./bridge`:
+- `go test ./bridge` in core/ and `go test ./...` in bedrockpack/`:
   keyframes, controllers, the pose maths, the plan, a converted fixture entity (elements inside
   -16..32, UVs inside the texture), and `TestAnimatedMob` (displays spawned as passengers, updates
   with the interpolation start, walking changes the controller's state, the 6/10/rest tiers,
@@ -415,7 +415,7 @@ mob of that type is first shown, for its parts' bones only.
 - **An add-on's own entity type can name a geometry only the vanilla pack has**
   (`geometry.villager_v2`, `geometry.humanoid.custom`). The converter never sees that geometry,
   so there was no model and the actor was not shown to Java at all (four NPCs of the Cobblemon
-  port). `internal/javapack/vanillashapes.go` is the table of such shapes; one line per shape.
+  port). `bedrockpack/javapack/vanillashapes.go` is the table of such shapes; one line per shape.
 - What a shape becomes: a humanoid shape is a **mannequin** wearing the pack's texture; any other
   shape with the vanilla texture is the Java mob of that shape (`geometry.villager_v2` -> a
   villager); any other shape with a texture of the pack's own is a model built from the
@@ -503,7 +503,11 @@ mob of that type is first shown, for its parts' bones only.
 What a Java client does by itself for a living mob, and cannot for one drawn with item displays
 (`bridge/entities_modelfx.go`; `TestModelFx`, `TestModelBoxScale`).
 
-- **Red flash.** Every entity model face has `tintindex: 0`, and the item definitions (the whole
+- **Red flash.** Since the converter's version 11 the pack has a red copy of each custom mob's
+  models (`Input.Hurtable`), shown while the first flag of the item's custom model data is set: red
+  mixed in over every colour, like Java's own hurt overlay. A pack with more than 250 custom mobs
+  (`maxHurtModels`) keeps the older way below, because the copies double the models a client loads.
+- **Red flash, big packs.** Every entity model face has `tintindex: 0`, and the item definitions (the whole
   mob's, and each `range_dispatch` entry of the parts) have `tints: [{type:
   minecraft:custom_model_data, index: 0, default: 16777215}]`. On ActorEvent Hurt the bridge
   sends every display of the mob its item again with the custom model data colour `0xFF5A5A`,

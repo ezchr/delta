@@ -1,15 +1,20 @@
 package javapack
 
 import (
+	"bytes"
+	"crypto/sha1"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"math"
 	"runtime"
 	"sort"
 	"strings"
 	"sync"
 
-	"delta/core/internal/anim"
+	"github.com/ezchr/delta/bedrockpack/anim"
 )
 
 // entities makes the item models of every custom client entity (resource pack entity/*.json):
@@ -51,6 +56,7 @@ type entityOut struct {
 	src   *anim.Source
 	notes []string
 	err   string
+	one   bool // the plan's only part draws the same as whole, which was made that part's model
 }
 
 func (b *builder) entities() {
@@ -76,7 +82,7 @@ func (b *builder) entities() {
 				continue
 			}
 			d := f.CE.Description
-			if d.Identifier == "" || strings.HasPrefix(d.Identifier, "minecraft:") {
+			if d.Identifier == "" || strings.HasPrefix(d.Identifier, "minecraft:") || b.in.Want != nil && !b.in.Want(d.Identifier) {
 				continue
 			}
 			def := &entityDef{id: d.Identifier, textures: d.Textures, geometry: d.Geometry, animations: d.Animations, renderControllers: d.RC}
@@ -164,27 +170,41 @@ func (b *builder) entities() {
 			continue
 		}
 		safe := b.safeName("entity", id)
-		tintFaces(o.whole)
-		b.json("assets/"+Namespace+"/models/entity/"+safe+".json", o.whole)
-		b.json("assets/"+Namespace+"/items/entity/"+safe+".json", map[string]any{"model": tintedModel(Namespace + ":entity/" + safe)})
+		look := entityLook{tex: o.tex.id, tint: b.in.Hurtable == nil}
+		if b.in.Hurtable != nil && b.in.Hurtable(id) {
+			look.hurt = b.hurtTexture(o.tex.id)
+		}
+		if b.in.EntityIcons {
+			// Seen from the front left above, as blocks are in a slot, and big; a wide model may
+			// leave its slot.
+			k := r3(min(1.5*o.ent.Scale, 4))
+			o.whole["display"] = map[string]any{"gui": map[string]any{"rotation": []float64{30, 45, 0}, "scale": []float64{k, k, k}}}
+		}
 		e := o.ent
-		e.Model = Namespace + ":entity/" + safe
+		if !b.in.PartsOnly || o.one || len(o.plan) == 0 {
+			item := map[string]any{"model": b.entityModel("entity/"+safe, o.whole, look)}
+			if b.in.EntityIcons {
+				item["oversized_in_gui"] = true
+			}
+			b.json("assets/"+Namespace+"/items/entity/"+safe+".json", item)
+			e.Model = Namespace + ":entity/" + safe
+		}
 		e.Name = b.lang["entity."+id+".name"]
 		if o.src != nil {
 			// One item definition for all of an entity's parts: the part is picked by the
 			// item's custom model data (its first float is the part's number). A definition
 			// per part would be one more file per part, and a zip pays about 200 bytes for a
 			// file before its content.
-			item := "entity/" + safe + "/parts"
-			entries := make([]any, 0, len(o.plan))
-			for i := range o.plan {
-				name := fmt.Sprintf("entity/%s/p%d", safe, i)
-				tintFaces(o.parts[i])
-				b.json("assets/"+Namespace+"/models/"+name+".json", o.parts[i])
-				entries = append(entries, map[string]any{"threshold": i, "model": tintedModel(Namespace + ":" + name)})
-				o.plan[i].Model, o.plan[i].Index = Namespace+":"+item, i
-			}
-			if len(entries) > 0 {
+			if o.one {
+				o.plan[0].Model = e.Model // its one part is the whole model
+			} else if len(o.plan) > 0 {
+				item := "entity/" + safe + "/parts"
+				entries := make([]any, 0, len(o.plan))
+				for i := range o.plan {
+					m := b.entityModel(fmt.Sprintf("entity/%s/p%d", safe, i), o.parts[i], look)
+					entries = append(entries, map[string]any{"threshold": i, "model": m})
+					o.plan[i].Model, o.plan[i].Index = Namespace+":"+item, i
+				}
 				b.json("assets/"+Namespace+"/items/"+item+".json", map[string]any{"model": map[string]any{
 					"type": "minecraft:range_dispatch", "property": "minecraft:custom_model_data", "index": 0, "entries": entries,
 				}})
@@ -302,7 +322,7 @@ func buildEntity(o *entityOut, lib *anim.Library, maxParts int, full bool) {
 	moves := false
 	defer func() {
 		if !moves { // nothing an animation moves: the whole model does
-			o.parts, o.plan, o.full = nil, nil, 0
+			o.parts, o.plan, o.full, o.one = nil, nil, 0, false
 		}
 	}()
 	sets := [][]anim.PartPlan{plan.Parts}
@@ -316,6 +336,86 @@ func buildEntity(o *entityOut, lib *anim.Library, maxParts int, full bool) {
 			o.full = len(o.plan) - before
 		}
 	}
+	if len(o.parts) == 1 && o.plan[0].Bone >= 0 {
+		o.onePart(g, plan.Ref[o.plan[0].Bone])
+	}
+}
+
+// onePart makes the whole model the entity's only part: the same cubes about the part's pivot,
+// which the whole's display puts where the reference pose ref has them. The two are then one file.
+func (o *entityOut) onePart(g *geometry, ref anim.Xform) {
+	w, _ := o.whole["elements"].([]any)
+	p, _ := o.parts[0]["elements"].([]any)
+	b := &g.bones[o.plan[0].Bone]
+	if len(w) != len(p) || ref.S[0] != ref.S[1] || ref.S[0] != ref.S[2] {
+		return
+	}
+	ps := anim.PoseOf(ref, [3]float64{-b.Pivot[0], b.Pivot[1], b.Pivot[2]}, o.plan[0].K)
+	o.ent.Scale, o.ent.Rotation = float64(ps.S[0]), ps.Q
+	for a := range 3 {
+		o.ent.Translation[a] = float64(ps.T[a])
+	}
+	o.whole, o.one = o.parts[0], true
+}
+
+// entityLook is how an entity's models are coloured: their texture, its red version ("" for an
+// entity that cannot be hurt) and whether they take a tint.
+type entityLook struct {
+	tex, hurt string
+	tint      bool
+}
+
+// entityShape is a model entityModel wrote.
+type entityShape struct {
+	name, tex, display string
+}
+
+// entityModel writes a model made by modelJSON under name and returns the item definition's entry
+// for it. Many entities are one shape in several colours, and parts of one are often alike: a
+// shape is written once, and the next model with it is a child of the first that only changes the
+// texture (or no file at all, if that is the same too).
+func (b *builder) entityModel(name string, model map[string]any, look entityLook) map[string]any {
+	if look.tint {
+		tintFaces(model)
+	}
+	els, _ := json.Marshal(model["elements"])
+	display := ""
+	if d, ok := model["display"]; ok {
+		j, _ := json.Marshal(d)
+		display = string(j)
+	}
+	sum := sha1.Sum(els)
+	first, ok := b.shapes[string(sum[:])]
+	switch {
+	case !ok:
+		if b.shapes == nil {
+			b.shapes = map[string]entityShape{}
+		}
+		b.shapes[string(sum[:])] = entityShape{name, look.tex, display}
+		b.json("assets/"+Namespace+"/models/"+name+".json", model)
+	case first.tex == look.tex && (display == "" || first.display == display):
+		name = first.name
+	default:
+		child := map[string]any{"parent": Namespace + ":" + first.name}
+		if first.tex != look.tex {
+			child["textures"] = map[string]string{"0": look.tex}
+		}
+		if display != "" && first.display != display {
+			child["display"] = model["display"]
+		}
+		b.json("assets/"+Namespace+"/models/"+name+".json", child)
+	}
+	if look.tint {
+		return tintedModel(Namespace + ":" + name)
+	}
+	m := map[string]any{"type": "minecraft:model", "model": Namespace + ":" + name}
+	if look.hurt == "" {
+		return m
+	}
+	b.json("assets/"+Namespace+"/models/"+name+"_hurt.json", map[string]any{
+		"parent": Namespace + ":" + name, "textures": map[string]string{"0": look.hurt}})
+	return map[string]any{"type": "minecraft:condition", "property": "minecraft:custom_model_data", "index": 0,
+		"on_true": map[string]any{"type": "minecraft:model", "model": Namespace + ":" + name + "_hurt"}, "on_false": m}
 }
 
 // partModels makes the models of a set of parts.
@@ -438,6 +538,34 @@ func tintFaces(model map[string]any) {
 			}
 		}
 	}
+}
+
+// hurtTexture is the texture tex (made by the converter) with red over every colour, "" if it
+// cannot be read.
+func (b *builder) hurtTexture(tex string) string {
+	ns, p, _ := strings.Cut(tex, ":")
+	file := "assets/" + ns + "/textures/" + p
+	if _, ok := b.files[file+"_hurt.png"]; ok {
+		return tex + "_hurt"
+	}
+	img, err := png.Decode(bytes.NewReader(b.files[file+".png"]))
+	if err != nil {
+		return ""
+	}
+	out := image.NewNRGBA(image.Rect(0, 0, img.Bounds().Dx(), img.Bounds().Dy()))
+	for y := range out.Rect.Dy() {
+		for x := range out.Rect.Dx() {
+			c := color.NRGBAModel.Convert(img.At(img.Bounds().Min.X+x, img.Bounds().Min.Y+y)).(color.NRGBA)
+			c.R, c.G, c.B = uint8(140+int(c.R)*45/100), uint8(int(c.G)*45/100), uint8(int(c.B)*45/100)
+			out.SetNRGBA(x, y, c)
+		}
+	}
+	var w bytes.Buffer
+	if (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&w, out) != nil {
+		return ""
+	}
+	b.files[file+"_hurt.png"] = smallPNG(w.Bytes())
+	return tex + "_hurt"
 }
 
 // tintedModel is an item definition's model entry for a tintable model.

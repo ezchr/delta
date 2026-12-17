@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"delta/core/internal/molang"
+	"github.com/ezchr/delta/bedrockpack/molang"
 )
 
 // PartPlan is one display of a model: the bone it moves with (-1: the model's root, which never

@@ -4,15 +4,15 @@ import (
 	"math"
 	"sync"
 
-	"delta/core/internal/javapack"
-	"delta/core/internal/molang"
+	"github.com/ezchr/delta/bedrockpack/javapack"
+	"github.com/ezchr/delta/bedrockpack/molang"
 
 	"github.com/ezchr/go-mcjava/latest"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
 
-// Custom actors with a vanilla shape (internal/javapack/vanillashapes.go): an add-on's own entity
+// Custom actors with a vanilla shape (bedrockpack/javapack/vanillashapes.go): an add-on's own entity
 // type whose client entity file names a geometry of the vanilla pack has no model to convert,
 // and is shown as the Java entity of that shape instead: a villager shape as a villager, a
 // humanoid shape as a mannequin (Java 1.21.9+: a player-shaped entity that is no player, so no

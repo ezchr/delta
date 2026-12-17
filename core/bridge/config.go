@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"delta/core/internal/anim"
+	"github.com/ezchr/delta/bedrockpack/anim"
 
 	jserver "github.com/ezchr/go-mcjava/server"
 	v776 "github.com/ezchr/go-mcjava/v776"

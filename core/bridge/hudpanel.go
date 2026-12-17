@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"delta/core/internal/javapack"
+	"github.com/ezchr/delta/bedrockpack/javapack"
 
 	"github.com/ezchr/go-mcjava/latest"
 	"github.com/google/uuid"

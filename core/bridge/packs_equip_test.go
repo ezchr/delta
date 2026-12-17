@@ -6,7 +6,7 @@ import (
 	jitem "github.com/ezchr/go-mcjava/item"
 	"github.com/ezchr/go-mcjava/wire"
 
-	"delta/core/internal/javapack"
+	"github.com/ezchr/delta/bedrockpack/javapack"
 )
 
 // TestPackItemEquippable checks that worn add-on armour gets minecraft:equippable with the pack

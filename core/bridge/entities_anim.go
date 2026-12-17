@@ -4,8 +4,8 @@ import (
 	"math"
 	"sort"
 
-	"delta/core/internal/anim"
-	"delta/core/internal/molang"
+	"github.com/ezchr/delta/bedrockpack/anim"
+	"github.com/ezchr/delta/bedrockpack/molang"
 
 	"github.com/df-mc/dragonfly/server/block/cube"
 	jitem "github.com/ezchr/go-mcjava/item"
@@ -17,10 +17,10 @@ import (
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
 
-// Animated custom mobs (entities_custom.go shows them; internal/anim evaluates the pack's
+// Animated custom mobs (entities_custom.go shows them; bedrockpack/anim evaluates the pack's
 // animations).
 //
-// An animated mob is drawn with one item_display per part of its model (internal/javapack
+// An animated mob is drawn with one item_display per part of its model (bedrockpack/javapack
 // decides the parts: at most anim.MaxParts). The parts ride the mob's own display, so the
 // client moves them with it and nothing has to be sent for a mob that only walks straight.
 // Each part's transformation (translation, left rotation, scale) is the pose of its bone,

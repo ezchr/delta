@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"delta/core/internal/molang"
+	"github.com/ezchr/delta/bedrockpack/molang"
 )
 
 // BoneDef is a geometry bone as the pack has it (Bedrock values).

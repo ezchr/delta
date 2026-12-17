@@ -173,6 +173,9 @@ func partPose(g Xform, piv [3]float64, k float64) PartPose {
 	}
 }
 
+// PoseOf is the pose of a part on its own: see partPose.
+func PoseOf(g Xform, piv [3]float64, k float64) PartPose { return partPose(g, piv, k) }
+
 // Near reports whether two poses are the same to the eye: less than a 50th of a pixel and a
 // 10th of a degree apart.
 func (a PartPose) Near(b PartPose) bool {

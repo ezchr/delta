@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"delta/core/internal/molang"
+	"github.com/ezchr/delta/bedrockpack/molang"
 )
 
 // Loop modes of an animation.

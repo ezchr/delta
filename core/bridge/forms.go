@@ -1,7 +1,7 @@
 package bridge
 
 import (
-	"delta/core/internal/javapack"
+	"github.com/ezchr/delta/bedrockpack/javapack"
 	"encoding/json"
 	"errors"
 	"math"

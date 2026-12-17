@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"delta/core/internal/javapack"
+	"github.com/ezchr/delta/bedrockpack/javapack"
 
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"

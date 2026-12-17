@@ -494,13 +494,13 @@ func modelJSON(els []element, tex string, texW, texH float64) map[string]any {
 			continue
 		}
 		el := map[string]any{
-			"from":  []float64{r4(e.from[0]), r4(e.from[1]), r4(e.from[2])},
-			"to":    []float64{r4(e.to[0]), r4(e.to[1]), r4(e.to[2])},
+			"from":  []float64{r3(e.from[0]), r3(e.from[1]), r3(e.from[2])},
+			"to":    []float64{r3(e.to[0]), r3(e.to[1]), r3(e.to[2])},
 			"faces": faces,
 		}
 		if e.rotated {
-			rot := map[string]any{"origin": []float64{r4(e.origin[0]), r4(e.origin[1]), r4(e.origin[2])}}
-			x, y, z := r4(e.rx), r4(e.ry), r4(e.rz)
+			rot := map[string]any{"origin": []float64{r3(e.origin[0]), r3(e.origin[1]), r3(e.origin[2])}}
+			x, y, z := r3(e.rx), r3(e.ry), r3(e.rz)
 			switch {
 			case y == 0 && z == 0:
 				rot["axis"], rot["angle"] = "x", x
@@ -516,10 +516,13 @@ func modelJSON(els []element, tex string, texW, texH float64) map[string]any {
 		list = append(list, el)
 	}
 	return map[string]any{
-		"textures": map[string]any{"0": tex, "particle": tex},
+		"textures": map[string]any{"0": tex, "particle": "#0"},
 		"elements": list,
 	}
 }
+
+// r3 rounds a model's coordinates and angles: a thousandth of a pixel is far below what is seen.
+func r3(v float64) float64 { return math.Round(v*1000) / 1000 }
 
 func r4(v float64) float64 { return math.Round(v*10000) / 10000 }
 

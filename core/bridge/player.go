@@ -2,7 +2,7 @@ package bridge
 
 import (
 	"context"
-	"delta/core/internal/javapack"
+	"github.com/ezchr/delta/bedrockpack/javapack"
 	"errors"
 	"fmt"
 	"github.com/google/uuid"

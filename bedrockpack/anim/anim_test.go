@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"delta/core/internal/molang"
+	"github.com/ezchr/delta/bedrockpack/molang"
 )
 
 func near(a, b, eps float64) bool { return math.Abs(a-b) <= eps }

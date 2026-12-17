@@ -5,8 +5,8 @@ import (
 	"math"
 	"testing"
 
-	"delta/core/internal/anim"
-	"delta/core/internal/javapack"
+	"github.com/ezchr/delta/bedrockpack/anim"
+	"github.com/ezchr/delta/bedrockpack/javapack"
 
 	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/version"

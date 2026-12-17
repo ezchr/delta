@@ -1,7 +1,7 @@
 package bridge
 
 import (
-	"delta/core/internal/javapack"
+	"github.com/ezchr/delta/bedrockpack/javapack"
 
 	jitem "github.com/ezchr/go-mcjava/item"
 	"github.com/ezchr/go-mcjava/latest"
@@ -10,7 +10,7 @@ import (
 )
 
 // Custom entities (actor types Java has no entity for) that the converted resource pack has a
-// model for (packs.go, internal/javapack) are shown as an item_display carrying that item model,
+// model for (packs.go, bedrockpack/javapack) are shown as an item_display carrying that item model,
 // with an interaction entity riding it as the hitbox (attacks and uses on it reach the actor:
 // p.ents.byJava has the hitbox too). The display is the actor's Java entity, so moves, removal,
 // names and riders go through the normal entity code; the display transformation puts the model
@@ -199,6 +199,11 @@ func (p *Player) sendModelData(e *entity, me *modelEntity, full bool) {
 		w.Float32(s)
 		w.Float32(s)
 		w.Float32(s)
+	}
+	if q := me.m.Rotation; q != ([4]float32{}) && p.dataHead(w, edDisplayLeftRotation) {
+		for _, v := range q {
+			w.Float32(v)
+		}
 	}
 	w.Byte(0xff)
 	p.send(latest.ClientboundPlaySetEntityData, w)

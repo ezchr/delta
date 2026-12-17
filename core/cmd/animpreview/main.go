@@ -35,10 +35,10 @@ import (
 	"strings"
 	"time"
 
-	"delta/core/internal/anim"
-	"delta/core/internal/javapack"
-	"delta/core/internal/molang"
 	"delta/packconv/render"
+	"github.com/ezchr/delta/bedrockpack/anim"
+	"github.com/ezchr/delta/bedrockpack/javapack"
+	"github.com/ezchr/delta/bedrockpack/molang"
 )
 
 var verbose = flag.Bool("v", false, "list the parts")
@@ -220,6 +220,7 @@ func (z zipFS) partModel(p anim.Part) string {
 	ns, path := split(p.Model)
 	var def struct {
 		Model struct {
+			Model   string // one model for every part
 			Entries []struct {
 				Threshold float64
 				Model     struct{ Model string }
@@ -229,7 +230,7 @@ func (z zipFS) partModel(p anim.Part) string {
 	if json.Unmarshal(z["assets/"+ns+"/items/"+path+".json"], &def) != nil {
 		fail(fmt.Errorf("no item definition %s", p.Model))
 	}
-	model := ""
+	model := def.Model.Model
 	for _, e := range def.Model.Entries {
 		if e.Threshold <= float64(p.Index) {
 			model = e.Model.Model
@@ -348,7 +349,7 @@ func sheet(packs []*javapack.Source, z zipFS, res *javapack.Result, id, preset s
 	geo, tex := bedrockEntity(packs, id)
 	if e.Anim == nil || geo == nil {
 		// Nothing to pose or nothing to compare with: the static model from three sides.
-		whole, err := render.LoadJavaModel(e.Model, z.model)
+		whole, err := render.LoadJavaModel(z.partModel(anim.Part{Model: e.Model}), z.model)
 		if err != nil {
 			fail(err)
 		}
@@ -399,13 +400,16 @@ func sheet(packs []*javapack.Source, z zipFS, res *javapack.Result, id, preset s
 		}
 		pq = append(pq, partQuads{p, m.Quads(z.texture)})
 	}
-	whole, err := render.LoadJavaModel(e.Model, z.model)
+	whole, err := render.LoadJavaModel(z.partModel(anim.Part{Model: e.Model}), z.model)
 	if err != nil {
 		fail(err)
 	}
-	sc := float32(e.Scale)
+	sc, wr := float32(e.Scale), anim.Ident
+	if q := e.Rotation; q != ([4]float32{}) {
+		wr = anim.QuatMat([4]float64{float64(q[0]), float64(q[1]), float64(q[2]), float64(q[3])})
+	}
 	wq := place(whole.Quads(z.texture), [3]float32{float32(e.Translation[0]), float32(e.Translation[1]), float32(e.Translation[2])},
-		anim.Ident, [3]float32{sc, sc, sc})
+		wr, [3]float32{sc, sc, sc})
 
 	sf, sr := full.NewState(1), rig.NewState(1)
 	sf.In, sr.In = in, in

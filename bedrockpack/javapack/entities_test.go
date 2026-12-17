@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"delta/core/internal/anim"
+	"github.com/ezchr/delta/bedrockpack/anim"
 )
 
 // AnimatedPack is a small pack with custom entities for tests:
@@ -75,7 +75,12 @@ func convertFiles(t *testing.T, files map[string][]byte, maxParts int) (*Result,
 	if err != nil {
 		t.Fatal(err)
 	}
-	zr, err := zip.NewReader(bytes.NewReader(res.Zip), int64(len(res.Zip)))
+	return res, unzipped(t, res.Zip)
+}
+
+func unzipped(t *testing.T, z []byte) map[string][]byte {
+	t.Helper()
+	zr, err := zip.NewReader(bytes.NewReader(z), int64(len(z)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,10 +90,11 @@ func convertFiles(t *testing.T, files map[string][]byte, maxParts int) (*Result,
 		out[f.Name], _ = io.ReadAll(rc)
 		rc.Close()
 	}
-	return res, out
+	return out
 }
 
 type javaModel struct {
+	Parent   string
 	Textures map[string]string `json:"textures"`
 	Elements []struct {
 		From, To [3]float64
@@ -135,6 +141,17 @@ func partModel(t *testing.T, files map[string][]byte, item string, index int) st
 	return model
 }
 
+// wholeModel is the model of an entity's own item definition.
+func wholeModel(t *testing.T, files map[string][]byte, item string) string {
+	t.Helper()
+	ns, p, _ := strings.Cut(item, ":")
+	var def struct{ Model struct{ Model string } }
+	if err := json.Unmarshal(files["assets/"+ns+"/items/"+p+".json"], &def); err != nil || def.Model.Model == "" {
+		t.Fatalf("item definition %s: %v", item, err)
+	}
+	return def.Model.Model
+}
+
 // checkModel checks what a Java 26 client insists on: elements inside -16..32, face UVs inside
 // the texture, a texture that is in the pack.
 func checkModel(t *testing.T, files map[string][]byte, id string) javaModel {
@@ -147,6 +164,18 @@ func checkModel(t *testing.T, files map[string][]byte, id string) javaModel {
 	var m javaModel
 	if err := json.Unmarshal(raw, &m); err != nil {
 		t.Fatalf("model %s: %v", id, err)
+	}
+	// A model may be a child that only changes the texture of one with the same shape.
+	for p := m.Parent; p != ""; {
+		ns, rel, _ := strings.Cut(p, ":")
+		var up javaModel
+		if err := json.Unmarshal(files["assets/"+ns+"/models/"+rel+".json"], &up); err != nil {
+			t.Fatalf("model %s: parent %s: %v", id, p, err)
+		}
+		if m.Textures["0"] == "" {
+			m.Textures = up.Textures
+		}
+		m.Elements, p = up.Elements, up.Parent
 	}
 	if len(m.Elements) == 0 {
 		t.Fatalf("model %s has no elements", id)
@@ -185,7 +214,7 @@ func TestAnimatedEntity(t *testing.T) {
 	if statue.Anim != nil || statue.Model == "" {
 		t.Fatalf("statue: %+v", statue)
 	}
-	checkModel(t, files, statue.Model)
+	checkModel(t, files, wholeModel(t, files, statue.Model))
 	// scripts.scale only: a rig for the scale, no parts.
 	sized := res.Entities["t:sized"]
 	if sized.Anim == nil || sized.Anim.Moves() || len(sized.Anim.Parts) != 0 {
@@ -204,7 +233,7 @@ func TestAnimatedEntity(t *testing.T) {
 	if n := len(w.Anim.Parts); n != anim.MaxParts || res.Stats.Parts != n {
 		t.Fatalf("walker has %d parts (stats %d), want the budget of %d", n, res.Stats.Parts, anim.MaxParts)
 	}
-	checkModel(t, files, w.Model)
+	checkModel(t, files, wholeModel(t, files, w.Model))
 	rig := w.Anim.Rig()
 	elements := 0
 	bones := map[string]anim.Part{}
@@ -264,5 +293,68 @@ func TestAnimatedEntity(t *testing.T) {
 	res3, _ := convertFiles(t, AnimatedPack(30), 0)
 	if res3.SHA1 != res.SHA1 {
 		t.Fatal("two conversions of the same pack differ")
+	}
+}
+
+// hurtPack is one shape in two colours, one of them animated in one part.
+func hurtPack(t *testing.T) *Source {
+	t.Helper()
+	geo := `{"minecraft:geometry":[{"description":{"identifier":"geometry.t","texture_width":16,"texture_height":16},
+		"bones":[{"name":"body","pivot":[0,8,0],"cubes":[{"origin":[-4,4,-4],"size":[8,8,8],"uv":[0,0]}]}]}]}`
+	ent := func(id, tex, extra string) []byte {
+		return []byte(`{"minecraft:client_entity":{"description":{"identifier":"t:` + id + `","textures":{"default":"textures/entity/` + tex + `"},
+			"geometry":{"default":"geometry.t"}` + extra + `}}}`)
+	}
+	z := zipOf(t, map[string][]byte{
+		"models/entity/t.geo.json":  []byte(geo),
+		"entity/a_red.entity.json":  ent("a_red", "red", ""),
+		"entity/b_blue.entity.json": ent("b_blue", "blue", ""),
+		"entity/c_spin.entity.json": ent("c_spin", "red", `,"animations":{"spin":"animation.t.spin"},"scripts":{"animate":["spin"]}`),
+		"animations/t.json": []byte(`{"animations":{"animation.t.spin":{"loop":true,"bones":{"body":{
+			"rotation":[0,"query.life_time*90",0]}}}}}`),
+		"textures/entity/red.png":  pngOf(t, 16, 16),
+		"textures/entity/blue.png": pngOf(t, 16, 16),
+	})
+	src, err := ReadSource(bytes.NewReader(z), int64(len(z)), "a", "1.0.0", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return src
+}
+
+func TestSharedShapesAndHurt(t *testing.T) {
+	res, err := Convert(&Input{Packs: []*Source{hurtPack(t)}, Hurtable: func(id string) bool { return id != "t:c_spin" }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := unzipped(t, res.Zip)
+	full, hurt := 0, 0
+	for n, d := range files {
+		if strings.Contains(n, "/models/") && strings.Contains(string(d), `"elements"`) {
+			full++
+		}
+		if strings.HasSuffix(n, "_hurt.json") {
+			hurt++
+			checkModel(t, files, "delta:"+strings.TrimSuffix(strings.TrimPrefix(n, "assets/delta/models/"), ".json"))
+		}
+	}
+	if full > 2 || hurt != 2 {
+		t.Fatalf("%d full models, %d hurt models", full, hurt)
+	}
+	if c := res.Entities["t:c_spin"]; !c.Anim.Moves() || c.Anim.Parts[0].Model != c.Model {
+		t.Fatalf("the animated one-part entity does not use its whole model: %+v", c)
+	}
+}
+
+func TestHandmadeFilesWin(t *testing.T) {
+	const item = "assets/delta/items/entity/t/b_blue.json"
+	own := []byte(`{"model":{"type":"minecraft:model","model":"pack:own"}}`)
+	res, err := Convert(&Input{Packs: []*Source{hurtPack(t)}, Files: map[string][]byte{item: own, "assets/pack/models/own.json": []byte("{}")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := unzipped(t, res.Zip)
+	if !bytes.Equal(files[item], own) || files["assets/pack/models/own.json"] == nil {
+		t.Fatalf("the converted file won: %s", files[item])
 	}
 }

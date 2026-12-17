@@ -22,7 +22,7 @@ import (
 	"time"
 
 	"delta/core/internal/blocks"
-	"delta/core/internal/javapack"
+	"github.com/ezchr/delta/bedrockpack/javapack"
 
 	jitem "github.com/ezchr/go-mcjava/item"
 	"github.com/ezchr/go-mcjava/latest"
@@ -34,7 +34,7 @@ import (
 
 // Resource packs: the Bedrock server's packs are downloaded (gophertunnel's ResourcePackChunkRequest
 // flow, cached on disk by UUID + version), decrypted and converted to one Java pack
-// (internal/javapack), which the Java client gets with resource_pack_push from a small HTTP
+// (bedrockpack/javapack), which the Java client gets with resource_pack_push from a small HTTP
 // server. Custom items get the pack's item models (item_model component, items.go), custom
 // blocks spare Java states (the palette), custom entities item_display models
 // (entities_custom.go).
@@ -317,6 +317,11 @@ func (p *Player) javaPackFor(conn *minecraft.Conn, gd minecraft.GameData, pal *b
 			}
 			in.Packs = append(in.Packs, src)
 		}
+		if n := entityFiles(in.Packs); n <= maxHurtModels {
+			in.Hurtable = func(string) bool { return true }
+		} else {
+			p.log.Info("many custom mobs: the hurt flash is a tint, not red models", "mobs", n)
+		}
 		in.Description = "Bedrock: " + strings.Join(names, ", ")
 		if len(in.Description) > 200 {
 			in.Description = in.Description[:200]
@@ -381,6 +386,20 @@ func (p *Player) javaPackFor(conn *minecraft.Conn, gd minecraft.GameData, pal *b
 		pal.SetCustomJava(name, b.state[slot], b.slots[slot].Solid)
 	}
 	return &javaPack{packBuild: b, required: info.required}
+}
+
+// maxHurtModels is the most custom mobs that get a second, red set of models for the hurt flash
+// (javapack.Input.Hurtable): it doubles the models a client loads, so the packs with hundreds of mobs
+// keep the tint, which costs nothing but turns blue mobs nearly black.
+const maxHurtModels = 250
+
+// entityFiles is how many client entity files the packs have.
+func entityFiles(packs []*javapack.Source) int {
+	n := 0
+	for _, s := range packs {
+		n += len(s.Files("entity/"))
+	}
+	return n
 }
 
 // convertSafe is javapack.Convert with a panic (a pack shaped in a way the converter did not

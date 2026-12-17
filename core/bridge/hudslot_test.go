@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"delta/core/internal/javapack"
+	"github.com/ezchr/delta/bedrockpack/javapack"
 )
 
 func TestSlotTextFillerCells(t *testing.T) {
