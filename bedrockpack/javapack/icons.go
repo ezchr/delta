@@ -203,7 +203,17 @@ func iconKey(p string) string {
 // vanillaIcon is the glyph of one of the game's own textures by its Bedrock path (an iconKey).
 func vanillaIcon(key string) (string, rune, bool) {
 	var file string
-	if rel, ok := strings.CutPrefix(key, "textures/items/"); ok {
+	if item, ok := strings.CutPrefix(key, "java/"); ok {
+		// A Java item by name (an item renderer's item): its item picture, else its block's.
+		idx := vanillaIconIndex()
+		for _, f := range []string{"item/" + item, "block/" + item, "block/" + item + "_side",
+			"block/" + item + "_front", "block/" + item + "_top", "block/" + strings.TrimSuffix(item, "_block")} {
+			if _, ok := idx[f]; ok {
+				file = f
+				break
+			}
+		}
+	} else if rel, ok := strings.CutPrefix(key, "textures/items/"); ok {
 		file, _ = javaTextureFor("item", rel)
 	} else if rel, ok := strings.CutPrefix(key, "textures/blocks/"); ok {
 		file, _ = javaTextureFor("block", rel)

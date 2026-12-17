@@ -168,7 +168,7 @@ func (ab *atlasBuilder) add(img *image.NRGBA) (glyphRef, bool) {
 // drawScreens builds the atlas and its fonts when a pack has screens for forms.
 func (b *builder) drawScreens() {
 	lib := loadUILibOn(b.in.GameUI, b.in.Packs)
-	if lib.root == "" || !hasOwnScreens(lib) {
+	if (lib.root == "" || !hasOwnScreens(lib)) && lib.npc == nil {
 		return
 	}
 	ab := &atlasBuilder{next: spaceBase + 32, glyphs: map[[2]int][]*uiGlyph{}, byHash: map[string]glyphRef{}}
@@ -398,9 +398,10 @@ func seenImageSizes(lib *uiLib) map[string]map[[2]int]bool {
 		return seen // no game pack: the packs' own pictures are all made
 	}
 	for _, text := range uiScreenTexts(lib, 128) {
-		for _, asText := range []bool{false, true} {
+		for _, kind := range []int{0, 1, 2} {
+			asText := kind != 0
 			for _, sc := range []float64{1} {
-				d := &DrawData{Title: text, Toggles: map[string]bool{}, Scroll: map[string]int{},
+				d := &DrawData{NPC: kind == 2, Title: text, Toggles: map[string]bool{}, Scroll: map[string]int{},
 					Buttons: []FormButtonIn{{Text: "a"}, {Text: "b"}, {Text: "c"}}}
 				if asText {
 					d.Title, d.Body = "", text

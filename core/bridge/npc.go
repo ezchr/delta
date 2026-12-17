@@ -207,6 +207,9 @@ func shownName(e *entity, m protocol.EntityMetadata) string {
 // showNPCDialog sends the open dialogue as a multi_action dialog.
 func (p *Player) showNPCDialog() {
 	n := &p.npc
+	if p.showDrawnNPC() {
+		return // the pack's own NPC screen, drawn (forms_drawn.go)
+	}
 	w := p.pk()
 	w.VarInt(0) // a dialog given inline
 	w.Byte(text.TagCompound)
@@ -263,6 +266,15 @@ func (p *Player) npcClicked(payload []byte) {
 	if button < 0 || int(button) >= len(n.buttons) {
 		p.log.Debug("npc dialogue closed", "npc", n.uniq)
 		p.npcEnd(true)
+		return
+	}
+	p.npcButton(button)
+}
+
+// npcButton runs the open dialogue's button (a link is shown in chat) and waits for the server.
+func (p *Player) npcButton(button int32) {
+	n := &p.npc
+	if !n.open || !n.waitUntil.IsZero() || button < 0 || int(button) >= len(n.buttons) {
 		return
 	}
 	b := n.buttons[button]

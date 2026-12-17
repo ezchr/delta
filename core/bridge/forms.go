@@ -498,6 +498,11 @@ func (p *Player) formClicked(payload []byte) {
 	button, _ := vals["b"].(int32)
 	fs := &p.win.forms
 	f, ok := fs.open[uint32(fid)]
+	if !ok && p.drawn.npc && p.drawn.shown && uint32(fid) == p.drawn.form {
+		p.drawn.shown = false
+		p.npcEnd(true) // a drawn NPC dialogue closed
+		return
+	}
 	if !ok || p.rem == nil {
 		return
 	}

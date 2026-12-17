@@ -36,6 +36,9 @@ type uiLib struct {
 	textures map[string]*uiTexture
 	// root is the control a form of type "form" is shown with.
 	root string
+	// npc is the NPC dialogue screen (npc_interact.npc_screen) when a pack changes it: its
+	// content and the controls the pack puts in it, as one control; nil otherwise.
+	npc map[string]any
 	// game names the controls of the game's own server_form.json (uiGameServerForm) that no
 	// pack changed.
 	game map[string]bool
@@ -62,6 +65,14 @@ func loadUILibOn(game *Source, packs []*Source) *uiLib {
 	for name, def := range uiGameServerForm {
 		full := "server_form." + name
 		lib.defs[full], lib.keys[full], lib.ns[full], lib.game[full] = def, name, "server_form", true
+	}
+	// The variables the engine sets for every screen (generateGlobalVars): a PC with mouse
+	// and keyboard.
+	for k, v := range map[string]any{"$touch": false, "$gamepad": false, "$pocket_edition": false,
+		"$desktop_screen": true, "$win10_edition": true, "$education_edition": false, "$is_holographic": false,
+		"$is_ios": false, "$is_android": false, "$is_ps4": false, "$is_xboxone": false, "$is_nx": false,
+		"$is_pregame": false, "$is_worldbuilder": false} {
+		lib.vars[k] = v
 	}
 	all := packs
 	if game != nil {
@@ -185,6 +196,7 @@ func loadUILibOn(game *Source, packs []*Source) *uiLib {
 	// control by its type (the game's own shape), the control the factory makes of a
 	// "long_form" is the screen, drawn only when a pack has it; else the content is, the game's
 	// form inside it left out where the pack draws over it.
+	lib.npc = npcScreen(lib)
 	content := "server_form.main_screen_content"
 	if tps, _ := lib.resolved("server_form.third_party_server_screen", 0); tps != nil {
 		if sc, ok := tps["$screen_content"].(string); ok && sc != "" {
@@ -208,6 +220,39 @@ func loadUILibOn(game *Source, packs []*Source) *uiLib {
 		lib.root = ""
 	}
 	return lib
+}
+
+// npcScreen is the NPC dialogue screen as one panel (the screen's $screen_content and its own
+// controls), when a server's pack defines or changes any control of npc_interact.
+func npcScreen(lib *uiLib) map[string]any {
+	changed := false
+	for full := range lib.defs {
+		if strings.HasPrefix(full, "npc_interact.") && !lib.game[full] {
+			changed = true
+			break
+		}
+	}
+	if !changed {
+		return nil
+	}
+	scr, _ := lib.resolved("npc_interact.npc_screen", 0)
+	if scr == nil {
+		return nil
+	}
+	var controls []any
+	if sc, ok := scr["$screen_content"].(string); ok && sc != "" {
+		controls = append(controls, map[string]any{"npc_content@" + lib.fullName("npc_interact", strings.TrimPrefix(sc, "@")): map[string]any{}})
+	}
+	if cs, ok := scr["controls"].([]any); ok {
+		controls = append(controls, cs...)
+	}
+	out := map[string]any{"type": "panel", "controls": controls}
+	for k, v := range scr {
+		if strings.HasPrefix(k, "$") {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 // uiOnlyFactory reports whether a control's children are only a factory with control_ids,
@@ -329,6 +374,9 @@ type DrawData struct {
 	// ItemTexture gives the picture (a texture path) of the item an item renderer shows, from
 	// its #item_id_aux (network id * 65536 + aux); nil or "": the renderer draws nothing.
 	ItemTexture func(idAux int) string
+	// NPC lays out the packs' NPC dialogue screen (npc_interact) instead of the form screen:
+	// Title is the NPC's name, Body the dialogue text, Buttons the NPC's buttons.
+	NPC bool
 }
 
 // DrawList is a screen laid out: what to draw, back to front, and where clicks go. Coordinates
@@ -412,6 +460,8 @@ type uiBuild struct {
 	gameForm bool
 	// gameContent: the game's own form content (a control of its server_form.json) shows.
 	gameContent bool
+	// inEdit counts the text boxes being built: their place holders are left out.
+	inEdit int
 	// aux is the #item_id_aux of the nearest control above that has one (an item slot).
 	aux string
 	// origin is whether the control inst builds comes from the game's own pack.
@@ -497,16 +547,28 @@ func (b *uiBuild) small() int {
 }
 
 func (lib *uiLib) layoutAt(d *DrawData, scale float64) (dl *DrawList, ok bool) {
-	if lib == nil || lib.root == "" {
+	if lib == nil || (lib.root == "" && !d.NPC) || (d.NPC && lib.npc == nil) {
 		return nil, false
 	}
 	b := &uiBuild{lib: lib, data: d, toggles: map[string]*uiInst{}, scale: scale,
-		globals: map[string]string{"#title_text": d.Title, "#form_text": d.Body}}
-	def, miss := lib.resolved(lib.root, 0)
-	if miss != "" {
-		return nil, false
+		globals: map[string]string{"#title_text": d.Title, "#form_text": d.Body, "#gamepad_helper_visible": "false"}}
+	var def map[string]any
+	if d.NPC {
+		// The player's (student's) view of the dialogue: its text, the NPC's name, its buttons.
+		def = lib.npc
+		for k, v := range map[string]string{"#dialogtext": d.Body, "#npc_name": d.Title,
+			"#student_view_visible": "true", "#teacher_view_visible": "false", "#student_button_visible": "true",
+			"#basic_visible": "false", "#advanced_visible": "false"} {
+			b.globals[k] = v
+		}
+	} else {
+		var miss string
+		def, miss = lib.resolved(lib.root, 0)
+		if miss != "" {
+			return nil, false
+		}
+		b.origin = lib.game[lib.root]
 	}
-	b.origin = lib.game[lib.root]
 	root := b.inst("root", "root", def, lib.vars, -1, 0)
 	if root == nil || len(b.missing) > 0 {
 		dl := &DrawList{Missing: b.missing}
@@ -560,6 +622,12 @@ func uiDropBackdrops(dl *DrawList) {
 			dl.Images[i].W, dl.Images[i].H = 0, 0 // kept for the indexes, drawn as nothing
 		}
 	}
+}
+
+// uiButtonCollection reports whether a collection is the screen's buttons: a form's, or an NPC
+// dialogue's (its student view).
+func uiButtonCollection(name string) bool {
+	return name == "form_buttons" || name == "student_buttons_collection"
 }
 
 // uiCovers reports whether a screen's own pictures are a screen of their own: at least a
@@ -654,6 +722,14 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 		return n
 	}
 	// The game's toggle and scrolling panel, which screens use by name.
+	if n.typ == "scroll_view" {
+		// The inside of the game's scrolling panel: its content, scrolled by the bridge.
+		if _, ok := vars["$scrolling_content"]; ok {
+			n.typ = "jk_scroll"
+		} else {
+			return n
+		}
+	}
 	if n.typ == "" {
 		if _, ok := vars["$scrolling_content"]; ok {
 			n.typ = "jk_scroll"
@@ -724,9 +800,17 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 			}
 		}
 		return n
-	case "panel", "stack_panel", "collection_panel", "grid", "button", "input_panel", "screen", "factory", "":
+	case "panel", "stack_panel", "collection_panel", "grid", "button", "input_panel", "screen", "factory", "edit_box", "":
 	default:
 		b.miss("control type " + n.typ)
+		return n
+	}
+	if n.typ == "edit_box" {
+		// A text box shows its text (an NPC dialogue's, read only); its place holder is for
+		// an empty box.
+		b.inEdit++
+		b.kids(n, depth, nil)
+		b.inEdit--
 		return n
 	}
 	if n.typ == "button" {
@@ -753,7 +837,7 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 				// The control for the kind of thing made: a form's button (its elements are
 				// buttons here), else the form's control by its type.
 				kind := "long_form"
-				if cn, _ := b.val(n, "collection_name").(string); cn == "form_buttons" {
+				if cn, _ := b.val(n, "collection_name").(string); uiButtonCollection(cn) {
 					kind = "button"
 				}
 				ref, _ = ids[kind].(string)
@@ -763,7 +847,7 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 		count := -1
 		if s, ok := n.props["#collection_length"]; ok {
 			count, _ = strconv.Atoi(strings.TrimSpace(s))
-		} else if cn, _ := b.val(n, "collection_name").(string); cn == "form_buttons" {
+		} else if cn, _ := b.val(n, "collection_name").(string); uiButtonCollection(cn) {
 			count = len(b.data.Buttons)
 		} else if f["control_name"] == nil && ref != "" {
 			// The factory of the form's control by its type: it makes the one control.
@@ -883,7 +967,7 @@ func (b *uiBuild) kids(n *uiInst, depth int, skip map[string]bool) {
 					game, gref = b.gameDef(ref), ref
 				}
 			}
-			if def == nil || skip[name] {
+			if def == nil || skip[name] || (b.inEdit > 0 && name == "place_holder") {
 				continue
 			}
 			if c := b.from(gref, game, func() *uiInst { return b.inst(name, n.key+"/"+name, def, n.vars, n.coll, depth+1) }); c != nil {
@@ -969,20 +1053,32 @@ func (b *uiBuild) bind(n *uiInst) {
 				n.props[override] = v
 			}
 		case "collection":
-			if get("binding_collection_name") != "form_buttons" || n.coll < 0 || n.coll >= len(b.data.Buttons) {
-				if name == "#form_button_text" || name == "#form_button_texture" {
+			if !uiButtonCollection(get("binding_collection_name")) || n.coll < 0 || n.coll >= len(b.data.Buttons) {
+				if name == "#form_button_text" || name == "#form_button_texture" || name == "#student_button_text" {
 					n.props[override] = ""
 				}
 				continue
 			}
 			btn := b.data.Buttons[n.coll]
 			switch name {
-			case "#form_button_text":
+			case "#form_button_text", "#student_button_text":
 				n.props[override] = btn.Text
 			case "#form_button_texture":
 				n.props[override] = btn.Image
 			case "#form_button_texture_file_system":
 				n.props[override] = "InUserPackage"
+			default:
+				// An NPC button's details (a command button: not a link), or an expression of
+				// them ("(not #is_url_button)").
+				vals := map[string]string{"#is_url_button": "false", "#is_url_action": "false",
+					"#student_button_text": btn.Text, "#form_button_text": btn.Text}
+				if v, ok := vals[name]; ok {
+					n.props[override] = v
+				} else if strings.HasPrefix(strings.TrimSpace(name), "(") {
+					if v, err := evalUI(name, vals); err == nil {
+						n.props[override] = v.str()
+					}
+				}
 			}
 		case "view":
 			src, target := get("source_property_name"), get("target_property_name")
@@ -1462,7 +1558,7 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 			}
 			h := DrawHit{X: round(n.x), Y: round(n.y), W: round(n.w), H: round(n.h), Button: -1}
 			switch {
-			case pressed == "button.form_button_click" && n.coll >= 0:
+			case (pressed == "button.form_button_click" || pressed == "button.student_button") && n.coll >= 0:
 				h.Button = n.coll
 			case pressed == "button.menu_exit" || pressed == "button.menu_cancel" || pressed == "button.menu_close":
 				h.Button = HitClose

@@ -70,6 +70,7 @@ type drawnState struct {
 	data  *javapack.DrawData
 	hits  []javapack.DrawHit
 	title string
+	npc   bool // an NPC dialogue drawn (npc.go), not a form
 }
 
 // showDrawnForm draws the form if the pack has a screen for it. p.mu is held.
@@ -243,11 +244,19 @@ func (p *Player) drawnClicked(f uint32, a int) {
 		d.data.Scroll[h.Key] = max(0, d.data.Scroll[h.Key]+h.Arg*5*9) // whole lines: the pictures' bands stay as cut
 		p.redrawDrawn()
 	case javapack.HitClose:
-		p.answerDrawn(f, -2)
 		d.shown = false
+		if d.npc {
+			p.npcEnd(true)
+			return
+		}
+		p.answerDrawn(f, -2)
 		p.send(latest.ClientboundPlayClearDialog, p.pk())
 	default:
 		if h.Button < 0 {
+			return
+		}
+		if d.npc {
+			p.npcButton(int32(h.Button)) // the NPC dialogue waits for the server (npc.go)
 			return
 		}
 		p.answerDrawn(f, int32(h.Button))
@@ -268,10 +277,12 @@ func (p *Player) redrawDrawn() {
 	if jp == nil || jp.res == nil || jp.res.Draw == nil {
 		return
 	}
-	if _, ok := p.win.forms.open[p.drawn.form]; !ok {
+	if _, ok := p.win.forms.open[p.drawn.form]; !ok && !p.drawn.npc {
 		return
 	}
+	npc := p.drawn.npc
 	p.drawForm(p.drawn.form, p.drawn.data, jp.res.Draw)
+	p.drawn.npc = npc
 }
 
 // answerDrawn answers the form with a button (-2: closed).
@@ -291,11 +302,43 @@ func (p *Player) answerDrawn(fid uint32, button int32) {
 }
 
 // itemTexture is the Bedrock picture of a server item for a drawn item renderer: by the
-// item's name, its textures/items or textures/blocks picture (the form icons know both).
+// item's Java counterpart.
 func (p *Player) itemTexture(idAux int) string {
-	name := strings.TrimPrefix(p.itemName(int32(idAux/65536)), "minecraft:")
+	name := p.itemName(int32(idAux / 65536))
 	if name == "" {
 		return ""
 	}
-	return "textures/items/" + name
+	// The item's Java counterpart (the bridge's item mapping, so renamed and block items too),
+	// drawn with the client's own item or block picture.
+	if j := javaItemName(name, int16(idAux%65536), ""); j != "" {
+		return "java/" + strings.TrimPrefix(j, "minecraft:")
+	}
+	return "textures/items/" + strings.TrimPrefix(name, "minecraft:")
+}
+
+// npcDrawBase keeps a drawn NPC dialogue's click ids apart from forms' (form ids count up from 0).
+const npcDrawBase = 1 << 30
+
+// showDrawnNPC draws the open NPC dialogue with the pack's own NPC screen (npc_interact), when
+// the pack changes it. p.mu is held.
+func (p *Player) showDrawnNPC() bool {
+	if !formDrawOn || p.packs.failed {
+		return false
+	}
+	jp := p.packFor()
+	if jp == nil || jp.res == nil || jp.res.Draw == nil {
+		return false
+	}
+	n := &p.npc
+	data := &javapack.DrawData{NPC: true, Title: n.title, Body: n.body, Small: p.settings().menuSmall(),
+		ItemTexture: p.itemTexture, Toggles: map[string]bool{}, Scroll: map[string]int{}}
+	for _, b := range n.buttons {
+		data.Buttons = append(data.Buttons, javapack.FormButtonIn{Text: b.label})
+	}
+	p.drawn.seq++
+	if !p.drawForm(uint32(npcDrawBase+n.id&0xFFFFFF), data, jp.res.Draw) {
+		return false
+	}
+	p.drawn.npc = true
+	return true
 }
