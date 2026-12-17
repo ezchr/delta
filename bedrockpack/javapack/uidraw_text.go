@@ -35,8 +35,20 @@ func glyphKnown(r rune) bool { _, ok := uiWidths()[r]; return ok }
 // uniGlyph reports whether r is a symbol drawn with the client's unifont (not shifted).
 func uniGlyph(r rune) bool { _, ok := uiUniWidths()[r]; return ok && !glyphKnown(r) }
 
-func runeAdvance(r rune, bold bool) int {
+// smallText is the small text's size against the client's (the fonts delta:us*, 6 pixels tall).
+const smallText = 0.75
+
+// smallLineHeight is the distance between the lines of a label in small text.
+const smallLineHeight = 8
+
+// smallAdvance is what the client makes of an advance a of the 8 pixel text at 6 pixels.
+func smallAdvance(a int) int { return int(0.5+float64(a-1)*smallText) + 1 }
+
+func runeAdvance(r rune, bold, small bool) int {
 	w, ok := uiWidths()[r]
+	if ok && small {
+		w = smallAdvance(w)
+	}
 	if !ok {
 		w, ok = uiUniWidths()[r]
 	}
@@ -51,7 +63,7 @@ func runeAdvance(r rune, bold bool) int {
 }
 
 // textWidth is the width of a text with § codes.
-func textWidth(s string) int {
+func textWidth(s string, small bool) int {
 	w, bold := 0, false
 	rs := []rune(s)
 	for i := 0; i < len(rs); i++ {
@@ -65,17 +77,17 @@ func textWidth(s string) int {
 			i++
 			continue
 		}
-		w += runeAdvance(rs[i], bold)
+		w += runeAdvance(rs[i], bold, small)
 	}
 	return w
 }
 
 // wrapText cuts a label's text into lines no wider than w (w < 1: only at line breaks). The
 // formatting in force at a cut goes on with the next line.
-func wrapText(s string, w float64) []string {
+func wrapText(s string, w float64, small bool) []string {
 	var out []string
 	for _, para := range strings.Split(s, "\n") {
-		if w < 1 || textWidth(para) <= int(w+0.5) {
+		if w < 1 || textWidth(para, small) <= int(w+0.5) {
 			out = append(out, para)
 			continue
 		}
@@ -86,7 +98,7 @@ func wrapText(s string, w float64) []string {
 			if line != "" {
 				try = line + " " + word
 			}
-			if textWidth(try) <= int(w+0.5) || line == "" {
+			if textWidth(try, small) <= int(w+0.5) || line == "" {
 				line = try
 				continue
 			}
@@ -122,13 +134,17 @@ func lastFormat(s string) string {
 
 // labelSize is the size of a label's text: its widest line and its lines' height, wrapped at w
 // when w > 0.
-func labelSize(s string, w float64) (float64, float64) {
-	lines := wrapText(s, w)
+func labelSize(s string, w float64, small bool) (float64, float64) {
+	lines := wrapText(s, w, small)
 	mw := 0
 	for _, l := range lines {
-		mw = max(mw, textWidth(l))
+		mw = max(mw, textWidth(l, small))
 	}
-	return float64(mw), float64(len(lines) * lineHeight)
+	lh := lineHeight
+	if small {
+		lh = smallLineHeight
+	}
+	return float64(mw), float64(len(lines) * lh)
 }
 
 // TextRun is a piece of text of one style.
@@ -158,11 +174,11 @@ func textRuns(s string, base uint32) []TextRun {
 	flush := func() {
 		if sb.Len() > 0 {
 			cur.Text = sb.String()
-			cur.Width = textWidth(cur.Text)
+			cur.Width = textWidth(cur.Text, false)
 			if cur.Bold {
 				cur.Width = 0
 				for _, r := range cur.Text {
-					cur.Width += runeAdvance(r, true)
+					cur.Width += runeAdvance(r, true, false)
 				}
 			}
 			out = append(out, cur)

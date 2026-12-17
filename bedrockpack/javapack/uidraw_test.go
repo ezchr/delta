@@ -146,8 +146,12 @@ func newFontSim(t *testing.T, files map[string][]byte) *fontSim {
 		imgs[key] = n
 		return n
 	}
-	for dy := 0; dy <= uiMaxDY; dy++ {
-		name := UIFont(dy)
+	for i := 0; i <= 2*uiMaxDY+1; i++ {
+		dy, name, file := i, UIFont(i), "ui"
+		if i > uiMaxDY {
+			dy = i - uiMaxDY - 1
+			name, file = SmallFont(dy), "us"
+		}
 		var def struct {
 			Providers []struct {
 				Type     string
@@ -158,7 +162,7 @@ func newFontSim(t *testing.T, files map[string][]byte) *fontSim {
 				Advances map[string]float64
 			}
 		}
-		json.Unmarshal(files["assets/"+Namespace+"/font/ui"+itoa(dy)+".json"], &def)
+		json.Unmarshal(files["assets/"+Namespace+"/font/"+file+itoa(dy)+".json"], &def)
 		m := map[rune]simGlyph{}
 		for _, p := range def.Providers {
 			if p.Type == "space" {

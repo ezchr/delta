@@ -284,6 +284,7 @@ type DrawText struct {
 	Color   [3]float64
 	Shadow  bool
 	Align   int // 0 left, 1 center, 2 right
+	Small   bool // in the small text (delta:us*)
 }
 
 // DrawHit is a click area: Button is the form's button number, or one of the Hit* actions.
@@ -364,6 +365,9 @@ func SmallScale(w int) float64 {
 	}
 	return smallScales[0]
 }
+
+// small reports whether the layout uses the small text.
+func (b *uiBuild) small() bool { return b.scale < 1 }
 
 func (lib *uiLib) layoutAt(d *DrawData, scale float64) (dl *DrawList, ok bool) {
 	if lib == nil || lib.root == "" {
@@ -830,7 +834,7 @@ func (b *uiBuild) size(n *uiInst, pw, ph float64) {
 	}
 	tw, th := 0.0, 0.0
 	if n.typ == "label" {
-		tw, th = labelSize(b.labelText(n), -1)
+		tw, th = labelSize(b.labelText(n), -1, b.small())
 	}
 	kidsW := func() float64 { return b.extent(n, 0, pw, ph) }
 	kidsH := func() float64 { return b.extent(n, 1, pw, ph) }
@@ -845,7 +849,7 @@ func (b *uiBuild) size(n *uiInst, pw, ph float64) {
 	n.w = w
 	if n.typ == "label" {
 		if s, ok := sy.(string); ok && (s == "default" || strings.HasSuffix(s, "%c")) {
-			_, th = labelSize(b.labelText(n), w)
+			_, th = labelSize(b.labelText(n), w, b.small())
 			defH = th
 		}
 	}
@@ -1140,13 +1144,17 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 		case "right":
 			align = 2
 		}
-		lines := wrapText(t, n.w)
+		lines := wrapText(t, n.w, b.small())
+		lh := float64(lineHeight)
+		if b.small() {
+			lh = smallLineHeight
+		}
 		for i, line := range lines {
-			y := n.y + float64(i)*lineHeight
+			y := n.y + float64(i)*lh
 			if !inClip(y, 8) {
 				continue
 			}
-			out.Texts = append(out.Texts, DrawText{X: round(n.x), Y: round(y), W: round(n.w), Text: line, Color: col, Shadow: shadow, Align: align})
+			out.Texts = append(out.Texts, DrawText{X: round(n.x), Y: round(y), W: round(n.w), Text: line, Color: col, Shadow: shadow, Align: align, Small: b.small()})
 			*acc = append(*acc, uiDraw{layer, len(*acc), -len(out.Texts)})
 		}
 		return

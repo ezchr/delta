@@ -57,11 +57,16 @@ const (
 	uiMaxDY   = 17
 	uiRow     = 9
 	uiFont    = Namespace + ":ui"
+	smallFont = Namespace + ":us"
 	spaceBase = 0xE000 // +2^i at spaceBase+i, -2^i at spaceBase+16+i
 )
 
 // UIFont is the font of the glyphs dy pixels below a line's top.
 func UIFont(dy int) string { return uiFont + strconv.Itoa(dy) }
+
+// SmallFont is the small text (6 pixels tall) of delta:ui<dy>'s line: delta:us<dy>. Its glyphs
+// sit one pixel lower than the big text's at the same dy.
+func SmallFont(dy int) string { return smallFont + strconv.Itoa(dy) }
 
 type glyphRef struct {
 	r       rune
@@ -526,6 +531,14 @@ func (b *builder) writeUIFonts(ab *atlasBuilder, at *DrawAtlas) {
 		ps = append(ps, provider{Type: "reference", ID: "minecraft:include/unifont"})
 		data, _ := json.Marshal(map[string]any{"providers": ps})
 		b.files["assets/"+Namespace+"/font/ui"+strconv.Itoa(dy)+".json"] = data
+
+		small := []provider{{Type: "space", Advances: map[string]float64{" ": float64(smallAdvance(4))}}}
+		for i, f := range []string{"minecraft:font/ascii.png", "minecraft:font/nonlatin_european.png"} {
+			small = append(small, provider{Type: "bitmap", File: f, Height: 6, Ascent: ascent(6 - dy), Chars: uiFontRows[i]})
+		}
+		small = append(small, provider{Type: "reference", ID: "minecraft:include/unifont"})
+		data, _ = json.Marshal(map[string]any{"providers": small})
+		b.files["assets/"+Namespace+"/font/us"+strconv.Itoa(dy)+".json"] = data
 	}
 }
 
