@@ -50,6 +50,7 @@ type uiEmit struct {
 	small              int // text size: textSmall is a font delta:us*, textLarge delta:ul*
 	minDY              int
 	h                  int // pixels high (0: a line)
+	uni                bool // unifont symbols: the client may give them other widths
 	// font: a glyph of a font of its own (a game icon), drawn where its font puts it.
 	font string
 }
@@ -322,7 +323,7 @@ func textEmits(t DrawText, order int) []*uiEmit {
 			text: r.Text, advance: r.Width, color: r.Color, bold: r.Bold, italic: r.Italic, isText: true, minDY: -1, small: t.Size, shadow: t.Shadow}
 		if r.Uni { // on the nearest line, where the unifont puts it
 			e.row = (t.Y + uiRow/2) / uiRow
-			e.dy, e.bottom, e.font = 0, e.row, UIFont(0)
+			e.dy, e.bottom, e.font, e.uni = 0, e.row, UIFont(0), true
 		}
 		out = append(out, e)
 		x += r.Width
@@ -461,6 +462,9 @@ func (a *DrawAtlas) line(row, width int, es []*uiEmit, hits []DrawHit) []DrawRun
 	lineWidth := width + 1
 	move(-width)
 	cursor := 0
+	// Unifont symbols last: a client whose unifont gives one another width then moves only what
+	// comes after it on the line, which is nothing.
+	sort.SliceStable(es, func(i, j int) bool { return !es[i].uni && es[j].uni })
 	for _, e := range es {
 		if e.font != "" {
 			move(e.x - cursor)

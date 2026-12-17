@@ -63,6 +63,9 @@ func setGameUI(dir string, log *slog.Logger) {
 	gameUI.src = src
 }
 
+// drawnSlack is how much wider than its lines a drawn dialog is.
+const drawnSlack = 16
+
 // drawAction prefixes the id of a drawn dialog's click events: delta:fd/<form>/<area>.
 const drawAction = ProductName + ":fd/"
 
@@ -156,8 +159,10 @@ func (p *Player) drawForm(id uint32, data *javapack.DrawData, atlas *javapack.Dr
 	text.StringTag(w, "type", "minecraft:plain_message")
 	text.Key(w, text.TagCompound, "contents")
 	writeDrawnLines(w, c, id)
-	// The text area is the width less 4 pixels each side; one more for the last glyph's spacing.
-	text.IntTag(w, "width", int32(min(1024, c.Width+9)))
+	// The text area is the width less 4 pixels each side; one more for the last glyph's spacing,
+	// and room for unifont symbols the client draws wider than measured (a line that does not fit
+	// wraps and tears the screen apart).
+	text.IntTag(w, "width", int32(min(1024, c.Width+9+drawnSlack)))
 	w.Byte(text.TagEnd)
 	text.Key(w, text.TagCompound, "action")
 	closeLabel := "gui.done"
