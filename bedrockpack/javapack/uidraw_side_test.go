@@ -1,6 +1,7 @@
 package javapack
 
 import (
+	"bytes"
 	"encoding/json"
 	"image"
 	"image/color"
@@ -183,7 +184,22 @@ func TestSidebar(t *testing.T) {
 	if len(res.SideMarkers) != 1 || res.SideMarkers[0] != "side:" {
 		t.Errorf("markers %q", res.SideMarkers)
 	}
-	r := newFontSim(t, unzipAll(t, res.Zip))
+	files := unzipAll(t, res.Zip)
+	// Stand-ins for the client's text sheets: every letter a filled 5 x 7 box.
+	for _, n := range []string{"ascii.png", "nonlatin_european.png"} {
+		img := image.NewNRGBA(image.Rect(0, 0, 128, 128))
+		for y := 0; y < 128; y++ {
+			for x := 0; x < 128; x++ {
+				if x%8 < 5 && y%8 < 7 {
+					img.SetNRGBA(x, y, color.NRGBA{255, 255, 255, 255})
+				}
+			}
+		}
+		var buf bytes.Buffer
+		png.Encode(&buf, img)
+		files["assets/minecraft/textures/font/"+n] = buf.Bytes()
+	}
+	r := newFontSim(t, files)
 	v, why := res.Side.View(&SideData{Title: "side:§6My Server", Lines: []SideLine{{"§a$5", "1"}}})
 	if v == nil {
 		t.Fatalf("not drawn: %s", why)

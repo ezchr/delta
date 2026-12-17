@@ -38,8 +38,9 @@ const (
 	// SideMaxLines is the most lines under the title Java shows.
 	SideMaxLines = 15
 	// sideMaxDY is the lowest a glyph stands below its line: a tall sidebar's lower part hangs
+	// from the last line, and glyphs that overlap go on one line (all of a sidebar at most)
 	// from the last line.
-	sideMaxDY = 63
+	sideMaxDY = uiRow*(SideMaxLines+1) + uiMaxDY
 	sideFont  = Namespace + ":sb"
 	// sideReach is how far from the right edge or the middle a sidebar keeps its place.
 	sideReach = 40
@@ -604,8 +605,8 @@ func (b *builder) drawSidebar() {
 	}
 	sort.Slice(sa.at.alphas, func(i, j int) bool { return sa.at.alphas[i] < sa.at.alphas[j] })
 	ab.bars(sa.at)
-	// The last of the most lines is 3*15 - 9 pixels under the middle: what is lower hangs.
-	sa.maxDY = max(uiMaxDY, min(sideMaxDY, (tall+1)/2-(3*SideMaxLines-uiRow)+uiRow))
+	// Fonts down to the whole sidebar below a line.
+	sa.maxDY = max(uiMaxDY, min(sideMaxDY, tall+uiMaxDY))
 	b.writeSideFonts(ab, sa)
 	b.res.Side = sa
 }
@@ -727,6 +728,15 @@ func (a *SideAtlas) View(d *SideData) (v *SideView, why string) {
 		rows = max(rows, e.bottom+1)
 	}
 	resolveLines(all, rows, a.maxDY)
+	// Java draws every line as a text of its own and puts the glyphs of lines that do not touch
+	// in one batch, by sheet: what overlaps must be on one line (resolveLines).
+	for i, e := range all {
+		for _, o := range all[i+1:] {
+			if e.line != o.line && min(e.line, n) != min(o.line, n) && e.overlapsX(o) && e.overlapsY(o) {
+				return nil, fmt.Sprintf("glyphs of two lines overlap: %d/%d/%d/%q/%d %d/%d/%d/%q/%d", e.line, e.row, e.dy, e.text, e.h, o.line, o.row, o.dy, o.text, o.h)
+			}
+		}
+	}
 	byLine := make([][]*uiEmit, n+1)
 	for _, e := range all {
 		if e.line > n {
