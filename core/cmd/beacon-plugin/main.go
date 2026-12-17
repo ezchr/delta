@@ -215,7 +215,7 @@ type settings struct {
 	Listen     string
 	Route      string // "host" or "port"
 	Default    string
-	Servers    []string          // empty: every server that is not java-native
+	Servers    []string          // empty: every server that is not java-native; a java-native one named here is served too
 	Hosts      map[string]string // address -> server (route = "host")
 	Ports      map[string]int    // server -> port (route = "port")
 	MOTD       string
@@ -327,11 +327,14 @@ func (r *router) setBackends(list []backend) {
 	var order []string
 	for _, b := range list {
 		switch {
-		case b.JavaNative:
-			r.log(host.Info, "server %s speaks Java itself (java-native): left to it", b.Name)
-			continue
 		case len(r.s.Servers) > 0 && !slices.ContainsFunc(r.s.Servers, func(n string) bool { return strings.EqualFold(n, b.Name) }):
 			continue
+		case b.JavaNative && len(r.s.Servers) == 0:
+			r.log(host.Info, "server %s speaks Java itself (java-native): left to it", b.Name)
+			continue
+		case b.JavaNative:
+			// Named in servers: served through Delta as well (a second Java route, e.g. to compare).
+			r.log(host.Info, "server %s speaks Java itself but is in servers: served through Delta too", b.Name)
 		}
 		if _, err := b.target(); err != nil {
 			r.log(host.Warn, "server %s is not served to Java players: %v", b.Name, err)
