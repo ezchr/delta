@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -123,6 +124,14 @@ func Run(c Config, l *jserver.Listener) {
 	}
 	formIconsOn = !strings.EqualFold(strings.TrimSpace(option("form_icons", "on")), "off")
 	formDrawOn = !strings.EqualFold(strings.TrimSpace(option("form_draw", "on")), "off")
+	gameDir := strings.TrimSpace(option("game_ui", ""))
+	if gameDir == "" && cfg.DataDir != "" {
+		// The game's pack in the data folder's game_ui, when one is there.
+		if st, err := os.Stat(filepath.Join(cfg.DataDir, "game_ui", "ui")); err == nil && st.IsDir() {
+			gameDir = filepath.Join(cfg.DataDir, "game_ui")
+		}
+	}
+	setGameUI(gameDir, cfg.Log)
 	ampColoursOn = !strings.EqualFold(strings.TrimSpace(option("java_colour_codes", "on")), "off")
 	loadFormLayouts()
 	captureDir = option("capture_dir", "")

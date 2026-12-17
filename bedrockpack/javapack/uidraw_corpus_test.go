@@ -104,4 +104,3 @@ func quoteTry(k string, body bool, dl *DrawList) string {
 	}
 	return where + " " + strings.ToValidUTF8(k, "?") + " " + itoa(dl.W) + "x" + itoa(dl.H)
 }
-

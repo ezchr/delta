@@ -98,10 +98,19 @@ func (a *DrawAtlas) Compile(dl *DrawList) *Compiled {
 	for order, op := range dl.Ops {
 		if op >= 0 {
 			im := dl.Images[op]
+			var es []*uiEmit
 			if ni := a.nine[im.Tex]; ni != nil {
-				all = append(all, a.nineEmits(ni, im, order)...)
+				es = a.nineEmits(ni, im, order)
 			} else if pi := a.plain[im.Tex]; pi != nil {
-				all = append(all, plainEmits(pi, im, order)...)
+				es = plainEmits(pi, im, order)
+			}
+			if es != nil {
+				if im.Tint != 0 {
+					for _, e := range es {
+						e.color = tintColor(e.color, im.Tint)
+					}
+				}
+				all = append(all, es...)
 			} else if e := a.iconEmit(im, order); e != nil {
 				all = append(all, e)
 			} else if !missing[im.Tex] {
@@ -295,6 +304,12 @@ func textEmits(t DrawText, order int) []*uiEmit {
 		x += r.Width
 	}
 	return out
+}
+
+// tintColor is c multiplied by the image's color t (both 0xRRGGBB).
+func tintColor(c, t uint32) uint32 {
+	ch := func(s int) uint32 { return ((c >> s & 0xFF) * (t >> s & 0xFF) / 255) << s }
+	return ch(16) | ch(8) | ch(0)
 }
 
 // iconEmit stands a game icon (16 x 16, 5 pixels above its line's top) in for a picture of the

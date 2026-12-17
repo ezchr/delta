@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"encoding/json"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -31,6 +32,29 @@ import (
 
 // formDrawOn is [core.options] form_draw.
 var formDrawOn = true
+
+// gameUI is [core.options] game_ui: the game's own resource pack folder (its ui/ and
+// textures/ui/), which servers' screens build on; nil when not given.
+var gameUI struct {
+	src *javapack.Source
+	dir string
+}
+
+func setGameUI(dir string, log *slog.Logger) {
+	if dir == gameUI.dir {
+		return
+	}
+	gameUI.dir, gameUI.src = dir, nil
+	if dir == "" {
+		return
+	}
+	src, err := javapack.ReadDir(dir)
+	if err != nil {
+		log.Warn("game_ui: cannot read the folder", "dir", dir, "err", err)
+		return
+	}
+	gameUI.src = src
+}
 
 // drawAction prefixes the id of a drawn dialog's click events: delta:fd/<form>/<area>.
 const drawAction = ProductName + ":fd/"

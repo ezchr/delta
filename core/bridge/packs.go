@@ -270,10 +270,10 @@ func (p *Player) javaPackFor(conn *minecraft.Conn, gd minecraft.GameData, pal *b
 	}
 	sort.SliceStable(packs, func(i, j int) bool { return rank[packs[i].UUID().String()] < rank[packs[j].UUID().String()] })
 
-	in := &javapack.Input{MaxParts: animParts, FullParts: animFullMobs > 0, FormIcons: formIconsOn, DrawScreens: formDrawOn}
+	in := &javapack.Input{MaxParts: animParts, FullParts: animFullMobs > 0, FormIcons: formIconsOn, DrawScreens: formDrawOn, GameUI: gameUI.src}
 	var names []string
 	key := sha1.New()
-	fmt.Fprintf(key, "v%d|p%d,%v|i%v|d%v|", javapack.Version, in.MaxParts, in.FullParts, in.FormIcons, in.DrawScreens)
+	fmt.Fprintf(key, "v%d|p%d,%v|i%v|d%v|g%s|", javapack.Version, in.MaxParts, in.FullParts, in.FormIcons, in.DrawScreens, gameUI.dir)
 	for _, pk := range packs {
 		fmt.Fprintf(key, "%s_%s_%d|", pk.UUID(), pk.Version(), pk.Len())
 		names = append(names, pk.Name())

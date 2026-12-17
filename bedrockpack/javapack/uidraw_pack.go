@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"image/draw"
 	"image/png"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -166,13 +167,22 @@ func (ab *atlasBuilder) add(img *image.NRGBA) (glyphRef, bool) {
 
 // drawScreens builds the atlas and its fonts when a pack has screens for forms.
 func (b *builder) drawScreens() {
-	lib := loadUILib(b.in.Packs)
+	lib := loadUILibOn(b.in.GameUI, b.in.Packs)
 	if lib.root == "" || !hasOwnScreens(lib) {
 		return
 	}
 	ab := &atlasBuilder{next: spaceBase + 32, glyphs: map[[2]int][]*uiGlyph{}, byHash: map[string]glyphRef{}}
 	at := &DrawAtlas{lib: lib, nine: map[string]*nineInfo{}, plain: map[string]*plainInfo{}, bars: map[barKey]glyphRef{}}
 	sizes, dynamic := staticImageSizes(lib)
+	seen := seenImageSizes(lib)
+	for k, hs := range seen {
+		if sizes[k] == nil {
+			sizes[k] = map[[2]int]bool{}
+		}
+		for sz := range hs {
+			sizes[k][sz] = true
+		}
+	}
 	alphaSet := map[uint8]bool{255: true}
 	decode := func(t *uiTexture) *image.NRGBA {
 		var img image.Image
@@ -197,6 +207,9 @@ func (b *builder) drawScreens() {
 	for _, key := range keys {
 		t := lib.textures[key]
 		hs, used := sizes[key]
+		if t.game && seen[key] == nil {
+			continue // a picture of the game's no screen was seen to draw
+		}
 		if !used && !t.isNine && !(len(dynamic) > 0 && dynamicTexture(key)) {
 			continue
 		}
@@ -376,6 +389,64 @@ func bandsOf(ni *nineInfo, h, phase int) []uiBand {
 	}
 	return out
 }
+
+// seenImageSizes lays the screens out for every text their bindings look for in a form's title
+// or text, at each size, and gives the sizes each picture was drawn at.
+func seenImageSizes(lib *uiLib) map[string]map[[2]int]bool {
+	seen := map[string]map[[2]int]bool{}
+	if len(lib.game) <= len(uiGameServerForm) {
+		return seen // no game pack: the packs' own pictures are all made
+	}
+	for _, text := range uiScreenTexts(lib, 64) {
+		for _, asText := range []bool{false, true} {
+			for _, sc := range []float64{1} {
+				d := &DrawData{Title: text, Toggles: map[string]bool{}, Scroll: map[string]int{},
+					Buttons: []FormButtonIn{{Text: "a"}, {Text: "b"}, {Text: "c"}}}
+				if asText {
+					d.Title, d.Body = "", text
+				}
+				dl, _ := lib.layoutAt(d, sc)
+				if dl == nil {
+					continue
+				}
+				for _, im := range dl.Images {
+					if seen[im.Tex] == nil {
+						seen[im.Tex] = map[[2]int]bool{}
+					}
+					for _, f := range append(append([]float64{1}, smallScales...), bigScales...) {
+						seen[im.Tex][[2]int{scaledDim(im.W, f), scaledDim(im.H, f)}] = true
+					}
+				}
+			}
+		}
+	}
+	return seen
+}
+
+// uiScreenTexts are the texts the packs' own controls test a form's title or text for (the
+// quoted strings of their bindings), and "".
+func uiScreenTexts(lib *uiLib, most int) []string {
+	set := map[string]bool{"": true}
+	for full, d := range lib.defs {
+		if lib.game[full] {
+			continue
+		}
+		raw, _ := json.Marshal(d)
+		for _, m := range uiQuoted.FindAllStringSubmatch(string(raw), -1) {
+			if m[1] != "" && len(set) < most {
+				set[m[1]] = true
+			}
+		}
+	}
+	out := make([]string, 0, len(set))
+	for k := range set {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+var uiQuoted = regexp.MustCompile(`'([^']*)'`)
 
 // staticImageSizes finds the heights the screens draw each texture at, as far as the controls'
 // sizes say it without a form: a number, or a percentage of a parent with a number. Images

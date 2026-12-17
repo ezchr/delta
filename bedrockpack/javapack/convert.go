@@ -57,6 +57,9 @@ type Input struct {
 	FormIcons bool
 	// DrawScreens adds the fonts that draw the packs' own form screens (uidraw_pack.go).
 	DrawScreens bool
+	// GameUI is the game's own resource pack (its ui/ and textures/ui/ folders), which packs'
+	// screens build on and change; nil leaves out screens that use the game's controls.
+	GameUI *Source
 	// Want, if set, says which custom entities are converted.
 	Want func(id string) bool
 	// OldClients makes the pack for clients older than 26.2 (1.21.4 and up, behind a version

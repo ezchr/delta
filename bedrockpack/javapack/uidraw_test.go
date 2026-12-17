@@ -14,7 +14,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-
 )
 
 // TestDrawScreensPreview converts a real pack with drawn screens and draws sample forms the way
@@ -34,7 +33,11 @@ func TestDrawScreensPreview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := Convert(&Input{Packs: []*Source{src}, DrawScreens: true, FormIcons: true})
+	var game *Source
+	if g := os.Getenv("DELTA_UI_GAME"); g != "" {
+		game, _ = ReadDir(g)
+	}
+	res, err := Convert(&Input{Packs: []*Source{src}, DrawScreens: true, FormIcons: true, GameUI: game})
 	if err != nil {
 		t.Fatal(err)
 	}
