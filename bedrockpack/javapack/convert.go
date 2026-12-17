@@ -138,6 +138,8 @@ type Result struct {
 	// FormScreens are the screens a pack draws for server forms (ui/server_form.json): what the
 	// bridge needs to show such a form as text instead of the packed data it carries.
 	FormScreens []FormScreen
+	// HudOverlay is the packs' HUD controls drawn on Java (hudoverlay.go); nil when there are none.
+	HudOverlay *HudOverlay
 	// FormIcons are the glyphs of the packs' textures in the icon font, by texture path (lower
 	// case, no extension); HasIcons says the pack has that font (see Icon).
 	FormIcons map[string]rune
@@ -171,6 +173,9 @@ func (s *Stats) miss(format string, a ...any) {
 
 // Empty reports whether the conversion made nothing worth sending.
 func (r *Result) Empty() bool {
+	if r.HudOverlay != nil && len(r.HudOverlay.Elems) > 0 {
+		return false
+	}
 	s := r.Stats
 	return s.Overrides+s.Items+s.Blocks+s.Entities+s.StandIns+s.LangKeys+s.FormIcons+s.Glyphs == 0
 }
@@ -179,6 +184,8 @@ type builder struct {
 	in    *Input
 	files map[string][]byte
 	res   *Result
+	// hudOverlayDirs are the pack overlays of the HUD overlay's shaders (hudshader.go).
+	hudOverlayDirs []any
 	// unplaced are the particle effects without a match, reported after everything else.
 	unplaced []string
 	// shapes are the entity models written so far by their elements (entityModel).
@@ -242,6 +249,7 @@ func Convert(in *Input) (*Result, error) {
 		b.formIcons()
 	}
 	b.glyphSheets()
+	b.hudOverlay()
 	for _, m := range b.unplaced {
 		b.res.Stats.miss("%s", m)
 	}
@@ -260,7 +268,11 @@ func Convert(in *Input) (*Result, error) {
 		meta = map[string]any{"description": desc, "min_format": oldFormat, "max_format": minFormat, "pack_format": oldFormat,
 			"supported_formats": map[string]int{"min_inclusive": oldFormat, "max_inclusive": minFormat}}
 	}
-	b.json("pack.mcmeta", map[string]any{"pack": meta})
+	pack := map[string]any{"pack": meta}
+	if len(b.hudOverlayDirs) > 0 && !in.OldClients {
+		pack["overlays"] = map[string]any{"entries": b.hudOverlayDirs}
+	}
+	b.json("pack.mcmeta", pack)
 	for n, data := range in.Files {
 		b.files[n] = data
 	}

@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -338,6 +339,14 @@ func (p *Player) javaPackFor(conn *minecraft.Conn, gd minecraft.GameData, pal *b
 		for _, hp := range javapack.HudPanelsOf(in.Packs) {
 			res.HudPlaces[hp.Marker] = hp.Place
 			places = append(places, hp.Marker+" "+hp.Place.String())
+		}
+		if ov := res.HudOverlay; ov != nil {
+			// The panels the overlay draws where the pack has them are not sidebars.
+			res.HudPanels = slices.DeleteFunc(res.HudPanels, func(m string) bool { return slices.Contains(ov.Panels, m) })
+			for _, r := range ov.Report {
+				p.log.Info("resource pack conversion: hud overlay", "what", r)
+			}
+			p.log.Info("the pack's HUD is drawn on Java", "elements", len(ov.Elems))
 		}
 		res.FormScreens = javapack.FormScreensOf(in.Packs)
 		if len(res.FormScreens) > 0 {

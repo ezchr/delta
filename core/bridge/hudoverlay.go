@@ -1,0 +1,155 @@
+package bridge
+
+import (
+	"github.com/ezchr/delta/bedrockpack/javapack"
+
+	"github.com/ezchr/go-mcjava/latest"
+	"github.com/ezchr/go-mcjava/text"
+	"github.com/ezchr/go-mcjava/wire"
+	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
+)
+
+// HUD overlays: the pictures and texts a pack adds to its HUD (ui/hud_screen.json), drawn on Java
+// where the pack has them (javapack/hudoverlay.go makes the fonts and the shader that places them).
+// The whole overlay is one line in the action bar: sent again whenever a value it shows changes and
+// every two seconds before Java fades it. A text of the server's own for the action bar (or a
+// bottom HUD panel's) is in the same line after the overlay, in the middle as usual, for as long as
+// Java would show it alone.
+//
+// The values are the server's: the last title, subtitle and action bar text it sent, which the
+// pack's bindings read (#hud_title_text_string ...), markers and all, as on Bedrock.
+
+type hudOverlayState struct {
+	globals javapack.HudGlobals
+	bar     string // the server's (or a bottom panel's) action bar text
+	barAge  int    // ticks since bar was sent
+	wait    int    // ticks until the line is sent again
+	last    []byte // the line last sent
+	on      bool   // the line is on screen
+}
+
+// hudOverlay is the current pack's overlay, nil when there is none or the client did not load it.
+func (p *Player) hudOverlay() *javapack.HudOverlay {
+	jp := p.packFor()
+	if jp == nil || jp.res.HudOverlay == nil || len(jp.res.HudOverlay.Elems) == 0 {
+		return nil
+	}
+	if p.packs.sent == nil || p.packs.sent.sha != jp.sha || p.packs.status != packLoaded {
+		return nil
+	}
+	return jp.res.HudOverlay
+}
+
+// overlayTitle keeps a title, subtitle or action bar text the overlay may show.
+func (p *Player) overlayTitle(pk *packet.SetTitle, t string) {
+	if p.packFor() == nil {
+		return
+	}
+	st := &p.hudOv
+	if st.globals == nil {
+		st.globals = javapack.HudGlobals{}
+	}
+	switch pk.ActionType {
+	case packet.TitleActionSetTitle, packet.TitleActionTitleTextObject:
+		st.globals["#hud_title_text_string"] = t
+	case packet.TitleActionSetSubtitle, packet.TitleActionSubtitleTextObject:
+		st.globals["#hud_subtitle_text_string"] = t
+	case packet.TitleActionSetActionBar, packet.TitleActionActionbarTextObject:
+		st.globals["#hud_actionbar_text_string"] = t
+	case packet.TitleActionClear, packet.TitleActionReset:
+		delete(st.globals, "#hud_title_text_string")
+		delete(st.globals, "#hud_subtitle_text_string")
+	default:
+		return
+	}
+	p.drawHudOverlay(false)
+}
+
+// overlayActionBar shows s in the action bar with the overlay; false when there is no overlay
+// (s is sent as it is).
+func (p *Player) overlayActionBar(s string) bool {
+	if p.hudOverlay() == nil {
+		return false
+	}
+	p.hudOv.bar, p.hudOv.barAge = s, 0
+	p.drawHudOverlay(true)
+	return true
+}
+
+// drawHudOverlay sends the overlay's line if it changed (always: again).
+func (p *Player) drawHudOverlay(always bool) {
+	ov := p.hudOverlay()
+	st := &p.hudOv
+	if ov == nil {
+		if st.on {
+			st.on, st.last = false, nil
+			w := p.pk()
+			text.WriteString(w, "")
+			p.send(latest.ClientboundPlaySetActionBarText, w)
+		}
+		return
+	}
+	bar := st.bar
+	if st.barAge >= hudBarReal {
+		bar = ""
+	}
+	pieces := ov.Pieces(st.globals, bar)
+	w := p.pk()
+	start := len(w.B)
+	writeHudLine(w, pieces)
+	line := w.B[start:]
+	if !always && st.on && string(line) == string(st.last) {
+		return
+	}
+	st.last = append(st.last[:0], line...)
+	st.on, st.wait = true, hudBarEvery
+	p.send(latest.ClientboundPlaySetActionBarText, w)
+}
+
+// writeHudLine writes the pieces as one text component: {"text": "", "extra": [...]}.
+func writeHudLine(w *wire.Writer, pieces []javapack.HudPiece) {
+	w.Byte(text.TagCompound)
+	text.StringTag(w, "text", "")
+	if len(pieces) > 0 {
+		text.ListStart(w, "extra", text.TagCompound, len(pieces))
+		for _, pc := range pieces {
+			text.StringTag(w, "text", pc.Text)
+			if pc.Font != "" {
+				text.StringTag(w, "font", pc.Font)
+			}
+			if pc.Color != "" {
+				text.StringTag(w, "color", pc.Color)
+			}
+			if pc.NoShadow {
+				text.IntTag(w, "shadow_color", 0)
+			}
+			w.Byte(text.TagEnd)
+		}
+	}
+	w.Byte(text.TagEnd)
+}
+
+func hudOverlayTick(p *Player) {
+	st := &p.hudOv
+	if !st.on && p.hudOverlay() == nil {
+		return
+	}
+	if st.bar != "" {
+		if st.barAge++; st.barAge == hudBarReal {
+			p.drawHudOverlay(true) // the server's text is over
+			return
+		}
+	}
+	if st.wait--; st.wait <= 0 {
+		p.drawHudOverlay(true)
+	}
+}
+
+func init() {
+	OnTick(hudOverlayTick)
+	OnReset(func(p *Player, newConn bool) {
+		if newConn {
+			p.hudOv = hudOverlayState{}
+		}
+	})
+}

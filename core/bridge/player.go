@@ -39,6 +39,7 @@ type Player struct {
 	// hudSlots: the pack shows every title or action bar text as a sidebar (hudslot.go).
 	hudSlots javapack.HudSlots
 	hudPanel hudPanelState
+	hudOv    hudOverlayState
 	// formScreens are the screens that pack draws for forms (javapack.Result.FormScreens).
 	formScreens []javapack.FormScreen
 

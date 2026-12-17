@@ -359,6 +359,9 @@ func (p *Player) sendSuggest(message, command, hover string) {
 
 // sendActionBar sets the action bar text.
 func (p *Player) sendActionBar(s string) {
+	if p.overlayActionBar(s) {
+		return
+	}
 	w := p.pk()
 	writeText(w, oneLine(s))
 	p.send(latest.ClientboundPlaySetActionBarText, w)

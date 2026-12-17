@@ -1,0 +1,5 @@
+{
+  "format_version": 2,
+  "header": {"name": "Info HUD", "description": "FPS and info HUD test pack", "uuid": "6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f", "version": [1, 0, 0], "min_engine_version": [1, 21, 0]},
+  "modules": [{"type": "resources", "uuid": "7a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", "version": [1, 0, 0]}]
+}
