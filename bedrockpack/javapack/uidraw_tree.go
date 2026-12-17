@@ -2,6 +2,8 @@ package javapack
 
 import (
 	"encoding/json"
+
+	"github.com/ezchr/delta/bedrockpack/jsonui"
 	"math"
 	"path"
 	"sort"
@@ -49,6 +51,13 @@ type uiLib struct {
 	vars map[string]any
 	// side are the controls that show the scoreboard's sidebar (uidraw_side.go).
 	side []any
+	// gameSrc and packSrc are the packs read; jdefs their definitions for the JSON UI engine
+	// (uidraw_engine.go), the bottom jgame packs being the game's.
+	gameSrc *Source
+	packSrc []*Source
+	jdefs   *jsonui.Defs
+	jgame   int
+	jpacks  []jsonui.Pack
 }
 
 type uiTexture struct {
@@ -66,7 +75,7 @@ func loadUILib(packs []*Source) *uiLib { return loadUILibOn(nil, packs) }
 // folders; nil when not given): the game's controls are what packs build on and change.
 func loadUILibOn(game *Source, packs []*Source) *uiLib {
 	lib := &uiLib{defs: map[string]map[string]any{}, keys: map[string]string{}, ns: map[string]string{},
-		textures: map[string]*uiTexture{}, game: map[string]bool{}, vars: map[string]any{}}
+		textures: map[string]*uiTexture{}, game: map[string]bool{}, vars: map[string]any{}, gameSrc: game, packSrc: packs}
 	for name, def := range uiGameServerForm {
 		full := "server_form." + name
 		lib.defs[full], lib.keys[full], lib.ns[full], lib.game[full] = def, name, "server_form", true
@@ -493,6 +502,7 @@ type uiInst struct {
 	clip     *[4]float64
 	scrollY  float64
 	scrollOf *uiInst // the scrolling panel this content scrolls in
+	content  *uiInst // a scrolling panel's content, when it is not one of its children
 	bg       *uiInst // a scrolling panel's background
 	toggle   string  // for a game toggle: its state key
 	radio    bool    // the toggle is one of a radio group
@@ -615,6 +625,9 @@ func (b *uiBuild) small() int {
 func (lib *uiLib) layoutAt(d *DrawData, scale float64) (dl *DrawList, ok bool) {
 	if lib == nil {
 		return nil, false
+	}
+	if d.Side == nil && !d.showAll {
+		return lib.engineLayout(d, scale)
 	}
 	rootName := lib.root
 	if d.Custom != nil {
@@ -1931,7 +1944,11 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 		if n.bg != nil {
 			b.emit(n.bg, out, layer, acc)
 		}
-		for _, k := range n.kids {
+		scrolled := n.kids
+		if n.content != nil {
+			scrolled = []*uiInst{n.content}
+		}
+		for _, k := range scrolled {
 			if k.visible && k.h > n.h+1 {
 				// Arrows at the right edge: up when scrolled, down when there is more.
 				x := round(n.x + n.w - 9)

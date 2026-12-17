@@ -111,12 +111,12 @@ func TestDrawCustomForm(t *testing.T) {
 	if on != 1 || knob != 1 {
 		t.Errorf("%d checked toggles, %d slider boxes", on, knob)
 	}
-	// The slider's box goes with its value: 100 pixels of travel over 4 steps.
+	// The slider's box goes with its value: its middle at value * length, 110 pixels over 4 steps.
 	x2 := knobX(dl)
 	elems[2].Value = 4
 	dl4, _ := lib.layoutAt(d, 1)
-	if got := knobX(dl4) - x2; got != 50 {
-		t.Errorf("slider box moved %d pixels from 2 to 4, want 50", got)
+	if got := knobX(dl4) - x2; got != 55 {
+		t.Errorf("slider box moved %d pixels from 2 to 4, want 55", got)
 	}
 	// A toggle turned off is drawn unchecked.
 	elems[1].On = false
