@@ -209,7 +209,7 @@ func (b *uiBuild) customCollection(name string, n *uiInst) map[string]string {
 			"#custom_slider_text_value": e.valueText(), "#custom_slider_step_text_value": e.valueText(),
 			"#custom_dropdown_length": strconv.Itoa(len(e.Options)), "#dropdown_option_text": sel,
 			"#custom_input_text": e.Input, "#custom_placeholder_text": e.Placeholder, "#custom_input_enabled": "true",
-			"#custom_multiselect": strconv.FormatBool(b.data.Open == b.elem+1), "#multiselect_option_text": strings.Join(chosen, ", "),
+			"#custom_multiselect": strconv.FormatBool(b.data.Open == b.elem+1), "#custom_dropdown": strconv.FormatBool(b.data.Open == b.elem+1), "#multiselect_option_text": strings.Join(chosen, ", "),
 			"#custom_multiselect_length": strconv.Itoa(len(e.Options)), "#custom_toggle_focus_id": "",
 		}
 	case "custom_dropdown", "custom_multiselect":

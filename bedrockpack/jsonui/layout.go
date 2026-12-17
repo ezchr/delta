@@ -172,6 +172,7 @@ func (l *Layout) Solve(s *Screen) {
 	var collect func(c *Control)
 	collect = func(c *Control) {
 		order = append(order, c)
+		c.laidOut = true
 		c.sizeOK = [2]bool{}
 		c.spec = nil
 		if c.Visible || c == root {
@@ -284,7 +285,7 @@ func (l *Layout) scrollBox(sv *Control) {
 			l.screen.SetVisible(bar, !bar.Visible)
 		}
 	}
-	if port == nil || content == nil || track == nil || box == nil || !box.Visible {
+	if port == nil || content == nil || track == nil || box == nil || !box.Visible || !box.laidOut {
 		return
 	}
 	ch, vh, th := content.Rect[3], port.Rect[3], track.Rect[3]

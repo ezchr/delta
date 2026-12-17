@@ -335,7 +335,7 @@ func (lib *uiLib) engineLayout(d *DrawData, scale float64) (*DrawList, bool) {
 	}
 	b.modalHits(out)
 	if cv.gameContent && d.Custom == nil {
-		out.Missing = append(out.Missing, "game control server_form content")
+		out.Missing = append(out.Missing, "game control "+cv.gameRef)
 		return out, false
 	}
 	if cv.gameForm && !uiCovers(out) {
@@ -361,6 +361,7 @@ type engineConv struct {
 	modalNode   *uiInst
 	content     *jsonui.Control
 	contentInst *uiInst
+	gameRef     string
 }
 
 func (cv *engineConv) miss(what string) {
@@ -421,6 +422,7 @@ func (cv *engineConv) node(c *jsonui.Control, game bool, clip *[4]float64) *uiIn
 		if strings.HasPrefix(ref, "server_form.") && cv.d.Custom == nil && ref != "server_form.third_party_server_screen" &&
 			ref != "server_form.main_screen_content" {
 			cv.gameContent = true
+			cv.gameRef = ref
 		}
 	}
 	if cv.d.Custom != nil {
@@ -599,9 +601,19 @@ func (cv *engineConv) scroll(c *jsonui.Control, n *uiInst, game bool, clip *[4]f
 	n.scrollY = off
 	cv.content = content
 	cv.contentInst = nil
+	track, box := find("scrollbar_track"), find("scrollbar_box")
 	for _, k := range c.Children {
 		if bar != nil && k == bar {
 			continue
+		}
+		holdsBar := false
+		k.Walk(func(x *jsonui.Control) { holdsBar = holdsBar || (x == track && track != nil) || (x == box && box != nil) })
+		if holdsBar && k != content {
+			hasContent := false
+			k.Walk(func(x *jsonui.Control) { hasContent = hasContent || x == content })
+			if !hasContent {
+				continue // the scroll bar: the bridge's arrows stand for it
+			}
 		}
 		kn := cv.scrollKid(k, content, &view, off, game, clip)
 		if kn != nil {

@@ -158,6 +158,7 @@ type Control struct {
 	fill           *fillState
 	last           *[2]float64
 	ScrollY        float64
+	laidOut        bool
 }
 
 // Path is the names from the root down, joined by "/".
