@@ -419,7 +419,7 @@ func (cv *engineConv) node(c *jsonui.Control, game bool, clip *[4]float64) *uiIn
 			n.visible = false
 			return n
 		}
-		if strings.HasPrefix(ref, "server_form.") && cv.d.Custom == nil && ref != "server_form.third_party_server_screen" &&
+		if strings.HasPrefix(ref, "server_form.") && cv.defs.Has(ref) && cv.d.Custom == nil && ref != "server_form.third_party_server_screen" &&
 			ref != "server_form.main_screen_content" {
 			cv.gameContent = true
 			cv.gameRef = ref
