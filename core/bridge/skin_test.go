@@ -265,8 +265,8 @@ func TestClientDataHelpers(t *testing.T) {
 			t.Errorf("bedrockLanguage(%q) = %q, want %q", in, got, want)
 		}
 	}
-	for in, want := range map[string]string{"play.example.com": "play.example.com:19132", "tcp:127.0.0.1:19139": "127.0.0.1:19139",
-		"1.2.3.4:19133": "1.2.3.4:19133"} {
+	for in, want := range map[string]string{"play.example.com": "https://play.example.com:19132:19132",
+		"tcp:127.0.0.1:19139": "https://127.0.0.1:19139:19139", "1.2.3.4:19133": "https://1.2.3.4:19133:19133"} {
 		if got := loginServerAddress(in); got != want {
 			t.Errorf("loginServerAddress(%q) = %q, want %q", in, got, want)
 		}
