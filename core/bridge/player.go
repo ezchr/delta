@@ -44,6 +44,7 @@ type Player struct {
 	formScreens []javapack.FormScreen
 	// drawn is the form screen drawn in the dialog now (forms_drawn.go).
 	drawn drawnState
+	sets  *playerSettings // settings.go, read on first use
 
 	// packEffects are the packs' particle effects (javapack.Result.Particles, set when the server
 	// is dialled), fx the ones that run now (particles_pack.go).

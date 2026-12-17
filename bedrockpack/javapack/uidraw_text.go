@@ -43,7 +43,8 @@ func runeAdvance(r rune, bold bool) int {
 	if !ok {
 		w = 6
 	}
-	if bold && r != ' ' {
+	// The client gives a bold space its extra pixel as well.
+	if bold {
 		w++
 	}
 	return w

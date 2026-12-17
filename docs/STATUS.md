@@ -111,7 +111,8 @@ entity), AnimateEntity's next state and controller.
   geometry, and Bedrock clients that only show trusted skins draw untrusted ones as a default skin
   (skin.go). Bridged Java players see each other through their signed textures. A skin changed
   on Java shows after a rejoin (Java clients cannot change skins mid-session).
-* `/jb status|ping|reconnect` is the only bridge command.
+* `/jb status|ping|reconnect`, and `/delta`: the player's settings (JSON UI menu size: Original or
+  Small, the default), kept per account in `data_dir/settings`.
 * Windows build: not done (see Build).
 
 ## NetherNet servers (DONE, 2026-11-15)

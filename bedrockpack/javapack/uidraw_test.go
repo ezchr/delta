@@ -24,6 +24,7 @@ import (
 //	DELTA_UI_SAMPLES a folder of <screen>/sample.json ({"title", "body", "buttons": [{"text", "image"}]})
 //	DELTA_UI_ASCII   the client's assets/minecraft/textures/font folder (ascii.png, nonlatin_european.png)
 //	DELTA_UI_OUT     where to write <screen>.png
+//	DELTA_UI_SMALL   set: the small layout (screens wider than SmallWidth scaled down)
 func TestDrawScreensPreview(t *testing.T) {
 	packDir, samples, fontDir, out := os.Getenv("DELTA_UI_PACK"), os.Getenv("DELTA_UI_SAMPLES"), os.Getenv("DELTA_UI_ASCII"), os.Getenv("DELTA_UI_OUT")
 	if packDir == "" || samples == "" || out == "" {
@@ -68,7 +69,7 @@ func TestDrawScreensPreview(t *testing.T) {
 		if os.Getenv("DELTA_UI_LAZY") != "" && !strings.Contains(s.Title, "§j§l:") {
 			s.Title = "§j§l:" + d.Name() + ";1" + s.Title
 		}
-		dd := &DrawData{Title: s.Title, Body: s.Body}
+		dd := &DrawData{Title: s.Title, Body: s.Body, Small: os.Getenv("DELTA_UI_SMALL") != ""}
 		for _, b := range s.Buttons {
 			dd.Buttons = append(dd.Buttons, FormButtonIn{Text: b.Text, Image: b.Image})
 		}

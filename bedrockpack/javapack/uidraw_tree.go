@@ -256,6 +256,8 @@ type DrawData struct {
 	// the scroll offsets of its scrolling panels (by panel key), both kept by the bridge.
 	Toggles map[string]bool
 	Scroll  map[string]int
+	// Small lays a screen wider than SmallWidth out again with its fixed sizes scaled down.
+	Small bool
 }
 
 // DrawList is a screen laid out: what to draw, back to front, and where clicks go. Coordinates
@@ -330,15 +332,44 @@ type uiBuild struct {
 	n       int
 	globals map[string]string
 	toggles map[string]*uiInst // toggle name -> instance (for source_control_name)
+	scale   float64
 }
 
 // LayoutForm lays out the screen the packs show for an action form with this data. ok is false
 // when the screen is the game's own (a plain form) or a part of it cannot be drawn.
 func (lib *uiLib) LayoutForm(d *DrawData) (dl *DrawList, ok bool) {
+	dl, ok = lib.layoutAt(d, 1)
+	if !ok || !d.Small || dl.W <= SmallWidth {
+		return dl, ok
+	}
+	if sdl, sok := lib.layoutAt(d, SmallScale(dl.W)); sok {
+		return sdl, true
+	}
+	return dl, ok
+}
+
+// SmallWidth is how wide the small layout makes a screen: it fits a Java window at GUI scale 2
+// on a usual window, where a wider screen's lines wrap and tear.
+const SmallWidth = 400
+
+// smallScales are the steps the small layout scales by; the pack has the pictures at each.
+var smallScales = []float64{0.5, 0.6, 0.7, 0.8, 0.9}
+
+// SmallScale is the biggest step that brings a screen w wide to SmallWidth or under.
+func SmallScale(w int) float64 {
+	for i := len(smallScales) - 1; i >= 0; i-- {
+		if float64(w)*smallScales[i] <= SmallWidth {
+			return smallScales[i]
+		}
+	}
+	return smallScales[0]
+}
+
+func (lib *uiLib) layoutAt(d *DrawData, scale float64) (dl *DrawList, ok bool) {
 	if lib == nil || lib.root == "" {
 		return nil, false
 	}
-	b := &uiBuild{lib: lib, data: d, toggles: map[string]*uiInst{},
+	b := &uiBuild{lib: lib, data: d, toggles: map[string]*uiInst{}, scale: scale,
 		globals: map[string]string{"#title_text": d.Title, "#form_text": d.Body}}
 	def, miss := lib.resolved(lib.root, 0)
 	if miss != "" {
@@ -739,9 +770,14 @@ func (b *uiBuild) shown(kids []*uiInst) []*uiInst {
 // dim reads one size expression: "100% - 4px", "100%c", "fill", "default", 20.
 // pct is the parent's size on that axis, kids the children's extent (computed on demand).
 func dim(v any, pct float64, kids func() float64, def float64) (float64, bool) {
+	return dimS(v, pct, kids, def, 1)
+}
+
+// dimS is dim with fixed pixel sizes scaled by sc (the small layout).
+func dimS(v any, pct float64, kids func() float64, def float64, sc float64) (float64, bool) {
 	switch t := v.(type) {
 	case float64:
-		return t, true
+		return t * sc, true
 	case string:
 		s := strings.TrimSpace(t)
 		if s == "fill" {
@@ -770,8 +806,10 @@ func dim(v any, pct float64, kids func() float64, def float64) (float64, bool) {
 				x = f / 100 * pct
 			case strings.HasSuffix(tok, "px"):
 				x, _ = strconv.ParseFloat(strings.TrimSuffix(tok, "px"), 64)
+				x *= sc
 			default:
 				x, _ = strconv.ParseFloat(tok, 64)
+				x *= sc
 			}
 			total += sign * x
 		}
@@ -800,7 +838,7 @@ func (b *uiBuild) size(n *uiInst, pw, ph float64) {
 	if n.typ == "label" {
 		defW, defH = tw, th
 	}
-	w, okw := dim(sx, pw, kidsW, defW)
+	w, okw := dimS(sx, pw, kidsW, defW, b.scale)
 	if !okw {
 		w = pw
 	}
@@ -811,7 +849,7 @@ func (b *uiBuild) size(n *uiInst, pw, ph float64) {
 			defH = th
 		}
 	}
-	h, okh := dim(sy, ph, kidsH, defH)
+	h, okh := dimS(sy, ph, kidsH, defH, b.scale)
 	if !okh {
 		h = ph
 	}
@@ -883,7 +921,7 @@ func (b *uiBuild) layoutKids(n *uiInst) {
 		c := kids[0]
 		bar := 0.0
 		if ss, ok := n.vars["$scroll_size"].([]any); ok && len(ss) == 2 {
-			bar, _ = dim(subst(ss[0], n.vars, 0), n.w, func() float64 { return 0 }, 0)
+			bar, _ = dimS(subst(ss[0], n.vars, 0), n.w, func() float64 { return 0 }, 0, b.scale)
 		}
 		b.size(c, n.w-bar, n.h)
 		if c.h < n.h {
@@ -1015,8 +1053,8 @@ func (b *uiBuild) offset(n *uiInst, pw, ph float64) (float64, float64) {
 		return 0, 0
 	}
 	zero := func() float64 { return 0 }
-	x, _ := dim(o[0], pw, zero, 0)
-	y, _ := dim(o[1], ph, zero, 0)
+	x, _ := dimS(o[0], pw, zero, 0, b.scale)
+	y, _ := dimS(o[1], ph, zero, 0, b.scale)
 	return x, y
 }
 

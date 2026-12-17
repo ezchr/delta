@@ -374,7 +374,7 @@ func (a *DrawAtlas) line(row, width int, es []*uiEmit, hits []DrawHit) []DrawRun
 		if n == 0 {
 			return
 		}
-		if k := len(out); k > 0 && !out[k-1].Bold && out[k-1].Click < 0 {
+		if k := len(out); k > 0 && !out[k-1].Bold && out[k-1].Click < 0 && strings.HasPrefix(out[k-1].Font, uiFont) {
 			out[k-1].Text += spaces(n)
 			return
 		}

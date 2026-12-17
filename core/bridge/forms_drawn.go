@@ -61,7 +61,7 @@ func (p *Player) showDrawnForm(id uint32, bf *bedrockForm) bool {
 	}
 	var content string
 	_ = json.Unmarshal(bf.Content, &content)
-	data := &javapack.DrawData{Title: string(bf.Title), Body: content}
+	data := &javapack.DrawData{Title: string(bf.Title), Body: content, Small: p.settings().menuSmall()}
 	elems := bf.Buttons
 	if len(elems) == 0 {
 		elems = bf.Elements

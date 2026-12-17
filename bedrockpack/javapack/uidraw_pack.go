@@ -410,6 +410,9 @@ func staticImageSizes(lib *uiLib) (map[string]map[[2]int]bool, map[[2]int]bool) 
 					sizes[k] = map[[2]int]bool{}
 				}
 				sizes[k][sz] = true
+				for _, f := range smallScales {
+					sizes[k][[2]int{scaledDim(sz[0], f), scaledDim(sz[1], f)}] = true
+				}
 			}
 		}
 		controls, _ := d["controls"].([]any)
@@ -434,6 +437,13 @@ func staticImageSizes(lib *uiLib) (map[string]map[[2]int]bool, map[[2]int]bool) 
 		walk(d, -1, -1, 0)
 	}
 	return sizes, dynamic
+}
+
+func scaledDim(v int, f float64) int {
+	if v < 0 {
+		return v
+	}
+	return max(1, round(float64(v)*f))
 }
 
 // writeUIFonts writes the sheets and the fonts delta:ui0 .. delta:ui17.
