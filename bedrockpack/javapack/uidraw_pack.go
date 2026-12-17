@@ -58,6 +58,7 @@ const (
 	uiRow     = 9
 	uiFont    = Namespace + ":ui"
 	smallFont = Namespace + ":us"
+	largeFont = Namespace + ":ul"
 	spaceBase = 0xE000 // +2^i at spaceBase+i, -2^i at spaceBase+16+i
 )
 
@@ -67,6 +68,9 @@ func UIFont(dy int) string { return uiFont + strconv.Itoa(dy) }
 // SmallFont is the small text (6 pixels tall) of delta:ui<dy>'s line: delta:us<dy>. Its glyphs
 // sit one pixel lower than the big text's at the same dy.
 func SmallFont(dy int) string { return smallFont + strconv.Itoa(dy) }
+
+// LargeFont is the large text (12 pixels tall) of delta:ui<dy>'s line: delta:ul<dy>.
+func LargeFont(dy int) string { return largeFont + strconv.Itoa(dy) }
 
 type glyphRef struct {
 	r       rune
@@ -409,13 +413,16 @@ func staticImageSizes(lib *uiLib) (map[string]map[[2]int]bool, map[[2]int]bool) 
 			}
 			if bound {
 				dynamic[sz] = true
+				for _, f := range append(append([]float64{}, smallScales...), bigScales...) {
+					dynamic[[2]int{scaledDim(sz[0], f), scaledDim(sz[1], f)}] = true
+				}
 			} else if !strings.HasPrefix(tex, "$") {
 				k := strings.ToLower(tex)
 				if sizes[k] == nil {
 					sizes[k] = map[[2]int]bool{}
 				}
 				sizes[k][sz] = true
-				for _, f := range smallScales {
+				for _, f := range append(append([]float64{}, smallScales...), bigScales...) {
 					sizes[k][[2]int{scaledDim(sz[0], f), scaledDim(sz[1], f)}] = true
 				}
 			}
@@ -539,6 +546,14 @@ func (b *builder) writeUIFonts(ab *atlasBuilder, at *DrawAtlas) {
 		small = append(small, provider{Type: "reference", ID: "minecraft:include/unifont"})
 		data, _ = json.Marshal(map[string]any{"providers": small})
 		b.files["assets/"+Namespace+"/font/us"+strconv.Itoa(dy)+".json"] = data
+
+		large := []provider{{Type: "space", Advances: map[string]float64{" ": float64(largeAdvance(4))}}}
+		for i, f := range []string{"minecraft:font/ascii.png", "minecraft:font/nonlatin_european.png"} {
+			large = append(large, provider{Type: "bitmap", File: f, Height: 12, Ascent: ascent(7 - dy), Chars: uiFontRows[i]})
+		}
+		large = append(large, provider{Type: "reference", ID: "minecraft:include/unifont"})
+		data, _ = json.Marshal(map[string]any{"providers": large})
+		b.files["assets/"+Namespace+"/font/ul"+strconv.Itoa(dy)+".json"] = data
 	}
 }
 

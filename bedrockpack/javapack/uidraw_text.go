@@ -41,13 +41,43 @@ const smallText = 0.75
 // smallLineHeight is the distance between the lines of a label in small text.
 const smallLineHeight = 8
 
+// largeText is the large text's size against the client's (the fonts delta:ul*, 12 pixels
+// tall), for screens laid out bigger than the pack's sizes.
+const largeText = 1.5
+
+// largeLineHeight is the distance between the lines of a label in large text.
+const largeLineHeight = 15
+
+// Text sizes: the client's 8 pixel text, the small text and the large text.
+const (
+	textNormal = iota
+	textSmall
+	textLarge
+)
+
 // smallAdvance is what the client makes of an advance a of the 8 pixel text at 6 pixels.
 func smallAdvance(a int) int { return int(0.5+float64(a-1)*smallText) + 1 }
 
-func runeAdvance(r rune, bold, small bool) int {
+// largeAdvance is what the client makes of an advance a of the 8 pixel text at 12 pixels.
+func largeAdvance(a int) int { return int(0.5+float64(a-1)*largeText) + 1 }
+
+// sizedLineHeight is the distance between a label's lines in text of size ts.
+func sizedLineHeight(ts int) int {
+	switch ts {
+	case textSmall:
+		return smallLineHeight
+	case textLarge:
+		return largeLineHeight
+	}
+	return lineHeight
+}
+
+func runeAdvance(r rune, bold bool, ts int) int {
 	w, ok := uiWidths()[r]
-	if ok && small {
+	if ok && ts == textSmall {
 		w = smallAdvance(w)
+	} else if ok && ts == textLarge {
+		w = largeAdvance(w)
 	}
 	if !ok {
 		w, ok = uiUniWidths()[r]
@@ -63,7 +93,7 @@ func runeAdvance(r rune, bold, small bool) int {
 }
 
 // textWidth is the width of a text with § codes.
-func textWidth(s string, small bool) int {
+func textWidth(s string, small int) int {
 	w, bold := 0, false
 	rs := []rune(s)
 	for i := 0; i < len(rs); i++ {
@@ -84,7 +114,7 @@ func textWidth(s string, small bool) int {
 
 // wrapText cuts a label's text into lines no wider than w (w < 1: only at line breaks). The
 // formatting in force at a cut goes on with the next line.
-func wrapText(s string, w float64, small bool) []string {
+func wrapText(s string, w float64, small int) []string {
 	var out []string
 	for _, para := range strings.Split(s, "\n") {
 		if w < 1 || textWidth(para, small) <= int(w+0.5) {
@@ -134,17 +164,13 @@ func lastFormat(s string) string {
 
 // labelSize is the size of a label's text: its widest line and its lines' height, wrapped at w
 // when w > 0.
-func labelSize(s string, w float64, small bool) (float64, float64) {
+func labelSize(s string, w float64, small int) (float64, float64) {
 	lines := wrapText(s, w, small)
 	mw := 0
 	for _, l := range lines {
 		mw = max(mw, textWidth(l, small))
 	}
-	lh := lineHeight
-	if small {
-		lh = smallLineHeight
-	}
-	return float64(mw), float64(len(lines) * lh)
+	return float64(mw), float64(len(lines) * sizedLineHeight(small))
 }
 
 // TextRun is a piece of text of one style.
@@ -174,11 +200,11 @@ func textRuns(s string, base uint32) []TextRun {
 	flush := func() {
 		if sb.Len() > 0 {
 			cur.Text = sb.String()
-			cur.Width = textWidth(cur.Text, false)
+			cur.Width = textWidth(cur.Text, textNormal)
 			if cur.Bold {
 				cur.Width = 0
 				for _, r := range cur.Text {
-					cur.Width += runeAdvance(r, true, false)
+					cur.Width += runeAdvance(r, true, textNormal)
 				}
 			}
 			out = append(out, cur)

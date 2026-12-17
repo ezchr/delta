@@ -295,7 +295,7 @@ type DrawText struct {
 	Color   [3]float64
 	Shadow  bool
 	Align   int // 0 left, 1 center, 2 right
-	Small   bool // in the small text (delta:us*)
+	Size    int  // text size: textNormal, textSmall (delta:us*) or textLarge (delta:ul*)
 }
 
 // DrawHit is a click area: Button is the form's button number, or one of the Hit* actions.
@@ -351,6 +351,19 @@ type uiBuild struct {
 // when the screen is the game's own (a plain form) or a part of it cannot be drawn.
 func (lib *uiLib) LayoutForm(d *DrawData) (dl *DrawList, ok bool) {
 	dl, ok = lib.layoutAt(d, 1)
+	if ok && !d.Small {
+		// Original size: as big on the screen as the Bedrock client draws it. Bedrock's
+		// default GUI scale on a usual PC window is 3, a Java window's usual one 2, so the
+		// screen is laid out half as big again, smaller when that would not fit a dialog.
+		for _, sc := range bigScales {
+			if float64(dl.W)*sc <= MaxDrawWidth {
+				if bdl, bok := lib.layoutAt(d, sc); bok && bdl.W <= MaxDrawWidth {
+					return bdl, true
+				}
+			}
+		}
+		return dl, ok
+	}
 	if !ok || !d.Small || dl.W <= SmallWidth {
 		return dl, ok
 	}
@@ -363,6 +376,13 @@ func (lib *uiLib) LayoutForm(d *DrawData) (dl *DrawList, ok bool) {
 // SmallWidth is how wide the small layout makes a screen: it fits a Java window at GUI scale 2
 // on a usual window, where a wider screen's lines wrap and tear.
 const SmallWidth = 400
+
+// MaxDrawWidth is the widest a drawn screen can be: a dialog's text is at most 1024 wide.
+const MaxDrawWidth = 1012
+
+// bigScales are the steps the original size scales up by, biggest first; the pack has the
+// pictures at each.
+var bigScales = []float64{1.5, 1.25}
 
 // smallScales are the steps the small layout scales by; the pack has the pictures at each.
 var smallScales = []float64{0.5, 0.6, 0.7, 0.8, 0.9}
@@ -377,8 +397,16 @@ func SmallScale(w int) float64 {
 	return smallScales[0]
 }
 
-// small reports whether the layout uses the small text.
-func (b *uiBuild) small() bool { return b.scale < 1 }
+// small is the text size the layout uses: small when scaled down, large when scaled up.
+func (b *uiBuild) small() int {
+	switch {
+	case b.scale < 1:
+		return textSmall
+	case b.scale > 1:
+		return textLarge
+	}
+	return textNormal
+}
 
 func (lib *uiLib) layoutAt(d *DrawData, scale float64) (dl *DrawList, ok bool) {
 	if lib == nil || lib.root == "" {
@@ -1156,16 +1184,13 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 			align = 2
 		}
 		lines := wrapText(t, n.w, b.small())
-		lh := float64(lineHeight)
-		if b.small() {
-			lh = smallLineHeight
-		}
+		lh := float64(sizedLineHeight(b.small()))
 		for i, line := range lines {
 			y := n.y + float64(i)*lh
 			if !inClip(y, 8) {
 				continue
 			}
-			out.Texts = append(out.Texts, DrawText{X: round(n.x), Y: round(y), W: round(n.w), Text: line, Color: col, Shadow: shadow, Align: align, Small: b.small()})
+			out.Texts = append(out.Texts, DrawText{X: round(n.x), Y: round(y), W: round(n.w), Text: line, Color: col, Shadow: shadow, Align: align, Size: b.small()})
 			*acc = append(*acc, uiDraw{layer, len(*acc), -len(out.Texts)})
 		}
 		return
