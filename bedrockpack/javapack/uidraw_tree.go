@@ -1497,6 +1497,30 @@ func (b *uiBuild) size(n *uiInst, pw, ph float64) {
 func (b *uiBuild) extent(n *uiInst, axis int, pw, ph float64) float64 {
 	along := n.typ == "stack_panel" && (axis == 1) == (b.orientation(n) == "vertical")
 	total := 0.0
+	if n.typ == "grid" {
+		// A grid's items in rows of its columns: as wide as a row, as high as its rows.
+		cols := 1
+		if gd, ok := b.val(n, "grid_dimensions").([]any); ok && len(gd) == 2 {
+			c, _ := gd[0].(float64)
+			cols = max(1, int(c))
+		}
+		kids := b.shown(n.kids)
+		cell := 0.0
+		for _, k := range kids {
+			save := *k
+			b.size(k, 0, 0)
+			if axis == 1 {
+				cell = max(cell, k.h)
+			} else {
+				cell = max(cell, k.w)
+			}
+			k.w, k.h = save.w, save.h
+		}
+		if axis == 1 {
+			return cell * float64((len(kids)+cols-1)/cols)
+		}
+		return cell * float64(min(cols, len(kids)))
+	}
 	for _, k := range b.shown(n.kids) {
 		save := *k
 		if axis == 1 && b.data.engine() {
@@ -1599,6 +1623,9 @@ func (b *uiBuild) layoutKids(n *uiInst) {
 			b.size(k, n.w/float64(cols), n.h)
 			k.x = n.x + float64(i%cols)*k.w
 			k.y = n.y + float64(i/cols)*k.h
+			if k.clip == nil {
+				k.clip = n.clip
+			}
 			b.layoutKids(k)
 		}
 		return
@@ -1636,13 +1663,14 @@ func (b *uiBuild) layoutKids(n *uiInst) {
 		cur := 0.0
 		start := b.stackStart(n)
 		for _, k := range kids {
+			// A percentage is of the stack's own length; only "fill" takes the rest.
 			if vertical {
-				b.size(k, n.w, fill)
+				b.size(k, n.w, n.h)
 				if isFill(b, k, 1) {
 					k.h = fill
 				}
 			} else {
-				b.size(k, fill, n.h)
+				b.size(k, n.w, n.h)
 				if isFill(b, k, 0) {
 					k.w = fill
 				}
