@@ -1,0 +1,407 @@
+package javapack
+
+import (
+	"sort"
+	"strings"
+)
+
+// Compiling a laid-out screen (DrawList) into the lines of a dialog's body, with the glyphs of
+// the atlas (uidraw_pack.go). Every line starts with its click areas (spaces that run a click
+// event, as wide as the area under them), steps back to its start and draws its pictures and
+// texts in order, each moved to its place with spaces; every line is exactly as wide as the
+// screen plus one, so the client neither wraps nor narrows them.
+//
+// A glyph sits on the line it starts in, dy pixels below the line's top. Lines are drawn top to
+// bottom, so a glyph that reaches into the next line would be drawn over by what that line draws
+// first; such earlier glyphs are moved up to the later one's line (a bigger dy) when they
+// overlap, as Canvas does.
+
+// DrawRun is a piece of a line of one style.
+type DrawRun struct {
+	Text   string
+	Font   string
+	Color  uint32
+	Bold   bool
+	Italic bool
+	Click  int // index into the compiled screen's Hits, -1 for none
+}
+
+// Compiled is a screen as the body of a dialog.
+type Compiled struct {
+	Width int // the body's text width
+	Lines [][]DrawRun
+	Hits  []DrawHit
+	// Missing are textures with no glyph (the game's own pictures).
+	Missing []string
+}
+
+type uiEmit struct {
+	x, row, bottom, dy int
+	line               int
+	order              int
+	text               string
+	advance            int
+	color              uint32
+	bold, italic       bool
+	isText             bool
+	minDY              int
+	// font: a glyph of a font of its own (a game icon), drawn where its font puts it, after the
+	// rest of its line (its width is the client's to know).
+	font string
+}
+
+func (e *uiEmit) drawDY() int { return e.dy + uiRow*(e.row-e.line) }
+
+func (e *uiEmit) overlapsX(o *uiEmit) bool {
+	r1 := e.x + max(1, e.advance-1)
+	r2 := o.x + max(1, o.advance-1)
+	return e.x < r2 && o.x < r1
+}
+
+// spaces is a cursor move of n pixels in space glyphs.
+func spaces(n int) string {
+	var sb strings.Builder
+	neg := n < 0
+	if neg {
+		n = -n
+	}
+	for n >= 512 {
+		if neg {
+			sb.WriteRune(spaceBase + 16 + 9)
+		} else {
+			sb.WriteRune(spaceBase + 9)
+		}
+		n -= 512
+	}
+	for i := 8; i >= 0; i-- {
+		if n&(1<<i) != 0 {
+			if neg {
+				sb.WriteRune(rune(spaceBase + 16 + i))
+			} else {
+				sb.WriteRune(rune(spaceBase + i))
+			}
+		}
+	}
+	return sb.String()
+}
+
+// Compile turns a laid-out screen into dialog lines.
+func (a *DrawAtlas) Compile(dl *DrawList) *Compiled {
+	c := &Compiled{Width: dl.W, Hits: dl.Hits}
+	var all []*uiEmit
+	lines := (dl.H + uiRow - 1) / uiRow
+	if lines < 1 {
+		lines = 1
+	}
+	missing := map[string]bool{}
+	for order, op := range dl.Ops {
+		if op >= 0 {
+			im := dl.Images[op]
+			if ni := a.nine[im.Tex]; ni != nil {
+				all = append(all, a.nineEmits(ni, im, order)...)
+			} else if pi := a.plain[im.Tex]; pi != nil {
+				all = append(all, plainEmits(pi, im, order)...)
+			} else if e := a.iconEmit(im, order); e != nil {
+				all = append(all, e)
+			} else if !missing[im.Tex] {
+				missing[im.Tex] = true
+				c.Missing = append(c.Missing, im.Tex)
+			}
+			continue
+		}
+		t := dl.Texts[-1-op]
+		all = append(all, textEmits(t, order)...)
+	}
+	for _, e := range all {
+		lines = max(lines, e.bottom+1)
+	}
+	resolveLines(all, lines)
+	byLine := make([][]*uiEmit, lines)
+	for _, e := range all {
+		if e.line >= 0 && e.line < lines {
+			byLine[e.line] = append(byLine[e.line], e)
+		}
+	}
+	for row := 0; row < lines; row++ {
+		es := byLine[row]
+		sort.SliceStable(es, func(i, j int) bool { return es[i].order < es[j].order })
+		c.Lines = append(c.Lines, a.line(row, dl.W, es, dl.Hits))
+	}
+	return c
+}
+
+func (a *DrawAtlas) nineEmits(ni *nineInfo, im DrawImage, order int) []*uiEmit {
+	var out []*uiEmit
+	if im.W < 1 || im.H < 1 || im.Y < 0 {
+		return nil
+	}
+	row0, phase := im.Y/uiRow, im.Y%uiRow
+	midW := im.W - ni.l - ni.r
+	for _, band := range bandsOf(ni, im.H, phase) {
+		row := row0 + band.row
+		caps := ni.caps[string(band.rows)]
+		add := func(x int, g glyphRef, col uint32) {
+			if g.r == 0 {
+				return
+			}
+			out = append(out, &uiEmit{x: x, row: row, bottom: row, dy: band.dy, order: order,
+				text: string(g.r), advance: g.advance, color: col})
+		}
+		if ni.l > 0 {
+			add(im.X, caps[0], 0xFFFFFF)
+		}
+		if midW > 0 {
+			// Rows of one colour make one bar.
+			for i := 0; i < len(band.rows); {
+				c := ni.mid[band.rows[i]]
+				j := i + 1
+				for j < len(band.rows) && ni.mid[band.rows[j]] == c {
+					j++
+				}
+				if c.A != 0 {
+					alpha := a.nearestAlpha(c.A)
+					col := uint32(c.R)<<16 | uint32(c.G)<<8 | uint32(c.B)
+					x, left := im.X+ni.l, midW
+					for lw := 7; lw >= 0 && left > 0; lw-- {
+						w := 1 << lw
+						for left >= w {
+							if g, ok := a.bars[barKey{i, j - i, lw, alpha}]; ok {
+								add(x, g, col)
+							}
+							x += w
+							left -= w
+						}
+					}
+				}
+				i = j
+			}
+		}
+		if ni.r > 0 {
+			add(im.X+max(ni.l, im.W-ni.r), caps[1], 0xFFFFFF)
+		}
+	}
+	return out
+}
+
+func (a *DrawAtlas) nearestAlpha(v uint8) uint8 {
+	best, bd := uint8(255), 1000
+	for _, x := range a.alphas {
+		d := int(x) - int(v)
+		if d < 0 {
+			d = -d
+		}
+		if d < bd {
+			best, bd = x, d
+		}
+	}
+	return best
+}
+
+func plainEmits(pi *plainInfo, im DrawImage, order int) []*uiEmit {
+	gs, ok := pi.sizes[[2]int{im.W, im.H}]
+	w, h := im.W, im.H
+	if !ok {
+		// The nearest size there is, centred.
+		bd := 1 << 30
+		for sz, g := range pi.sizes {
+			d := abs(sz[0]-im.W) + 2*abs(sz[1]-im.H)
+			if d < bd {
+				gs, w, h, bd = g, sz[0], sz[1], d
+			}
+		}
+		if bd == 1<<30 {
+			return nil
+		}
+	}
+	x := im.X + (im.W-w)/2
+	y := im.Y + (im.H-h)/2
+	if y < 0 {
+		return nil
+	}
+	var out []*uiEmit
+	for _, p := range gs {
+		i, g := p.band, p.g
+		row := (y + i*uiRow) / uiRow
+		bottom := (y + min(h, (i+1)*uiRow) - 1) / uiRow // a band below a line's top reaches the next
+		out = append(out, &uiEmit{x: x + p.x, row: row, bottom: bottom, dy: y % uiRow, order: order, text: string(g.r),
+			advance: g.advance, color: 0xFFFFFF})
+	}
+	return out
+}
+
+func abs(x int) int {
+	if x < 0 {
+		return -x
+	}
+	return x
+}
+
+func textEmits(t DrawText, order int) []*uiEmit {
+	base := uint32(t.Color[0]*255+0.5)<<16 | uint32(t.Color[1]*255+0.5)<<8 | uint32(t.Color[2]*255+0.5)
+	runs := textRuns(t.Text, base)
+	total := 0
+	for i := range runs {
+		var sb strings.Builder
+		for _, r := range runs[i].Text {
+			if !glyphKnown(r) {
+				r = '?'
+			}
+			sb.WriteRune(r)
+		}
+		runs[i].Text = sb.String()
+		runs[i].Width = 0
+		for _, r := range runs[i].Text {
+			runs[i].Width += runeAdvance(r, runs[i].Bold)
+		}
+		total += runs[i].Width
+	}
+	x := t.X
+	switch t.Align {
+	case 1:
+		x += (t.W - total) / 2
+	case 2:
+		x += t.W - total
+	}
+	if t.Y < 0 {
+		return nil
+	}
+	var out []*uiEmit
+	for _, r := range runs {
+		out = append(out, &uiEmit{x: x, row: t.Y / uiRow, dy: t.Y % uiRow, bottom: (t.Y + 7) / uiRow, order: order,
+			text: r.Text, advance: r.Width, color: r.Color, bold: r.Bold, italic: r.Italic, isText: true, minDY: -1})
+		x += r.Width
+	}
+	return out
+}
+
+// iconEmit stands a game icon (16 x 16, 5 pixels above its line's top) in for a picture of the
+// game's own: on the line where it comes nearest to the picture's middle.
+func (a *DrawAtlas) iconEmit(im DrawImage, order int) *uiEmit {
+	if !a.icons {
+		return nil
+	}
+	font, c, ok := vanillaIcon(iconKey(im.Tex + ".png"))
+	if !ok {
+		return nil
+	}
+	top := im.Y + (im.H-16)/2
+	line := (top + 5 + uiRow/2) / uiRow
+	if line < 0 {
+		line = 0
+	}
+	return &uiEmit{x: im.X + (im.W-16)/2, row: line, bottom: line, line: line, order: order, text: string(c), advance: 17,
+		color: 0xFFFFFF, font: font}
+}
+
+// resolveLines moves earlier glyphs up to the line of later ones they are under, so the later
+// one is drawn over them.
+func resolveLines(all []*uiEmit, lines int) {
+	byRow := make([][]*uiEmit, lines)
+	for _, e := range all {
+		e.line = e.row
+		for r := max(0, e.row); r <= e.bottom && r < lines; r++ {
+			byRow[r] = append(byRow[r], e)
+		}
+	}
+	for _, b := range byRow {
+		sort.SliceStable(b, func(i, j int) bool { return b[i].order < b[j].order })
+	}
+	for pass, changed := 0, true; changed && pass < 2*lines+2; pass++ {
+		changed = false
+		for _, bucket := range byRow {
+			for j := 1; j < len(bucket); j++ {
+				later := bucket[j]
+				for i := 0; i < j; i++ {
+					earlier := bucket[i]
+					if earlier.font != "" || earlier.order >= later.order || earlier.line <= later.line || !earlier.overlapsX(later) {
+						continue
+					}
+					if earlier.dy+uiRow*(earlier.row-later.line) > uiMaxDY {
+						continue
+					}
+					earlier.line = later.line
+					changed = true
+				}
+			}
+		}
+	}
+}
+
+// line builds one line: its click areas, then its glyphs.
+func (a *DrawAtlas) line(row, width int, es []*uiEmit, hits []DrawHit) []DrawRun {
+	var out []DrawRun
+	push := func(r DrawRun) {
+		if r.Text == "" {
+			return
+		}
+		if n := len(out); n > 0 {
+			p := &out[n-1]
+			if p.Font == r.Font && p.Color == r.Color && p.Bold == r.Bold && p.Italic == r.Italic && p.Click == r.Click {
+				p.Text += r.Text
+				return
+			}
+		}
+		out = append(out, r)
+	}
+	// A move goes with the run before it when that one is plain, so runs stay few.
+	move := func(n int) {
+		if n == 0 {
+			return
+		}
+		if k := len(out); k > 0 && !out[k-1].Bold && out[k-1].Click < 0 {
+			out[k-1].Text += spaces(n)
+			return
+		}
+		push(DrawRun{Text: spaces(n), Font: UIFont(0), Color: 0xFFFFFF, Click: -1})
+	}
+	owner := make([]int, width)
+	for i := range owner {
+		owner[i] = -1
+	}
+	top, bottom := row*uiRow, row*uiRow+uiRow
+	for i, h := range hits {
+		if h.Y >= bottom || h.Y+h.H <= top {
+			continue
+		}
+		for x := max(0, h.X); x < min(width, h.X+h.W); x++ {
+			owner[x] = i
+		}
+	}
+	for start := 0; start < width; {
+		end := start
+		for end < width && owner[end] == owner[start] {
+			end++
+		}
+		push(DrawRun{Text: spaces(end - start), Font: UIFont(0), Color: 0xFFFFFF, Click: owner[start]})
+		start = end
+	}
+	lineWidth := width + 1
+	move(-width)
+	cursor := 0
+	var icons []*uiEmit
+	for _, e := range es {
+		if e.font != "" {
+			icons = append(icons, e)
+			continue
+		}
+		move(e.x - cursor)
+		dy := e.drawDY()
+		if dy < 0 {
+			dy = 0
+		}
+		push(DrawRun{Text: e.text, Font: UIFont(min(dy, uiMaxDY)), Color: e.color, Bold: e.bold, Italic: e.italic, Click: -1})
+		cursor = e.x + e.advance
+	}
+	move(lineWidth - cursor)
+	cursor = lineWidth
+	sort.SliceStable(icons, func(i, j int) bool { return icons[i].x < icons[j].x })
+	for _, e := range icons {
+		if e.x+e.advance > lineWidth {
+			continue
+		}
+		move(e.x - cursor)
+		push(DrawRun{Text: e.text, Font: e.font, Color: 0xFFFFFF, Click: -1})
+		cursor = e.x + e.advance
+	}
+	return out
+}

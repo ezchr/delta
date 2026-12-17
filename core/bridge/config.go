@@ -117,6 +117,7 @@ func Run(c Config, l *jserver.Listener) {
 		animFullMobs = n
 	}
 	formIconsOn = !strings.EqualFold(strings.TrimSpace(option("form_icons", "on")), "off")
+	formDrawOn = !strings.EqualFold(strings.TrimSpace(option("form_draw", "on")), "off")
 	ampColoursOn = !strings.EqualFold(strings.TrimSpace(option("java_colour_codes", "on")), "off")
 	loadFormLayouts()
 	captureDir = option("capture_dir", "")

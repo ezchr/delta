@@ -42,6 +42,8 @@ type Player struct {
 	hudOv    hudOverlayState
 	// formScreens are the screens that pack draws for forms (javapack.Result.FormScreens).
 	formScreens []javapack.FormScreen
+	// drawn is the form screen drawn in the dialog now (forms_drawn.go).
+	drawn drawnState
 
 	// packEffects are the packs' particle effects (javapack.Result.Particles, set when the server
 	// is dialled), fx the ones that run now (particles_pack.go).

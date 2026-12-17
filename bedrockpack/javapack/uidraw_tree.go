@@ -1,0 +1,1205 @@
+package javapack
+
+import (
+	"encoding/json"
+	"math"
+	"path"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// Drawn form screens: a pack's own screen for server forms (ui/server_form.json and the files it
+// uses) laid out the way the Bedrock client lays it out, as a list of pictures, texts and click
+// areas (DrawList) that the bridge draws inside a Java dialog with the glyphs of uidraw_pack.go.
+//
+// This file reads the JSON UI controls and lays them out. It knows the parts screens for forms
+// use: panels, stack panels, collection panels, grids, images (nine-sliced or not), labels and
+// buttons; sizes in pixels, percent of the parent ("100% - 4px"), of the children ("100%c"),
+// "fill" and "default"; anchors and offsets; layers; $variables and @inheritance across
+// namespaces; bindings (global, collection and view, with the expressions of uiexpr.go) for
+// texts, textures and visibility; factories whose #collection_length is bound; and two of the
+// game's own controls, common.scrolling_panel (its content is drawn, scrolled by the bridge) and
+// common.toggle (its checked or unchecked look; the bridge flips it on a click).
+//
+// What is not here: animations, item renderers, custom renderers, text edit boxes, sliders,
+// dropdowns and the rest of the game's own controls. A screen that shows any game control other
+// than the two above is not drawn: the form is a plain dialog then.
+
+// uiLib is every control definition of the packs' ui files, by "namespace.name".
+type uiLib struct {
+	defs map[string]map[string]any
+	keys map[string]string // "namespace.name" -> its key in the file ("name@base"), for the base
+	ns   map[string]string // "namespace.name" -> namespace
+	// textures are the packs' pictures by path without extension (lower case), with their
+	// nine-slice from the texture's .json.
+	textures map[string]*uiTexture
+	// root is the control a form of type "form" is shown with.
+	root string
+}
+
+type uiTexture struct {
+	data   []byte
+	tga    bool
+	nine   [4]int // left, top, right, bottom; all 0 when not nine-sliced
+	isNine bool
+	base   [2]int // base_size, 0 when not given
+}
+
+func loadUILib(packs []*Source) *uiLib {
+	lib := &uiLib{defs: map[string]map[string]any{}, keys: map[string]string{}, ns: map[string]string{},
+		textures: map[string]*uiTexture{}}
+	for _, s := range packs { // later packs are on top: their definitions win
+		for _, n := range s.Files("ui/") {
+			if !strings.HasSuffix(n, ".json") || strings.HasSuffix(n, "_ui_defs.json") || strings.HasSuffix(n, "_global_variables.json") {
+				continue
+			}
+			b, _ := s.File(n)
+			var file map[string]json.RawMessage
+			if json.Unmarshal(stripJSON(b), &file) != nil {
+				continue
+			}
+			var ns string
+			if raw, ok := file["namespace"]; ok {
+				_ = json.Unmarshal(raw, &ns)
+			}
+			if ns == "" {
+				continue
+			}
+			for key, raw := range file {
+				if key == "namespace" {
+					continue
+				}
+				var m map[string]any
+				if json.Unmarshal(raw, &m) != nil {
+					continue
+				}
+				name := key
+				if at := strings.IndexByte(key, '@'); at >= 0 {
+					name = key[:at]
+				}
+				full := ns + "." + name
+				if old, ok := lib.defs[full]; ok && lib.keys[full] == key {
+					// A pack that changes a control of another: its keys over the old ones.
+					merged := make(map[string]any, len(old)+len(m))
+					for k, v := range old {
+						merged[k] = v
+					}
+					for k, v := range m {
+						merged[k] = v
+					}
+					m = merged
+				}
+				lib.defs[full], lib.keys[full], lib.ns[full] = m, key, ns
+			}
+		}
+		for _, n := range s.Files("textures/") {
+			ext := path.Ext(n)
+			if ext != ".png" && ext != ".tga" && ext != ".json" {
+				continue
+			}
+			key := strings.TrimSuffix(n, ext)
+			t := lib.textures[key]
+			if t == nil {
+				t = &uiTexture{}
+				lib.textures[key] = t
+			}
+			f, _ := s.File(n)
+			switch ext {
+			case ".png":
+				t.data, t.tga = f, false
+			case ".tga":
+				if t.data == nil || t.tga {
+					t.data, t.tga = f, true
+				}
+			case ".json":
+				var meta struct {
+					Nine any    `json:"nineslice_size"`
+					Base [2]int `json:"base_size"`
+				}
+				if json.Unmarshal(stripJSON(f), &meta) == nil {
+					t.base = meta.Base
+					switch v := meta.Nine.(type) {
+					case float64:
+						n := int(v)
+						t.nine, t.isNine = [4]int{n, n, n, n}, n > 0
+					case []any:
+						if len(v) == 4 {
+							for i := range v {
+								f, _ := v[i].(float64)
+								t.nine[i] = int(f)
+							}
+							t.isNine = true
+						} else if len(v) == 2 {
+							a, _ := v[0].(float64)
+							b, _ := v[1].(float64)
+							t.nine, t.isNine = [4]int{int(a), int(b), int(a), int(b)}, true
+						}
+					}
+				}
+			}
+		}
+	}
+	for k, t := range lib.textures {
+		if t.data == nil {
+			delete(lib.textures, k)
+		}
+	}
+	// The form's screen: what main_screen_content's factory makes of a "long_form", else the
+	// pack's own server_form.long_form.
+	if msc := lib.defs["server_form.main_screen_content"]; msc != nil {
+		var find func(v any) string
+		find = func(v any) string {
+			switch t := v.(type) {
+			case map[string]any:
+				f, ok := t["factory"].(map[string]any)
+				if !ok {
+					f = t // a control of type "factory"
+				}
+				if ids, ok := f["control_ids"].(map[string]any); ok {
+					if s, ok := ids["long_form"].(string); ok {
+						return strings.TrimPrefix(s, "@")
+					}
+				}
+				for _, c := range t {
+					if r := find(c); r != "" {
+						return r
+					}
+				}
+			case []any:
+				for _, c := range t {
+					if r := find(c); r != "" {
+						return r
+					}
+				}
+			}
+			return ""
+		}
+		lib.root = find(msc)
+	}
+	if lib.root == "" || lib.defs[lib.fullName("server_form", lib.root)] == nil {
+		lib.root = "server_form.long_form"
+	}
+	lib.root = lib.fullName("server_form", lib.root)
+	if lib.defs[lib.root] == nil {
+		lib.root = ""
+	}
+	return lib
+}
+
+// norm gives a reference without a namespace the namespace of the first file that has it.
+func (lib *uiLib) norm(ref string) string {
+	ref = strings.TrimPrefix(ref, "@")
+	if strings.Contains(ref, ".") || ref == "" {
+		return ref
+	}
+	if _, ok := lib.defs["server_form."+ref]; ok {
+		return "server_form." + ref
+	}
+	best := ""
+	for k := range lib.defs {
+		if strings.HasSuffix(k, "."+ref) && (best == "" || k < best) {
+			best = k
+		}
+	}
+	if best == "" {
+		return ref
+	}
+	return best
+}
+
+// fullName is ref ("ns.name" or "name") as "ns.name", ns being the namespace it is used in.
+func (lib *uiLib) fullName(ns, ref string) string {
+	if strings.Contains(ref, ".") || ns == "" {
+		return ref
+	}
+	return ns + "." + ref
+}
+
+// resolved is a control with every base it inherits from merged under it; "" in missing names
+// the first base that is not in the packs (one of the game's own controls).
+func (lib *uiLib) resolved(full string, depth int) (m map[string]any, missing string) {
+	full = lib.norm(full)
+	def := lib.defs[full]
+	if def == nil {
+		return nil, full
+	}
+	key := lib.keys[full]
+	at := strings.IndexByte(key, '@')
+	if at < 0 || depth > 24 {
+		return def, ""
+	}
+	base := lib.fullName(lib.ns[full], key[at+1:])
+	bm, miss := lib.resolved(base, depth+1)
+	if bm == nil {
+		return def, miss
+	}
+	return mergeDef(bm, def), miss
+}
+
+func mergeDef(base, over map[string]any) map[string]any {
+	out := make(map[string]any, len(base)+len(over))
+	for k, v := range base {
+		out[k] = v
+	}
+	for k, v := range over {
+		out[k] = v
+	}
+	return out
+}
+
+// DrawData is what a form gives its screen.
+type DrawData struct {
+	Title, Body string
+	Buttons     []FormButtonIn
+	// Toggles are the states of the screen's toggles the player changed (by toggle key), Scroll
+	// the scroll offsets of its scrolling panels (by panel key), both kept by the bridge.
+	Toggles map[string]bool
+	Scroll  map[string]int
+}
+
+// DrawList is a screen laid out: what to draw, back to front, and where clicks go. Coordinates
+// are GUI pixels from the top left of the screen's drawn part.
+type DrawList struct {
+	W, H   int
+	Images []DrawImage
+	Texts  []DrawText
+	Hits   []DrawHit
+	// Ops is the draw order: an index into Images (>= 0) or into Texts (-1 - i).
+	Ops []int
+	// Missing names what could not be drawn (a game texture, a game control), for the log.
+	Missing []string
+}
+
+type DrawImage struct {
+	Tex        string // texture path, lower case, no extension
+	X, Y, W, H int
+}
+
+type DrawText struct {
+	X, Y, W int
+	Text    string // with § codes
+	Color   [3]float64
+	Shadow  bool
+	Align   int // 0 left, 1 center, 2 right
+}
+
+// DrawHit is a click area: Button is the form's button number, or one of the Hit* actions.
+type DrawHit struct {
+	X, Y, W, H int
+	Button     int
+	Key        string // the toggle or scrolling panel it acts on
+	Arg        int    // scroll step (+/-) for HitScroll; 1 for a toggle of a radio group
+}
+
+const (
+	HitClose  = -2
+	HitToggle = -3
+	HitScroll = -4
+)
+
+// uiCanvas is the Bedrock screen size a form is laid out in: a 16:9 PC screen at a usual GUI
+// scale. Only the part with something drawn is shown.
+const uiCanvasW, uiCanvasH = 640, 360
+
+type uiInst struct {
+	name     string
+	key      string // path of names, for state
+	d        map[string]any
+	vars     map[string]any
+	typ      string
+	props    map[string]string
+	coll     int
+	kids     []*uiInst
+	visible  bool
+	x, y     float64
+	w, h     float64
+	layer    int
+	clip     *[4]float64
+	scrollY  float64
+	scrollOf *uiInst // the scrolling panel this content scrolls in
+	toggle   string  // for a game toggle: its state key
+	radio    bool    // the toggle is one of a radio group
+	order    int
+}
+
+type uiBuild struct {
+	lib     *uiLib
+	data    *DrawData
+	missing []string
+	n       int
+	globals map[string]string
+	toggles map[string]*uiInst // toggle name -> instance (for source_control_name)
+}
+
+// LayoutForm lays out the screen the packs show for an action form with this data. ok is false
+// when the screen is the game's own (a plain form) or a part of it cannot be drawn.
+func (lib *uiLib) LayoutForm(d *DrawData) (dl *DrawList, ok bool) {
+	if lib == nil || lib.root == "" {
+		return nil, false
+	}
+	b := &uiBuild{lib: lib, data: d, toggles: map[string]*uiInst{},
+		globals: map[string]string{"#title_text": d.Title, "#form_text": d.Body}}
+	def, miss := lib.resolved(lib.root, 0)
+	if miss != "" {
+		return nil, false
+	}
+	root := b.inst("root", "root", def, map[string]any{}, -1, 0)
+	if root == nil || len(b.missing) > 0 {
+		dl := &DrawList{Missing: b.missing}
+		return dl, false
+	}
+	root.x, root.y, root.w, root.h = 0, 0, uiCanvasW, uiCanvasH
+	b.layoutKids(root)
+	out := &DrawList{}
+	b.emit(root, out, 0, nil)
+	if len(out.Images) == 0 {
+		return out, false
+	}
+	out.finish()
+	return out, true
+}
+
+// inst builds the control and, when it shows, its children.
+func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string]any, coll int, depth int) *uiInst {
+	if depth > 48 || b.n > 20000 {
+		return nil
+	}
+	b.n++
+	vars := make(map[string]any, len(parentVars)+4)
+	for k, v := range parentVars {
+		vars[k] = v
+	}
+	for k, v := range d {
+		if strings.HasPrefix(k, "$") && strings.HasSuffix(k, "|default") {
+			k = strings.TrimSuffix(k, "|default")
+			if _, ok := vars[k]; !ok {
+				vars[k] = v
+			}
+		}
+	}
+	for k, v := range d {
+		if strings.HasPrefix(k, "$") && !strings.Contains(k, "|") {
+			vars[k] = v
+		}
+	}
+	n := &uiInst{name: name, key: key, d: d, vars: vars, coll: coll, props: map[string]string{}, visible: true}
+	if ci, ok := b.val(n, "collection_index").(float64); ok {
+		n.coll = int(ci)
+	}
+	n.typ, _ = b.val(n, "type").(string)
+	if ig, ok := b.val(n, "ignored").(bool); ok && ig {
+		return nil
+	}
+	if v, ok := b.val(n, "visible").(bool); ok {
+		n.visible = v
+	}
+	b.bind(n)
+	if v, ok := n.props["#visible"]; ok {
+		n.visible = v == "true" || (v != "false" && v != "" && v != "0")
+	}
+	if !n.visible {
+		return n
+	}
+	if l, ok := b.val(n, "layer").(float64); ok {
+		n.layer = int(l)
+	}
+	if n.typ == "label" || n.typ == "image" {
+		return n
+	}
+	// The game's toggle and scrolling panel, which screens use by name.
+	if n.typ == "" {
+		if _, ok := vars["$scrolling_content"]; ok {
+			n.typ = "jk_scroll"
+		} else if _, ok := vars["$toggle_name"]; ok {
+			n.typ = "jk_toggle"
+		}
+	}
+	switch n.typ {
+	case "jk_scroll":
+		ref, _ := vars["$scrolling_content"].(string)
+		full := b.lib.fullName("", ref)
+		cd, miss := b.lib.resolved(full, 0)
+		if cd == nil || miss != "" {
+			b.miss("scroll content " + ref)
+			return n
+		}
+		if c := b.inst("content", key+"/content", cd, vars, n.coll, depth+1); c != nil {
+			c.scrollOf = n
+			n.kids = append(n.kids, c)
+		}
+		return n
+	case "jk_toggle":
+		tname, _ := vars["$toggle_name"].(string)
+		idx := 0
+		if f, ok := vars["$toggle_group_forced_index"].(float64); ok {
+			idx = int(f)
+		}
+		state := false
+		if f, ok := vars["$toggle_default_state"].(bool); ok {
+			state = f
+		}
+		radio, _ := vars["$radio_toggle_group"].(bool)
+		if radio {
+			if f, ok := vars["$toggle_group_default_selected"].(float64); ok {
+				state = int(f) == idx
+			}
+		}
+		n.toggle, n.radio = tname+"#"+strconv.Itoa(idx), radio
+		if v, ok := b.data.Toggles[n.toggle]; ok {
+			state = v
+		}
+		n.props["#toggle_state"] = strconv.FormatBool(state)
+		b.toggles[tname+"#"+strconv.Itoa(idx)] = n
+		b.toggles[name] = n
+		look := "$unchecked_control"
+		if state {
+			look = "$checked_control"
+		}
+		ref, _ := vars[look].(string)
+		cd, miss := b.lib.resolved(b.lib.fullName("", ref), 0)
+		if cd == nil || miss != "" {
+			b.miss("toggle look " + ref)
+			return n
+		}
+		if c := b.inst("look", key+"/look", cd, vars, n.coll, depth+1); c != nil {
+			n.kids = append(n.kids, c)
+		}
+		return n
+	case "panel", "stack_panel", "collection_panel", "grid", "button", "input_panel", "screen", "":
+	default:
+		b.miss("control type " + n.typ)
+		return n
+	}
+	if n.typ == "button" {
+		// A button shows its default look; hover and pressed looks are left out.
+		def, _ := b.val(n, "default_control").(string)
+		skip := map[string]bool{}
+		for _, k := range []string{"hover_control", "pressed_control", "locked_control"} {
+			if s, ok := b.val(n, k).(string); ok && s != "" && s != def {
+				skip[s] = true
+			}
+		}
+		b.kids(n, depth, skip)
+		return n
+	}
+	// A factory makes its control #collection_length times (or once per form button).
+	if f, ok := b.val(n, "factory").(map[string]any); ok {
+		ref, _ := f["control_name"].(string)
+		if ref == "" {
+			if ids, ok := f["control_ids"].(map[string]any); ok {
+				ref, _ = ids["long_form"].(string)
+			}
+		}
+		ref = strings.TrimPrefix(ref, "@")
+		count := -1
+		if s, ok := n.props["#collection_length"]; ok {
+			count, _ = strconv.Atoi(strings.TrimSpace(s))
+		} else if cn, _ := b.val(n, "collection_name").(string); cn == "form_buttons" {
+			count = len(b.data.Buttons)
+		}
+		if ref != "" && count > 0 {
+			cd, miss := b.lib.resolved(b.lib.fullName("", ref), 0)
+			if cd == nil || miss != "" {
+				b.miss("control " + ref)
+				return n
+			}
+			for i := 0; i < count && i < 200; i++ {
+				ci := n.coll
+				if cn, _ := b.val(n, "collection_name").(string); cn != "" {
+					ci = i
+				}
+				if c := b.inst(ref, key+"/"+strconv.Itoa(i), cd, n.vars, ci, depth+1); c != nil {
+					n.kids = append(n.kids, c)
+				}
+			}
+		}
+	}
+	if n.typ == "grid" {
+		if ref, ok := b.val(n, "grid_item_template").(string); ok {
+			cd, miss := b.lib.resolved(b.lib.fullName("", strings.TrimPrefix(ref, "@")), 0)
+			if cd == nil || miss != "" {
+				b.miss("control " + ref)
+				return n
+			}
+			count := len(b.data.Buttons)
+			if gd, ok := b.val(n, "grid_dimensions").([]any); ok && len(gd) == 2 {
+				c, _ := gd[0].(float64)
+				r, _ := gd[1].(float64)
+				count = int(c * r)
+			}
+			if m, ok := b.val(n, "maximum_grid_items").(float64); ok && int(m) < count {
+				count = int(m)
+			}
+			for i := 0; i < count && i < 200; i++ {
+				if c := b.inst("item", key+"/"+strconv.Itoa(i), cd, n.vars, i, depth+1); c != nil {
+					n.kids = append(n.kids, c)
+				}
+			}
+		}
+	}
+	b.kids(n, depth, nil)
+	return n
+}
+
+func (b *uiBuild) kids(n *uiInst, depth int, skip map[string]bool) {
+	controls, _ := n.d["controls"].([]any)
+	for _, c := range controls {
+		cm, _ := c.(map[string]any)
+		keys := make([]string, 0, len(cm))
+		for k := range cm {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			body, _ := cm[key].(map[string]any)
+			if body == nil {
+				continue
+			}
+			name := key
+			def := body
+			if at := strings.IndexByte(key, '@'); at >= 0 {
+				name = key[:at]
+				ref := key[at+1:]
+				base, _ := b.lib.resolved(ref, 0)
+				if base == nil {
+					// The game's own control: only its toggle and scrolling panel are known.
+					switch ref {
+					case "common.scrolling_panel":
+						def = mergeDef(map[string]any{"type": "jk_scroll"}, body)
+					case "common.toggle":
+						def = mergeDef(map[string]any{"type": "jk_toggle"}, body)
+					default:
+						def = nil
+						if b.shows(n, body) {
+							b.miss("game control " + ref)
+						}
+					}
+				} else {
+					def = mergeDef(base, body)
+				}
+			}
+			if def == nil || skip[name] {
+				continue
+			}
+			if c := b.inst(name, n.key+"/"+name, def, n.vars, n.coll, depth+1); c != nil {
+				n.kids = append(n.kids, c)
+			}
+		}
+	}
+}
+
+// shows reports whether a control of the game's own would show: it has no binding that hides
+// it here. The game's long_form in a router is hidden for a screen's title.
+func (b *uiBuild) shows(parent *uiInst, body map[string]any) bool {
+	probe := &uiInst{d: body, vars: parent.vars, coll: parent.coll, props: map[string]string{}}
+	if v, ok := b.val(probe, "visible").(bool); ok && !v {
+		return false
+	}
+	b.bind(probe)
+	if v, ok := probe.props["#visible"]; ok {
+		return v == "true"
+	}
+	return true
+}
+
+func (b *uiBuild) miss(what string) {
+	for _, m := range b.missing {
+		if m == what {
+			return
+		}
+	}
+	if len(b.missing) < 20 {
+		b.missing = append(b.missing, what)
+	}
+}
+
+// val is a key of the control with $variables put in.
+func (b *uiBuild) val(n *uiInst, key string) any {
+	v, ok := n.d[key]
+	if !ok {
+		return nil
+	}
+	return subst(v, n.vars, 0)
+}
+
+func subst(v any, vars map[string]any, depth int) any {
+	switch t := v.(type) {
+	case string:
+		if strings.HasPrefix(t, "$") && depth < 8 {
+			if r, ok := vars[t]; ok {
+				return subst(r, vars, depth+1)
+			}
+		}
+		return t
+	case []any:
+		out := make([]any, len(t))
+		for i := range t {
+			out[i] = subst(t[i], vars, depth)
+		}
+		return out
+	}
+	return v
+}
+
+// bind runs the control's bindings into its properties.
+func (b *uiBuild) bind(n *uiInst) {
+	list, _ := b.val(n, "bindings").([]any)
+	for _, raw := range list {
+		m, _ := raw.(map[string]any)
+		if m == nil {
+			continue
+		}
+		get := func(k string) string {
+			s, _ := subst(m[k], n.vars, 0).(string)
+			return s
+		}
+		typ := get("binding_type")
+		name, override := get("binding_name"), get("binding_name_override")
+		if override == "" {
+			override = name
+		}
+		switch typ {
+		case "", "global":
+			if v, ok := b.globals[name]; ok {
+				n.props[override] = v
+			}
+		case "collection":
+			if get("binding_collection_name") != "form_buttons" || n.coll < 0 || n.coll >= len(b.data.Buttons) {
+				if name == "#form_button_text" || name == "#form_button_texture" {
+					n.props[override] = ""
+				}
+				continue
+			}
+			btn := b.data.Buttons[n.coll]
+			switch name {
+			case "#form_button_text":
+				n.props[override] = btn.Text
+			case "#form_button_texture":
+				n.props[override] = btn.Image
+			case "#form_button_texture_file_system":
+				n.props[override] = "InUserPackage"
+			}
+		case "view":
+			src, target := get("source_property_name"), get("target_property_name")
+			if target == "" {
+				continue
+			}
+			if ctl := get("source_control_name"); ctl != "" {
+				if t := b.toggles[ctl]; t != nil {
+					if v, ok := t.props[src]; ok {
+						n.props[target] = v
+						continue
+					}
+				}
+				if src == "#toggle_state" {
+					n.props[target] = "false"
+				}
+				continue
+			}
+			vars := make(map[string]string, len(n.props)+len(b.globals))
+			for k, v := range b.globals {
+				vars[k] = v
+			}
+			for k, v := range n.props {
+				vars[k] = v
+			}
+			numeric := false
+			if s := strings.TrimSpace(src); strings.HasSuffix(s, "+ 0)") {
+				src, numeric = s[1:len(s)-4], true
+			}
+			v, err := evalUI(src, vars)
+			if err != nil {
+				continue
+			}
+			s := v.str()
+			if numeric {
+				s = strings.TrimSpace(s)
+				if _, err := strconv.Atoi(s); err != nil {
+					s = "0"
+				}
+			}
+			n.props[target] = s
+		}
+	}
+}
+
+// ---- layout ----
+
+func (b *uiBuild) shown(kids []*uiInst) []*uiInst {
+	out := kids[:0:0]
+	for _, k := range kids {
+		if k.visible {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// dim reads one size expression: "100% - 4px", "100%c", "fill", "default", 20.
+// pct is the parent's size on that axis, kids the children's extent (computed on demand).
+func dim(v any, pct float64, kids func() float64, def float64) (float64, bool) {
+	switch t := v.(type) {
+	case float64:
+		return t, true
+	case string:
+		s := strings.TrimSpace(t)
+		if s == "fill" {
+			return 0, false
+		}
+		if s == "default" || s == "" {
+			return def, true
+		}
+		total, sign := 0.0, 1.0
+		for _, tok := range strings.Fields(strings.NewReplacer("+", " + ", "-", " - ").Replace(s)) {
+			switch tok {
+			case "+":
+				sign = 1
+				continue
+			case "-":
+				sign = -1
+				continue
+			}
+			var x float64
+			switch {
+			case strings.HasSuffix(tok, "%cm"), strings.HasSuffix(tok, "%c"):
+				f, _ := strconv.ParseFloat(strings.TrimRight(tok, "%cm"), 64)
+				x = f / 100 * kids()
+			case strings.HasSuffix(tok, "%sm"), strings.HasSuffix(tok, "%x"), strings.HasSuffix(tok, "%y"), strings.HasSuffix(tok, "%"):
+				f, _ := strconv.ParseFloat(strings.TrimRight(tok, "%smxy"), 64)
+				x = f / 100 * pct
+			case strings.HasSuffix(tok, "px"):
+				x, _ = strconv.ParseFloat(strings.TrimSuffix(tok, "px"), 64)
+			default:
+				x, _ = strconv.ParseFloat(tok, 64)
+			}
+			total += sign * x
+		}
+		return total, true
+	}
+	return def, true
+}
+
+// size sets n.w, n.h for a parent of pw x ph. fillW/fillH: the size a "fill" gets.
+func (b *uiBuild) size(n *uiInst, pw, ph float64) {
+	sz, _ := b.val(n, "size").([]any)
+	var sx, sy any = "100%", "100%"
+	if n.typ == "label" {
+		sx, sy = "default", "default"
+	}
+	if len(sz) == 2 {
+		sx, sy = sz[0], sz[1]
+	}
+	tw, th := 0.0, 0.0
+	if n.typ == "label" {
+		tw, th = labelSize(b.labelText(n), -1)
+	}
+	kidsW := func() float64 { return b.extent(n, 0, pw, ph) }
+	kidsH := func() float64 { return b.extent(n, 1, pw, ph) }
+	defW, defH := pw, ph
+	if n.typ == "label" {
+		defW, defH = tw, th
+	}
+	w, okw := dim(sx, pw, kidsW, defW)
+	if !okw {
+		w = pw
+	}
+	n.w = w
+	if n.typ == "label" {
+		if s, ok := sy.(string); ok && (s == "default" || strings.HasSuffix(s, "%c")) {
+			_, th = labelSize(b.labelText(n), w)
+			defH = th
+		}
+	}
+	h, okh := dim(sy, ph, kidsH, defH)
+	if !okh {
+		h = ph
+	}
+	n.h = h
+	if n.w < 0 {
+		n.w = 0
+	}
+	if n.h < 0 {
+		n.h = 0
+	}
+}
+
+// extent is how far the children reach on an axis (0 x, 1 y): the sum along a stack panel's
+// axis, else the biggest child.
+func (b *uiBuild) extent(n *uiInst, axis int, pw, ph float64) float64 {
+	along := n.typ == "stack_panel" && (axis == 1) == (b.orientation(n) == "vertical")
+	total := 0.0
+	for _, k := range b.shown(n.kids) {
+		save := *k
+		b.size(k, 0, 0)
+		s := k.w
+		if axis == 1 {
+			s = k.h
+		}
+		k.w, k.h = save.w, save.h
+		if along {
+			total += s
+		} else if s > total {
+			total = s
+		}
+	}
+	return total
+}
+
+func (b *uiBuild) orientation(n *uiInst) string {
+	o, _ := b.val(n, "orientation").(string)
+	if o == "" {
+		return "vertical"
+	}
+	return o
+}
+
+func anchorPoint(a string, w, h float64) (float64, float64) {
+	switch a {
+	case "top_left":
+		return 0, 0
+	case "top_middle":
+		return w / 2, 0
+	case "top_right":
+		return w, 0
+	case "left_middle":
+		return 0, h / 2
+	case "right_middle":
+		return w, h / 2
+	case "bottom_left":
+		return 0, h
+	case "bottom_middle":
+		return w / 2, h
+	case "bottom_right":
+		return w, h
+	}
+	return w / 2, h / 2
+}
+
+// layoutKids sizes and places n's children inside n (already placed).
+func (b *uiBuild) layoutKids(n *uiInst) {
+	kids := b.shown(n.kids)
+	if n.typ == "jk_scroll" && len(kids) == 1 {
+		c := kids[0]
+		bar := 0.0
+		if ss, ok := n.vars["$scroll_size"].([]any); ok && len(ss) == 2 {
+			bar, _ = dim(subst(ss[0], n.vars, 0), n.w, func() float64 { return 0 }, 0)
+		}
+		b.size(c, n.w-bar, n.h)
+		if c.h < n.h {
+			c.h = n.h
+		}
+		c.x, c.y = n.x, n.y
+		step := 0
+		if b.data.Scroll != nil {
+			step = b.data.Scroll[n.key]
+		}
+		maxOff := c.h - n.h
+		off := float64(step)
+		if off > maxOff {
+			off = math.Max(0, maxOff)
+		}
+		c.y -= off
+		n.scrollY = off
+		c.clip = &[4]float64{n.x, n.y, n.w, n.h}
+		b.layoutKids(c)
+		return
+	}
+	if n.typ == "grid" {
+		cols := 1
+		if gd, ok := b.val(n, "grid_dimensions").([]any); ok && len(gd) == 2 {
+			c, _ := gd[0].(float64)
+			cols = max(1, int(c))
+		}
+		for i, k := range kids {
+			b.size(k, n.w/float64(cols), n.h)
+			k.x = n.x + float64(i%cols)*k.w
+			k.y = n.y + float64(i/cols)*k.h
+			b.layoutKids(k)
+		}
+		return
+	}
+	if n.typ == "stack_panel" {
+		vertical := b.orientation(n) == "vertical"
+		used, fills := 0.0, 0
+		for _, k := range kids {
+			sz, _ := b.val(k, "size").([]any)
+			axis := 0
+			if vertical {
+				axis = 1
+			}
+			if len(sz) == 2 {
+				if s, ok := sz[axis].(string); ok && strings.TrimSpace(s) == "fill" {
+					fills++
+					continue
+				}
+			}
+			b.size(k, n.w, n.h)
+			if vertical {
+				used += k.h
+			} else {
+				used += k.w
+			}
+		}
+		rest := n.h - used
+		if !vertical {
+			rest = n.w - used
+		}
+		fill := 0.0
+		if fills > 0 && rest > 0 {
+			fill = rest / float64(fills)
+		}
+		cur := 0.0
+		for _, k := range kids {
+			if vertical {
+				b.size(k, n.w, fill)
+				if isFill(b, k, 1) {
+					k.h = fill
+				}
+			} else {
+				b.size(k, fill, n.h)
+				if isFill(b, k, 0) {
+					k.w = fill
+				}
+			}
+			ox, oy := b.offset(k, n.w, n.h)
+			if vertical {
+				fx, _ := anchorPoint(b.anchor(k, "anchor_from"), n.w, 0)
+				tx, _ := anchorPoint(b.anchor(k, "anchor_to"), k.w, 0)
+				k.x, k.y = n.x+fx-tx+ox, n.y+cur+oy
+				cur += k.h
+			} else {
+				_, fy := anchorPoint(b.anchor(k, "anchor_from"), 0, n.h)
+				_, ty := anchorPoint(b.anchor(k, "anchor_to"), 0, k.h)
+				k.x, k.y = n.x+cur+ox, n.y+fy-ty+oy
+				cur += k.w
+			}
+			k.clip = n.clip
+			b.layoutKids(k)
+		}
+		return
+	}
+	for _, k := range kids {
+		b.size(k, n.w, n.h)
+		fx, fy := anchorPoint(b.anchor(k, "anchor_from"), n.w, n.h)
+		tx, ty := anchorPoint(b.anchor(k, "anchor_to"), k.w, k.h)
+		ox, oy := b.offset(k, n.w, n.h)
+		k.x, k.y = n.x+fx-tx+ox, n.y+fy-ty+oy
+		if k.clip == nil {
+			k.clip = n.clip
+		}
+		b.layoutKids(k)
+	}
+}
+
+func isFill(b *uiBuild, k *uiInst, axis int) bool {
+	sz, _ := b.val(k, "size").([]any)
+	if len(sz) != 2 {
+		return false
+	}
+	s, ok := sz[axis].(string)
+	return ok && strings.TrimSpace(s) == "fill"
+}
+
+func (b *uiBuild) anchor(n *uiInst, key string) string {
+	s, _ := b.val(n, key).(string)
+	if s == "" {
+		return "center"
+	}
+	return s
+}
+
+func (b *uiBuild) offset(n *uiInst, pw, ph float64) (float64, float64) {
+	o, _ := b.val(n, "offset").([]any)
+	if len(o) != 2 {
+		return 0, 0
+	}
+	zero := func() float64 { return 0 }
+	x, _ := dim(o[0], pw, zero, 0)
+	y, _ := dim(o[1], ph, zero, 0)
+	return x, y
+}
+
+func (b *uiBuild) labelText(n *uiInst) string {
+	t, _ := b.val(n, "text").(string)
+	if strings.HasPrefix(t, "#") {
+		return n.props[t]
+	}
+	return t
+}
+
+// ---- output ----
+
+type uiDraw struct {
+	layer, order int
+	op           int
+}
+
+func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
+	if acc == nil {
+		var list []uiDraw
+		b.emit(n, out, layer, &list)
+		sort.SliceStable(list, func(i, j int) bool {
+			if list[i].layer != list[j].layer {
+				return list[i].layer < list[j].layer
+			}
+			return list[i].order < list[j].order
+		})
+		for _, d := range list {
+			out.Ops = append(out.Ops, d.op)
+		}
+		return
+	}
+	if !n.visible {
+		return
+	}
+	layer += n.layer
+	inClip := func(y, h float64) bool {
+		if n.clip == nil {
+			return true
+		}
+		c := n.clip
+		return y >= c[1]-0.5 && y+h <= c[1]+c[3]+0.5
+	}
+	switch n.typ {
+	case "image":
+		tex, _ := b.val(n, "texture").(string)
+		if strings.HasPrefix(tex, "#") {
+			tex = n.props[tex]
+		}
+		if t, ok := n.props["#texture"]; ok && (tex == "" || strings.HasPrefix(tex, "#")) {
+			tex = t
+		}
+		tex = strings.ToLower(strings.TrimSuffix(strings.TrimSuffix(tex, ".png"), ".tga"))
+		if tex == "" || tex == "loading" || n.w < 1 || n.h < 1 || !inClip(n.y, n.h) {
+			return
+		}
+		if b.lib.textures[tex] == nil {
+			if !strings.HasPrefix(tex, "textures/items/") && !strings.HasPrefix(tex, "textures/blocks/") {
+				out.miss("texture " + tex)
+				return
+			}
+		}
+		out.Images = append(out.Images, DrawImage{Tex: tex, X: round(n.x), Y: round(n.y), W: round(n.w), H: round(n.h)})
+		*acc = append(*acc, uiDraw{layer, len(*acc), len(out.Images) - 1})
+		return
+	case "label":
+		t := b.labelText(n)
+		if !visibleText(t) || !inClip(n.y, 8) {
+			return
+		}
+		col := [3]float64{1, 1, 1}
+		if c, ok := b.val(n, "color").([]any); ok && len(c) >= 3 {
+			for i := 0; i < 3; i++ {
+				col[i], _ = c[i].(float64)
+			}
+		}
+		shadow, _ := b.val(n, "shadow").(bool)
+		align := 0
+		switch s, _ := b.val(n, "text_alignment").(string); s {
+		case "center":
+			align = 1
+		case "right":
+			align = 2
+		}
+		lines := wrapText(t, n.w)
+		for i, line := range lines {
+			y := n.y + float64(i)*lineHeight
+			if !inClip(y, 8) {
+				continue
+			}
+			out.Texts = append(out.Texts, DrawText{X: round(n.x), Y: round(y), W: round(n.w), Text: line, Color: col, Shadow: shadow, Align: align})
+			*acc = append(*acc, uiDraw{layer, len(*acc), -len(out.Texts)})
+		}
+		return
+	case "button":
+		if inClip(n.y, n.h) {
+			pressed, _ := n.vars["$pressed_button_name"].(string)
+			if s, ok := b.val(n, "$pressed_button_name").(string); ok {
+				pressed = s
+			}
+			h := DrawHit{X: round(n.x), Y: round(n.y), W: round(n.w), H: round(n.h), Button: -1}
+			switch {
+			case pressed == "button.form_button_click" && n.coll >= 0:
+				h.Button = n.coll
+			case pressed == "button.menu_exit" || pressed == "button.menu_cancel" || pressed == "button.menu_close":
+				h.Button = HitClose
+			}
+			if h.Button != -1 {
+				out.Hits = append(out.Hits, h)
+			}
+		}
+	case "jk_toggle":
+		if inClip(n.y, n.h) {
+			h := DrawHit{X: round(n.x), Y: round(n.y), W: round(n.w), H: round(n.h), Button: HitToggle, Key: n.toggle}
+			if n.radio {
+				h.Arg = 1
+			}
+			out.Hits = append(out.Hits, h)
+		}
+	case "jk_scroll":
+		for _, k := range n.kids {
+			if k.visible && k.h > n.h+1 {
+				// Arrows at the right edge: up when scrolled, down when there is more.
+				x := round(n.x + n.w - 9)
+				if n.scrollY > 0 {
+					out.Hits = append(out.Hits, DrawHit{X: x, Y: round(n.y), W: 9, H: 9, Button: HitScroll, Key: n.key, Arg: -1})
+					out.Texts = append(out.Texts, DrawText{X: x + 2, Y: round(n.y) + 1, W: 7, Text: "▲", Color: [3]float64{1, 1, 1}, Shadow: true})
+					*acc = append(*acc, uiDraw{layer + 100, len(*acc), -len(out.Texts)})
+				}
+				if n.scrollY+n.h < k.h-1 {
+					out.Hits = append(out.Hits, DrawHit{X: x, Y: round(n.y + n.h - 9), W: 9, H: 9, Button: HitScroll, Key: n.key, Arg: 1})
+					out.Texts = append(out.Texts, DrawText{X: x + 2, Y: round(n.y+n.h) - 9, W: 7, Text: "▼", Color: [3]float64{1, 1, 1}, Shadow: true})
+					*acc = append(*acc, uiDraw{layer + 100, len(*acc), -len(out.Texts)})
+				}
+			}
+		}
+	}
+	for _, k := range n.kids {
+		b.emit(k, out, layer, acc)
+	}
+}
+
+func (dl *DrawList) miss(what string) {
+	for _, m := range dl.Missing {
+		if m == what {
+			return
+		}
+	}
+	if len(dl.Missing) < 20 {
+		dl.Missing = append(dl.Missing, what)
+	}
+}
+
+func round(f float64) int { return int(math.Floor(f + 0.5)) }
+
+// finish moves everything so the drawn part starts at 0, 0 and sets its size.
+func (dl *DrawList) finish() {
+	minX, minY, maxX, maxY := math.MaxInt32, math.MaxInt32, math.MinInt32, math.MinInt32
+	grow := func(x, y, w, h int) {
+		minX, minY = min(minX, x), min(minY, y)
+		maxX, maxY = max(maxX, x+w), max(maxY, y+h)
+	}
+	for _, im := range dl.Images {
+		grow(im.X, im.Y, im.W, im.H)
+	}
+	for _, t := range dl.Texts {
+		grow(t.X, t.Y, max(t.W, 1), 9)
+	}
+	if minX > maxX {
+		return
+	}
+	for i := range dl.Images {
+		dl.Images[i].X -= minX
+		dl.Images[i].Y -= minY
+	}
+	for i := range dl.Texts {
+		dl.Texts[i].X -= minX
+		dl.Texts[i].Y -= minY
+	}
+	for i := range dl.Hits {
+		dl.Hits[i].X -= minX
+		dl.Hits[i].Y -= minY
+	}
+	dl.W, dl.H = maxX-minX, maxY-minY
+}

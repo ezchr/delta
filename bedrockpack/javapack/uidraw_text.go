@@ -1,0 +1,180 @@
+package javapack
+
+import (
+	"strings"
+	"sync"
+)
+
+// Text on drawn screens: measured with the Java client's own glyph widths (uidraw_font_gen.go),
+// wrapped like a Bedrock label, and cut into runs of one colour and style.
+
+// lineHeight is the distance between the lines of a label.
+const lineHeight = 10
+
+var uiWidths = sync.OnceValue(func() map[rune]int {
+	m := map[rune]int{}
+	adv := []rune(uiFontAdvances)
+	for i, r := range []rune(uiFontChars) {
+		m[r] = int(adv[i] - '0')
+	}
+	return m
+})
+
+// glyphKnown reports whether the shifted text fonts have r.
+func glyphKnown(r rune) bool { _, ok := uiWidths()[r]; return ok }
+
+func runeAdvance(r rune, bold bool) int {
+	w, ok := uiWidths()[r]
+	if !ok {
+		w = 6
+	}
+	if bold && r != ' ' {
+		w++
+	}
+	return w
+}
+
+// textWidth is the width of a text with § codes.
+func textWidth(s string) int {
+	w, bold := 0, false
+	rs := []rune(s)
+	for i := 0; i < len(rs); i++ {
+		if rs[i] == '§' && i+1 < len(rs) {
+			switch c := rs[i+1]; c {
+			case 'l':
+				bold = true
+			case 'r':
+				bold = false
+			}
+			i++
+			continue
+		}
+		w += runeAdvance(rs[i], bold)
+	}
+	return w
+}
+
+// wrapText cuts a label's text into lines no wider than w (w < 1: only at line breaks). The
+// formatting in force at a cut goes on with the next line.
+func wrapText(s string, w float64) []string {
+	var out []string
+	for _, para := range strings.Split(s, "\n") {
+		if w < 1 || textWidth(para) <= int(w+0.5) {
+			out = append(out, para)
+			continue
+		}
+		words := strings.Split(para, " ")
+		line := ""
+		for _, word := range words {
+			try := word
+			if line != "" {
+				try = line + " " + word
+			}
+			if textWidth(try) <= int(w+0.5) || line == "" {
+				line = try
+				continue
+			}
+			out = append(out, line)
+			line = lastFormat(line) + word
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+// lastFormat is the § codes in force at the end of s.
+func lastFormat(s string) string {
+	col, style := "", ""
+	rs := []rune(s)
+	for i := 0; i+1 < len(rs); i++ {
+		if rs[i] != '§' {
+			continue
+		}
+		c := rs[i+1]
+		switch {
+		case c == 'r':
+			col, style = "", ""
+		case c == 'l' || c == 'o' || c == 'k':
+			style += "§" + string(c)
+		default:
+			col = "§" + string(c)
+		}
+		i++
+	}
+	return col + style
+}
+
+// labelSize is the size of a label's text: its widest line and its lines' height, wrapped at w
+// when w > 0.
+func labelSize(s string, w float64) (float64, float64) {
+	lines := wrapText(s, w)
+	mw := 0
+	for _, l := range lines {
+		mw = max(mw, textWidth(l))
+	}
+	return float64(mw), float64(len(lines) * lineHeight)
+}
+
+// TextRun is a piece of text of one style.
+type TextRun struct {
+	Text   string
+	Color  uint32 // 0xRRGGBB
+	Bold   bool
+	Italic bool
+	Width  int
+}
+
+// bedrockColour are the colours of § codes as a Bedrock client draws them.
+var bedrockColour = map[rune]uint32{
+	'0': 0x000000, '1': 0x0000AA, '2': 0x00AA00, '3': 0x00AAAA, '4': 0xAA0000, '5': 0xAA00AA,
+	'6': 0xFFAA00, '7': 0xC6C6C6, '8': 0x555555, '9': 0x5555FF, 'a': 0x55FF55, 'b': 0x55FFFF,
+	'c': 0xFF5555, 'd': 0xFF55FF, 'e': 0xFFFF55, 'f': 0xFFFFFF, 'g': 0xDDD605, 'h': 0xE3D4D1,
+	'i': 0xCECACA, 'j': 0x443A3B, 'm': 0x971607, 'n': 0xB4684D, 'p': 0xDEB12D, 'q': 0x47A036,
+	's': 0x2CBAA8, 't': 0x21497B, 'u': 0x9A5CC6, 'v': 0xEB7114,
+}
+
+// textRuns cuts a text with § codes into runs; base is the label's colour.
+func textRuns(s string, base uint32) []TextRun {
+	var out []TextRun
+	cur := TextRun{Color: base}
+	var sb strings.Builder
+	flush := func() {
+		if sb.Len() > 0 {
+			cur.Text = sb.String()
+			cur.Width = textWidth(cur.Text)
+			if cur.Bold {
+				cur.Width = 0
+				for _, r := range cur.Text {
+					cur.Width += runeAdvance(r, true)
+				}
+			}
+			out = append(out, cur)
+			sb.Reset()
+		}
+	}
+	rs := []rune(s)
+	for i := 0; i < len(rs); i++ {
+		if rs[i] == '§' && i+1 < len(rs) {
+			c := rs[i+1]
+			i++
+			flush()
+			switch {
+			case c == 'r':
+				cur = TextRun{Color: base}
+			case c == 'l':
+				cur.Bold = true
+			case c == 'o':
+				cur.Italic = true
+			case c == 'k':
+			default:
+				if col, ok := bedrockColour[c]; ok {
+					cur.Color = col // Bedrock keeps bold and italic over a colour
+				}
+			}
+			continue
+		}
+		sb.WriteRune(rs[i])
+	}
+	flush()
+	return out
+}

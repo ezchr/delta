@@ -55,6 +55,8 @@ type Input struct {
 	// FormIcons adds the font of the form icons (icons.go): a glyph for every texture a form's
 	// button could name.
 	FormIcons bool
+	// DrawScreens adds the fonts that draw the packs' own form screens (uidraw_pack.go).
+	DrawScreens bool
 	// Want, if set, says which custom entities are converted.
 	Want func(id string) bool
 	// OldClients makes the pack for clients older than 26.2 (1.21.4 and up, behind a version
@@ -144,6 +146,9 @@ type Result struct {
 	// case, no extension); HasIcons says the pack has that font (see Icon).
 	FormIcons map[string]rune
 	HasIcons  bool
+	// Draw draws the packs' own screens for forms (uidraw_*.go), nil when Input.DrawScreens is
+	// off or the packs have none.
+	Draw *DrawAtlas
 
 	Stats Stats
 }
@@ -177,7 +182,7 @@ func (r *Result) Empty() bool {
 		return false
 	}
 	s := r.Stats
-	return s.Overrides+s.Items+s.Blocks+s.Entities+s.StandIns+s.LangKeys+s.FormIcons+s.Glyphs == 0
+	return s.Overrides+s.Items+s.Blocks+s.Entities+s.StandIns+s.LangKeys+s.FormIcons+s.Glyphs == 0 && r.Draw == nil
 }
 
 type builder struct {
@@ -249,6 +254,9 @@ func Convert(in *Input) (*Result, error) {
 		b.formIcons()
 	}
 	b.glyphSheets()
+	if in.DrawScreens {
+		b.drawScreens()
+	}
 	b.hudOverlay()
 	for _, m := range b.unplaced {
 		b.res.Stats.miss("%s", m)

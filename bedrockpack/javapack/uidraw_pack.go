@@ -1,0 +1,585 @@
+package javapack
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// The glyphs drawn screens are made of (see uidraw_tree.go for the layout, uidraw_compile.go for
+// how a layout becomes the lines of a dialog's text).
+//
+// A dialog's body is text: lines 9 GUI pixels apart, drawn top to bottom, each glyph in the
+// order it comes. Pictures are glyphs of bitmap fonts, and a font says how far above the line's
+// baseline its glyphs stand (ascent); the fonts delta:ui0 .. delta:ui17 are the same glyphs, each
+// font dy pixels lower than the line's top. A glyph's place across is set with space glyphs of
+// any width, back or forward (the technique of Canvas, github.com/Chubbyduck1/Canvas).
+//
+// The fonts hold:
+//
+//   - space glyphs, +-1 .. +-512 pixels;
+//   - the client's own text glyphs (its ascii and nonlatin_european sheets, pointed at, nothing
+//     copied), so text can be put at any height too;
+//   - nine-sliced textures, cut in bands of at most one line: for every band a texture can give
+//     (its rows from the top border, the middle, the bottom border), the left and the right
+//     border's piece. The middle of a nine-slice is one colour across in every row (Bedrock
+//     stretches its middle column), so it is drawn with white bars tinted in that colour: bars
+//     1 .. 128 pixels wide, of every height and place inside a line, one set per alpha;
+//   - other textures at every size the screens draw them at (as far as the controls say without
+//     a form), cut in bands like the nine-slices.
+//
+// Fonts that point at the same sheet load it once each, so the sheets are kept small: bars and
+// borders are a few pixels wide and the middle of every nine-slice is a bar.
+
+// DrawAtlas is what the bridge needs to draw the screens of a converted pack.
+type DrawAtlas struct {
+	lib    *uiLib
+	nine   map[string]*nineInfo
+	plain  map[string]*plainInfo
+	bars   map[barKey]glyphRef
+	alphas []uint8
+	// icons: the pack has the form icon fonts, whose glyphs of the game's own item and block
+	// textures stand in for those pictures (they are the client's files, which the pack has no
+	// copy of to cut).
+	icons bool
+	// Stats
+	Sheets, Glyphs, Bytes int
+}
+
+const (
+	uiMaxDY   = 17
+	uiRow     = 9
+	uiFont    = Namespace + ":ui"
+	spaceBase = 0xE000 // +2^i at spaceBase+i, -2^i at spaceBase+16+i
+)
+
+// UIFont is the font of the glyphs dy pixels below a line's top.
+func UIFont(dy int) string { return uiFont + strconv.Itoa(dy) }
+
+type glyphRef struct {
+	r       rune
+	advance int // GUI pixels the cursor moves
+}
+
+type nineInfo struct {
+	sw, sh     int
+	l, t, r, b int
+	// caps of every band: key = the band's source rows
+	caps map[string][2]glyphRef
+	// mid colour of each source row (RGBA)
+	mid []color.NRGBA
+}
+
+type plainInfo struct {
+	sw, sh int
+	// sizes: the picture drawn w x h, cut in bands of one line from its top (a zero glyph for a
+	// clear band)
+	sizes map[[2]int][]bandPiece
+}
+
+type barKey struct {
+	off, n, logw int
+	alpha        uint8
+}
+
+// LayoutForm lays out the pack's screen for a form; see uiLib.LayoutForm.
+func (a *DrawAtlas) LayoutForm(d *DrawData) (*DrawList, bool) {
+	if a == nil {
+		return nil, false
+	}
+	return a.lib.LayoutForm(d)
+}
+
+type uiGlyph struct {
+	img   *image.NRGBA
+	scale int // cell height in the font, 0: as the image
+	r     rune
+}
+
+type atlasBuilder struct {
+	next   rune
+	glyphs map[[2]int][]*uiGlyph // cell size -> glyphs
+	byHash map[string]glyphRef
+}
+
+func (ab *atlasBuilder) rune() rune {
+	r := ab.next
+	ab.next++
+	switch ab.next {
+	case 0xF900:
+		ab.next = 0x4E00
+	case 0xA000:
+		ab.next = 0xAC00
+	}
+	return r
+}
+
+// opaqueWidth is how many columns a glyph takes for the client: up to its last column with a
+// pixel that is not fully clear.
+func opaqueWidth(img *image.NRGBA) int {
+	b := img.Bounds()
+	for x := b.Max.X - 1; x >= b.Min.X; x-- {
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			if img.NRGBAAt(x, y).A != 0 {
+				return x - b.Min.X + 1
+			}
+		}
+	}
+	return 0
+}
+
+// add makes a glyph of a cell (padded to a line's height), the same pixels sharing one.
+func (ab *atlasBuilder) add(img *image.NRGBA) (glyphRef, bool) {
+	w := opaqueWidth(img)
+	if w == 0 {
+		return glyphRef{}, false
+	}
+	cell := image.NewNRGBA(image.Rect(0, 0, img.Bounds().Dx(), uiRow))
+	draw.Draw(cell, img.Bounds().Sub(img.Bounds().Min), img, img.Bounds().Min, draw.Src)
+	h := string(cell.Pix) + fmt.Sprint(cell.Bounds().Dx())
+	if g, ok := ab.byHash[h]; ok {
+		return g, true
+	}
+	g := &uiGlyph{img: cell, r: ab.rune()}
+	k := [2]int{cell.Bounds().Dx(), uiRow}
+	ab.glyphs[k] = append(ab.glyphs[k], g)
+	ref := glyphRef{g.r, w + 1}
+	ab.byHash[h] = ref
+	return ref, true
+}
+
+// drawScreens builds the atlas and its fonts when a pack has screens for forms.
+func (b *builder) drawScreens() {
+	lib := loadUILib(b.in.Packs)
+	if lib.root == "" || !hasOwnScreens(lib) {
+		return
+	}
+	ab := &atlasBuilder{next: spaceBase + 32, glyphs: map[[2]int][]*uiGlyph{}, byHash: map[string]glyphRef{}}
+	at := &DrawAtlas{lib: lib, nine: map[string]*nineInfo{}, plain: map[string]*plainInfo{}, bars: map[barKey]glyphRef{}}
+	sizes, dynamic := staticImageSizes(lib)
+	alphaSet := map[uint8]bool{255: true}
+	decode := func(t *uiTexture) *image.NRGBA {
+		var img image.Image
+		var err error
+		if t.tga {
+			img, err = decodeTGA(t.data)
+		} else {
+			img, err = png.Decode(bytes.NewReader(t.data))
+		}
+		if err != nil || img.Bounds().Dx() > 2048 || img.Bounds().Dy() > 2048 {
+			return nil
+		}
+		n := image.NewNRGBA(image.Rect(0, 0, img.Bounds().Dx(), img.Bounds().Dy()))
+		draw.Draw(n, n.Bounds(), img, img.Bounds().Min, draw.Src)
+		return n
+	}
+	keys := make([]string, 0, len(lib.textures))
+	for k := range lib.textures {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		t := lib.textures[key]
+		hs, used := sizes[key]
+		if !used && !t.isNine && !(len(dynamic) > 0 && dynamicTexture(key)) {
+			continue
+		}
+		img := decode(t)
+		if img == nil {
+			continue
+		}
+		if t.isNine || uniform(img) {
+			if ni := ab.nine(img, t); ni != nil {
+				at.nine[key] = ni
+				for _, c := range ni.mid {
+					if c.A != 0 {
+						alphaSet[c.A] = true
+					}
+				}
+			}
+			continue
+		}
+		if !used {
+			hs = map[[2]int]bool{}
+		}
+		if dynamicTexture(key) {
+			for sz := range dynamic {
+				hs[sz] = true
+			}
+		}
+		pi := &plainInfo{sw: img.Bounds().Dx(), sh: img.Bounds().Dy(), sizes: map[[2]int][]bandPiece{}}
+		for sz := range hs {
+			w, h := sz[0], sz[1]
+			if w <= 0 {
+				w = max(1, int(0.5+float64(pi.sw)*float64(h)/float64(pi.sh)))
+			}
+			if h < 1 || h > 512 || w > 1024 || len(pi.sizes) >= 8 {
+				continue
+			}
+			pi.sizes[[2]int{w, h}] = ab.bands(resize(img, w, h))
+		}
+		if len(pi.sizes) > 0 {
+			at.plain[key] = pi
+		}
+	}
+	// White bars for the middles of nine-slices, one set per alpha.
+	for a := range alphaSet {
+		at.alphas = append(at.alphas, a)
+	}
+	sort.Slice(at.alphas, func(i, j int) bool { return at.alphas[i] < at.alphas[j] })
+	if len(at.alphas) > 6 {
+		at.alphas = at.alphas[len(at.alphas)-6:]
+	}
+	for _, a := range at.alphas {
+		for off := 0; off < uiRow; off++ {
+			for n := 1; off+n <= uiRow; n++ {
+				for lw := 0; lw <= 7; lw++ {
+					w := 1 << lw
+					img := image.NewNRGBA(image.Rect(0, 0, w, uiRow))
+					for y := off; y < off+n; y++ {
+						for x := 0; x < w; x++ {
+							img.SetNRGBA(x, y, color.NRGBA{255, 255, 255, a})
+						}
+					}
+					if g, ok := ab.add(img); ok {
+						at.bars[barKey{off, n, lw, a}] = g
+					}
+				}
+			}
+		}
+	}
+	// Off: on a real 26.2 client the line holding such an icon got a black bar (not found yet).
+	at.icons = false
+	b.writeUIFonts(ab, at)
+	b.res.Draw = at
+}
+
+// hasOwnScreens reports whether the packs change how forms look (not only the game's own files).
+func hasOwnScreens(lib *uiLib) bool {
+	return lib.root != "" && lib.root != "server_form.long_form" || lib.defs["server_form.long_form"] != nil
+}
+
+// dynamicTexture: a texture a form's button may name as its picture.
+func dynamicTexture(key string) bool {
+	_, _, ok := iconTexture(key + ".png")
+	return ok
+}
+
+// uniform reports whether every pixel is the same: such a texture is stretched to any size.
+func uniform(img *image.NRGBA) bool {
+	p := img.Pix
+	for i := 4; i+3 < len(p); i += 4 {
+		if p[i] != p[0] || p[i+1] != p[1] || p[i+2] != p[2] || p[i+3] != p[3] {
+			return false
+		}
+	}
+	return true
+}
+
+// nine cuts a nine-slice into the glyphs of its borders for every band it can give.
+func (ab *atlasBuilder) nine(img *image.NRGBA, t *uiTexture) *nineInfo {
+	sw, sh := img.Bounds().Dx(), img.Bounds().Dy()
+	l, tp, r, bt := t.nine[0], t.nine[1], t.nine[2], t.nine[3]
+	if !t.isNine {
+		l, tp, r, bt = 0, 0, 0, 0
+	}
+	if l+r >= sw || tp+bt >= sh {
+		return nil
+	}
+	ni := &nineInfo{sw: sw, sh: sh, l: l, t: tp, r: r, b: bt, caps: map[string][2]glyphRef{}}
+	for y := 0; y < sh; y++ {
+		ni.mid = append(ni.mid, img.NRGBAAt(l, y))
+	}
+	for h := 1; h <= tp+bt+2*uiRow+2; h++ {
+		for phase := 0; phase < uiRow; phase++ {
+			for _, band := range bandsOf(ni, h, phase) {
+				key := string(band.rows)
+				if _, ok := ni.caps[key]; ok {
+					continue
+				}
+				var caps [2]glyphRef
+				for side, cols := range [2][2]int{{0, l}, {sw - r, sw}} {
+					if cols[1] <= cols[0] {
+						continue
+					}
+					piece := image.NewNRGBA(image.Rect(0, 0, cols[1]-cols[0], uiRow))
+					for i, sy := range band.rows {
+						for x := cols[0]; x < cols[1]; x++ {
+							piece.SetNRGBA(x-cols[0], i, img.NRGBAAt(x, int(sy)))
+						}
+					}
+					if g, ok := ab.add(piece); ok {
+						caps[side] = g
+					}
+				}
+				ni.caps[key] = caps
+			}
+		}
+	}
+	return ni
+}
+
+type uiBand struct {
+	row  int    // the line (absolute row) it is drawn on
+	dy   int    // pixels below the line's top
+	rows []byte // source row of each pixel row
+}
+
+// srcRow is the source row of row k of a nine-slice drawn h tall.
+func (ni *nineInfo) srcRow(k, h int) int {
+	if h < ni.t+ni.b {
+		if k < h/2 {
+			return min(k, ni.sh-1)
+		}
+		return max(0, ni.sh-(h-k))
+	}
+	switch {
+	case k < ni.t:
+		return k
+	case k >= h-ni.b:
+		return ni.sh - (h - k)
+	}
+	return ni.t
+}
+
+// bandsOf cuts a nine-slice drawn h tall from a line's top + phase into bands of one line each.
+func bandsOf(ni *nineInfo, h, phase int) []uiBand {
+	var out []uiBand
+	k := 0
+	row := 0
+	dy := phase
+	for k < h {
+		n := min(uiRow-dy, h-k)
+		rows := make([]byte, n)
+		for i := range rows {
+			rows[i] = byte(ni.srcRow(k+i, h))
+		}
+		out = append(out, uiBand{row: row, dy: dy, rows: rows})
+		k += n
+		row++
+		dy = 0
+	}
+	return out
+}
+
+// staticImageSizes finds the heights the screens draw each texture at, as far as the controls'
+// sizes say it without a form: a number, or a percentage of a parent with a number. Images
+// whose texture comes from a binding count under dynamic.
+func staticImageSizes(lib *uiLib) (map[string]map[[2]int]bool, map[[2]int]bool) {
+	sizes := map[string]map[[2]int]bool{}
+	dynamic := map[[2]int]bool{}
+	var walk func(d map[string]any, pw, ph float64, depth int)
+	walk = func(d map[string]any, pw, ph float64, depth int) {
+		if depth > 40 {
+			return
+		}
+		w, h := pw, ph
+		if sz, ok := d["size"].([]any); ok && len(sz) == 2 {
+			z := func() float64 { return -1 }
+			w, _ = dim(sz[0], pw, z, -1)
+			h, _ = dim(sz[1], ph, z, -1)
+			if pw < 0 {
+				if _, num := sz[0].(float64); !num {
+					w = -1
+				}
+			}
+			if ph < 0 {
+				if _, num := sz[1].(float64); !num {
+					h = -1
+				}
+			}
+		}
+		if typ, _ := d["type"].(string); typ == "image" && h > 0 {
+			tex, _ := d["texture"].(string)
+			bound := strings.HasPrefix(tex, "#") || tex == ""
+			sz := [2]int{-1, round(h)}
+			if w > 0 {
+				sz[0] = round(w)
+			}
+			if bound {
+				dynamic[sz] = true
+			} else if !strings.HasPrefix(tex, "$") {
+				k := strings.ToLower(tex)
+				if sizes[k] == nil {
+					sizes[k] = map[[2]int]bool{}
+				}
+				sizes[k][sz] = true
+			}
+		}
+		controls, _ := d["controls"].([]any)
+		for _, c := range controls {
+			cm, _ := c.(map[string]any)
+			for key, v := range cm {
+				child, _ := v.(map[string]any)
+				if child == nil {
+					continue
+				}
+				if at := strings.IndexByte(key, '@'); at >= 0 {
+					if base, _ := lib.resolved(key[at+1:], 0); base != nil {
+						child = mergeDef(base, child)
+					}
+				}
+				walk(child, w, h, depth+1)
+			}
+		}
+	}
+	for full := range lib.defs {
+		d, _ := lib.resolved(full, 0)
+		walk(d, -1, -1, 0)
+	}
+	return sizes, dynamic
+}
+
+// writeUIFonts writes the sheets and the fonts delta:ui0 .. delta:ui17.
+func (b *builder) writeUIFonts(ab *atlasBuilder, at *DrawAtlas) {
+	type provider struct {
+		Type     string             `json:"type"`
+		File     string             `json:"file,omitempty"`
+		Height   int                `json:"height,omitempty"`
+		Ascent   *int               `json:"ascent,omitempty"`
+		Chars    []string           `json:"chars,omitempty"`
+		Advances map[string]float64 `json:"advances,omitempty"`
+	}
+	type sheetDef struct {
+		file   string
+		height int // drawn height of a cell
+		chars  []string
+	}
+	var sheets []sheetDef
+	const maxSheet = 1024
+	writeSheet := func(cw, ch, drawH int, gl []*uiGlyph) {
+		cols := max(1, maxSheet/cw)
+		perSheet := cols * max(1, maxSheet/ch)
+		for start := 0; start < len(gl); start += perSheet {
+			part := gl[start:min(len(gl), start+perSheet)]
+			ncols := min(cols, len(part))
+			nrows := (len(part) + ncols - 1) / ncols
+			img := image.NewNRGBA(image.Rect(0, 0, ncols*cw, nrows*ch))
+			chars := make([]string, nrows)
+			for i, g := range part {
+				x, y := (i%ncols)*cw, (i/ncols)*ch
+				draw.Draw(img, image.Rect(x, y, x+cw, y+ch), g.img, g.img.Bounds().Min, draw.Src)
+				chars[i/ncols] += string(g.r)
+			}
+			// A row shorter than the others is padded with \u0000 (no glyph).
+			for i := range chars {
+				for len([]rune(chars[i])) < ncols {
+					chars[i] += "\u0000"
+				}
+			}
+			var buf bytes.Buffer
+			enc := png.Encoder{CompressionLevel: png.BestCompression}
+			if enc.Encode(&buf, img) != nil {
+				continue
+			}
+			name := "ui/sheet" + strconv.Itoa(len(sheets))
+			b.files["assets/"+Namespace+"/textures/"+name+".png"] = buf.Bytes()
+			at.Bytes += buf.Len()
+			sheets = append(sheets, sheetDef{Namespace + ":" + name + ".png", drawH, chars})
+			at.Glyphs += len(part)
+		}
+	}
+	sizes := make([][2]int, 0, len(ab.glyphs))
+	for k := range ab.glyphs {
+		sizes = append(sizes, k)
+	}
+	sort.Slice(sizes, func(i, j int) bool { return sizes[i][0] < sizes[j][0] })
+	for _, k := range sizes {
+		writeSheet(k[0], k[1], uiRow, ab.glyphs[k])
+	}
+	at.Sheets = len(sheets)
+
+	adv := map[string]float64{" ": 4}
+	for i := 0; i < 10; i++ {
+		adv[string(rune(spaceBase+i))] = float64(int(1) << i)
+		adv[string(rune(spaceBase+16+i))] = -float64(int(1) << i)
+	}
+	for dy := 0; dy <= uiMaxDY; dy++ {
+		ascent := func(v int) *int { return &v }
+		ps := []provider{{Type: "space", Advances: adv}}
+		for i, f := range []string{"minecraft:font/ascii.png", "minecraft:font/nonlatin_european.png"} {
+			ps = append(ps, provider{Type: "bitmap", File: f, Height: 8, Ascent: ascent(7 - dy), Chars: uiFontRows[i]})
+		}
+		for _, s := range sheets {
+			if 7-dy > s.height {
+				continue // the client refuses an ascent over the height
+			}
+			ps = append(ps, provider{Type: "bitmap", File: s.file, Height: s.height, Ascent: ascent(7 - dy), Chars: s.chars})
+		}
+		data, _ := json.Marshal(map[string]any{"providers": ps})
+		b.files["assets/"+Namespace+"/font/ui"+strconv.Itoa(dy)+".json"] = data
+	}
+}
+
+// bands cuts a picture into glyphs one line tall and at most 128 pixels wide.
+func (ab *atlasBuilder) bands(img *image.NRGBA) []bandPiece {
+	var out []bandPiece
+	b := img.Bounds()
+	for y, i := b.Min.Y, 0; y < b.Max.Y; y, i = y+uiRow, i+1 {
+		for x := b.Min.X; x < b.Max.X; x += 128 {
+			piece := img.SubImage(image.Rect(x, y, min(x+128, b.Max.X), min(y+uiRow, b.Max.Y))).(*image.NRGBA)
+			if g, ok := ab.add(piece); ok {
+				out = append(out, bandPiece{i, x - b.Min.X, g})
+			}
+		}
+	}
+	return out
+}
+
+// resize scales a picture to w x h: averaged down, nearest up (pixel art stays sharp).
+func resize(img *image.NRGBA, w, h int) *image.NRGBA {
+	sw, sh := img.Bounds().Dx(), img.Bounds().Dy()
+	if w <= sw && h <= sh {
+		return shrink(img, w, h)
+	}
+	out := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			out.SetNRGBA(x, y, img.NRGBAAt(x*sw/w, y*sh/h))
+		}
+	}
+	return out
+}
+
+// shrink scales img down to w x h, each pixel the average of the ones it covers (alpha
+// weighted).
+func shrink(img *image.NRGBA, w, h int) *image.NRGBA {
+	sw, sh := img.Bounds().Dx(), img.Bounds().Dy()
+	out := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		y0, y1 := y*sh/h, max(y*sh/h+1, (y+1)*sh/h)
+		for x := 0; x < w; x++ {
+			x0, x1 := x*sw/w, max(x*sw/w+1, (x+1)*sw/w)
+			var r, g, b, a, n uint32
+			for yy := y0; yy < y1; yy++ {
+				for xx := x0; xx < x1; xx++ {
+					p := img.NRGBAAt(xx, yy)
+					r += uint32(p.R) * uint32(p.A)
+					g += uint32(p.G) * uint32(p.A)
+					b += uint32(p.B) * uint32(p.A)
+					a += uint32(p.A)
+					n++
+				}
+			}
+			if a == 0 {
+				continue
+			}
+			out.SetNRGBA(x, y, color.NRGBA{uint8(r / a), uint8(g / a), uint8(b / a), uint8(a / n)})
+		}
+	}
+	return out
+}
+
+// bandPiece is a glyph of a picture's band, x pixels from its left (the client stitches glyphs
+// into 256 pixel font pages: wider ones show as missing).
+type bandPiece struct {
+	band, x int
+	g       glyphRef
+}

@@ -203,6 +203,9 @@ func (p *Player) showForm(pk *packet.ModalFormRequest) {
 	}
 	fs.open[pk.FormID] = &bf
 	id := int32(pk.FormID)
+	if p.showDrawnForm(pk.FormID, &bf) {
+		return // the pack's own screen, drawn (forms_drawn.go)
+	}
 	if p.showLayoutForm(pk.FormID, &bf) {
 		return // a server's own layout encoding, read by its adapter (forms_layout.go)
 	}
