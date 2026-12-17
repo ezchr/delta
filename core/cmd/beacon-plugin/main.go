@@ -348,12 +348,13 @@ func (r *router) setBackends(list []backend) {
 	r.mu.Unlock()
 }
 
-// unsigned reports whether a backend is reached without Beacon signing the login (not NetherNet).
+// unsigned reports whether a backend is reached without Beacon signing the login: RakNet ones.
+// NetherNet and TCP logins carry Beacon's signature (a Crossfly server behind Beacon checks it).
 func (r *router) unsigned(name string) bool {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	b, ok := r.backends[strings.ToLower(name)]
-	return ok && b.Transport != "" && b.Transport != "nethernet"
+	return ok && b.Transport == "raknet"
 }
 
 func (r *router) served() []string {

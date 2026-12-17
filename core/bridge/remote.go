@@ -135,7 +135,7 @@ func (p *Player) dial(ctx context.Context, target string) (*minecraft.Conn, erro
 		// Endstone [proxies.endgate] (endgate.go): keep the derived XUID in the login (it becomes
 		// the signed xid claim) and let the NetherNet dial rewrite the login with the forwarding key.
 		d.KeepXBLIdentityData = true
-		if !strings.HasPrefix(target, netherNetPrefix) {
+		if !strings.HasPrefix(target, netherNetPrefix) && !(lg.endgate.sign != nil && strings.HasPrefix(target, "tcp:")) {
 			return nil, fmt.Errorf("endgate forwarding needs this server on transport=nethernet (target %s)", target)
 		}
 		ctx = withEndgate(ctx, lg.endgate)
@@ -149,6 +149,9 @@ func (p *Player) dial(ctx context.Context, target string) (*minecraft.Conn, erro
 		ctx = p.inProcessContext(ctx, a)
 	} else if a, ok := strings.CutPrefix(addr, "tcp:"); ok {
 		network, addr = "tcp", a
+		if lg.endgate != nil && lg.endgate.sign != nil {
+			network = tcpSignedNetwork // the claim Beacon signed (tcpsigned.go)
+		}
 	} else if a, ok := strings.CutPrefix(addr, netherNetPrefix); ok {
 		network, addr = netherNetNetwork, netherNetURL(a) // nethernet.go
 	}
