@@ -106,7 +106,7 @@ func TestFormView(t *testing.T) {
 }
 
 func TestUIExpr(t *testing.T) {
-	vars := map[string]string{"#form_text": "abcdefgh", "#title_text": "cbm:party|d"}
+	vars := map[string]string{"#form_text": "abcdefgh", "#title_text": "cbm:party|d", "#form_button_texture": "1376257"}
 	for expr, want := range map[string]string{
 		"(('%.5s' * #form_text) - ('%.2s' * #form_text))":                                       "cde",
 		"(#form_text - ('%.6s' * #form_text))":                                                  "gh",
@@ -115,6 +115,10 @@ func TestUIExpr(t *testing.T) {
 		"(not ((#title_text - 'cbm:party') = #title_text))":                                     "true",
 		"((not ((#title_text - '|d') = #title_text)) and ((#title_text - '|t') = #title_text))": "true",
 		"(not (not ((#title_text - '|t') = #title_text)))":                                      "true",
+		"((#form_button_texture - (#form_button_texture % 65536)) / 65536)":                     "21",
+		"(#form_button_texture % 65536)":                                                        "1",
+		"((#form_button_texture / 65536) > 20)":                                                 "true",
+		"('12' - '2')":                                                                          "1",
 	} {
 		v, err := evalUI(expr, vars)
 		if err != nil || v.str() != want {

@@ -397,7 +397,7 @@ func seenImageSizes(lib *uiLib) map[string]map[[2]int]bool {
 	if len(lib.game) <= len(uiGameServerForm) {
 		return seen // no game pack: the packs' own pictures are all made
 	}
-	for _, text := range uiScreenTexts(lib, 64) {
+	for _, text := range uiScreenTexts(lib, 128) {
 		for _, asText := range []bool{false, true} {
 			for _, sc := range []float64{1} {
 				d := &DrawData{Title: text, Toggles: map[string]bool{}, Scroll: map[string]int{},
@@ -433,7 +433,7 @@ func uiScreenTexts(lib *uiLib, most int) []string {
 		}
 		raw, _ := json.Marshal(d)
 		for _, m := range uiQuoted.FindAllStringSubmatch(string(raw), -1) {
-			if m[1] != "" && len(set) < most {
+			if m[1] != "" {
 				set[m[1]] = true
 			}
 		}
@@ -443,6 +443,9 @@ func uiScreenTexts(lib *uiLib, most int) []string {
 		out = append(out, k)
 	}
 	sort.Strings(out)
+	if len(out) > most {
+		out = out[:most] // "" sorts first and stays
+	}
 	return out
 }
 

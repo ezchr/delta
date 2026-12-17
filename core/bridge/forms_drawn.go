@@ -76,7 +76,7 @@ type drawnState struct {
 func (p *Player) showDrawnForm(id uint32, bf *bedrockForm) bool {
 	d := &p.drawn
 	d.seq++
-	if !formDrawOn || bf.Type != "form" || p.packs.failed {
+	if !formDrawOn || (bf.Type != "form" && bf.Type != "modal") || p.packs.failed {
 		return false
 	}
 	jp := p.packFor()
@@ -85,10 +85,16 @@ func (p *Player) showDrawnForm(id uint32, bf *bedrockForm) bool {
 	}
 	var content string
 	_ = json.Unmarshal(bf.Content, &content)
-	data := &javapack.DrawData{Title: string(bf.Title), Body: content, Small: p.settings().menuSmall()}
+	data := &javapack.DrawData{Title: string(bf.Title), Body: content, Small: p.settings().menuSmall(), ItemTexture: p.itemTexture}
 	elems := bf.Buttons
 	if len(elems) == 0 {
 		elems = bf.Elements
+	}
+	if bf.Type == "modal" {
+		// A message form is shown with the long form's screen and its two buttons: the first
+		// answers true, the second false (formResponse).
+		data.Buttons = []javapack.FormButtonIn{{Text: string(bf.Button1)}, {Text: string(bf.Button2)}}
+		elems = nil
 	}
 	for _, e := range elems {
 		if e.Type == "" || e.Type == "button" {
@@ -282,4 +288,14 @@ func (p *Player) answerDrawn(fid uint32, button int32) {
 		return
 	}
 	p.Write(&packet.ModalFormResponse{FormID: fid, ResponseData: protocol.Option(resp)})
+}
+
+// itemTexture is the Bedrock picture of a server item for a drawn item renderer: by the
+// item's name, its textures/items or textures/blocks picture (the form icons know both).
+func (p *Player) itemTexture(idAux int) string {
+	name := strings.TrimPrefix(p.itemName(int32(idAux/65536)), "minecraft:")
+	if name == "" {
+		return ""
+	}
+	return "textures/items/" + name
 }

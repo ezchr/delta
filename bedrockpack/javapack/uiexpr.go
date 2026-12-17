@@ -2,6 +2,7 @@ package javapack
 
 import (
 	"errors"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -25,6 +26,23 @@ type uiValue struct {
 	s      string
 	b      bool
 	isBool bool
+	quoted bool // a 'string' literal: never a number
+}
+
+// num is the value as a number, when it is one (a quoted literal is not).
+func (v uiValue) num() (float64, bool) {
+	if v.isBool || v.quoted {
+		return 0, false
+	}
+	f, err := strconv.ParseFloat(strings.TrimSpace(v.s), 64)
+	return f, err == nil
+}
+
+func numValue(f float64) uiValue {
+	if f == math.Trunc(f) && math.Abs(f) < 1e15 {
+		return uiValue{s: strconv.FormatInt(int64(f), 10)}
+	}
+	return uiValue{s: strconv.FormatFloat(f, 'f', -1, 64)}
 }
 
 func (v uiValue) truth() bool {
@@ -88,9 +106,16 @@ func (p *uiParser) expr() (uiValue, error) {
 		}
 		op := ""
 		switch c := p.src[p.pos]; c {
-		case '+', '-', '*', '=':
+		case '+', '-', '*', '=', '/', '%':
 			op = string(c)
 			p.pos++
+		case '<', '>':
+			op = string(c)
+			p.pos++
+			if p.pos < len(p.src) && p.src[p.pos] == '=' {
+				op += "="
+				p.pos++
+			}
 		default:
 			op = p.word()
 			if op != "and" && op != "or" {
@@ -102,7 +127,42 @@ func (p *uiParser) expr() (uiValue, error) {
 		if err != nil {
 			return left, err
 		}
+		ln, lok := left.num()
+		rn, rok := right.num()
+		if lok && rok {
+			// Two numbers: arithmetic and comparison.
+			switch op {
+			case "+":
+				left = numValue(ln + rn)
+				continue
+			case "-":
+				left = numValue(ln - rn)
+				continue
+			case "*":
+				left = numValue(ln * rn)
+				continue
+			case "/":
+				if rn != 0 {
+					left = numValue(ln / rn)
+				}
+				continue
+			case "%":
+				if rn != 0 {
+					left = numValue(math.Mod(ln, rn))
+				}
+				continue
+			case "<", ">", "<=", ">=":
+				b := map[string]bool{"<": ln < rn, ">": ln > rn, "<=": ln <= rn, ">=": ln >= rn}[op]
+				left = uiValue{b: b, isBool: true}
+				continue
+			case "=":
+				left = uiValue{b: ln == rn, isBool: true}
+				continue
+			}
+		}
 		switch op {
+		case "/", "%", "<", ">", "<=", ">=":
+			left = uiValue{}
 		case "+":
 			left = uiValue{s: left.str() + right.str()}
 		case "-":
@@ -157,7 +217,7 @@ func (p *uiParser) unary() (uiValue, error) {
 		}
 		s := p.src[p.pos+1 : p.pos+1+end]
 		p.pos += end + 2
-		return uiValue{s: s}, nil
+		return uiValue{s: s, quoted: true}, nil
 	case c == '#' || c == '$':
 		i := p.pos + 1
 		for i < len(p.src) && (p.src[i] == '_' || p.src[i] >= 'a' && p.src[i] <= 'z' || p.src[i] >= 'A' && p.src[i] <= 'Z' || p.src[i] >= '0' && p.src[i] <= '9') {

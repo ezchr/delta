@@ -57,7 +57,7 @@ func TestDrawCorpus(t *testing.T) {
 			}
 			raw, _ := json.Marshal(d)
 			for _, m := range lit.FindAllStringSubmatch(string(raw), -1) {
-				if m[1] != "" && len(tries) < 40 {
+				if m[1] != "" && len(tries) < 100000 {
 					tries[m[1]] = true
 				}
 			}

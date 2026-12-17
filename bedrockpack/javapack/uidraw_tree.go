@@ -326,6 +326,9 @@ type DrawData struct {
 	Scroll  map[string]int
 	// Small lays a screen wider than SmallWidth out again with its fixed sizes scaled down.
 	Small bool
+	// ItemTexture gives the picture (a texture path) of the item an item renderer shows, from
+	// its #item_id_aux (network id * 65536 + aux); nil or "": the renderer draws nothing.
+	ItemTexture func(idAux int) string
 }
 
 // DrawList is a screen laid out: what to draw, back to front, and where clicks go. Coordinates
@@ -409,6 +412,8 @@ type uiBuild struct {
 	gameForm bool
 	// gameContent: the game's own form content (a control of its server_form.json) shows.
 	gameContent bool
+	// aux is the #item_id_aux of the nearest control above that has one (an item slot).
+	aux string
 	// origin is whether the control inst builds comes from the game's own pack.
 	origin bool
 }
@@ -514,6 +519,7 @@ func (lib *uiLib) layoutAt(d *DrawData, scale float64) (dl *DrawList, ok bool) {
 	if len(out.Images) == 0 {
 		return out, false
 	}
+	uiDropBackdrops(out)
 	if b.gameContent {
 		// The game's own form content shows (a pack that only dresses the game's dialog):
 		// the game's form, a plain dialog.
@@ -527,6 +533,33 @@ func (lib *uiLib) layoutAt(d *DrawData, scale float64) (dl *DrawList, ok bool) {
 	}
 	out.finish()
 	return out, true
+}
+
+// uiDropBackdrops leaves out the pictures that cover the whole screen (a dimmed or tinted
+// backdrop, often a fixed 1920x1080): on Java the dialog is over the game already, and the
+// screen's drawn part is what is inside them.
+func uiDropBackdrops(dl *DrawList) {
+	drop := map[int]bool{}
+	for i, im := range dl.Images {
+		if im.X <= 0 && im.Y <= 0 && im.X+im.W >= uiCanvasW && im.Y+im.H >= uiCanvasH {
+			drop[i] = true
+		}
+	}
+	if len(drop) == 0 || len(drop) == len(dl.Images) {
+		return
+	}
+	ops := dl.Ops[:0]
+	for _, op := range dl.Ops {
+		if op < 0 || !drop[op] {
+			ops = append(ops, op)
+		}
+	}
+	dl.Ops = ops
+	for i := range dl.Images {
+		if drop[i] {
+			dl.Images[i].W, dl.Images[i].H = 0, 0 // kept for the indexes, drawn as nothing
+		}
+	}
 }
 
 // uiCovers reports whether a screen's own pictures are a screen of their own: at least a
@@ -611,6 +644,11 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 	if l, ok := b.val(n, "layer").(float64); ok {
 		n.layer = int(l)
 	}
+	if v, ok := n.props["#item_id_aux"]; ok {
+		old := b.aux
+		b.aux = v
+		defer func() { b.aux = old }()
+	}
 	if n.typ == "label" || n.typ == "image" {
 		b.kids(n, depth, nil) // a picture or text may hold controls of its own
 		return n
@@ -675,7 +713,16 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 		}
 		return n
 	case "custom":
-		// A renderer of the game's (item, hover text, ...): not drawn, its place kept.
+		// A renderer of the game's: an item renderer draws its item's picture, the others
+		// (hover text, ...) nothing, their place kept.
+		if r, _ := b.val(n, "renderer").(string); strings.Contains(r, "item_renderer") {
+			n.typ = "jk_item"
+			if v, ok := n.props["#item_id_aux"]; ok {
+				n.props["#jk_item"] = v
+			} else {
+				n.props["#jk_item"] = b.aux
+			}
+		}
 		return n
 	case "panel", "stack_panel", "collection_panel", "grid", "button", "input_panel", "screen", "factory", "":
 	default:
@@ -1398,6 +1445,15 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 			}
 			return
 		}()
+	case "jk_item":
+		if b.data.ItemTexture != nil && inClip(n.y, n.h) {
+			if v, err := strconv.ParseFloat(strings.TrimSpace(n.props["#jk_item"]), 64); err == nil && v > 0 {
+				if tex := b.data.ItemTexture(int(v)); tex != "" {
+					out.Images = append(out.Images, DrawImage{Tex: strings.ToLower(tex), X: round(n.x), Y: round(n.y), W: round(n.w), H: round(n.h)})
+					*acc = append(*acc, uiDraw{layer, len(*acc), len(out.Images) - 1})
+				}
+			}
+		}
 	case "button":
 		if inClip(n.y, n.h) {
 			pressed, _ := n.vars["$pressed_button_name"].(string)
@@ -1467,7 +1523,9 @@ func (dl *DrawList) finish() {
 		maxX, maxY = max(maxX, x+w), max(maxY, y+h)
 	}
 	for _, im := range dl.Images {
-		grow(im.X, im.Y, im.W, im.H)
+		if im.W > 0 && im.H > 0 {
+			grow(im.X, im.Y, im.W, im.H)
+		}
 	}
 	for _, t := range dl.Texts {
 		grow(t.X, t.Y, max(t.W, 1), 9)
