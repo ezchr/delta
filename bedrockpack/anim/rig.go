@@ -299,7 +299,7 @@ type Inputs struct {
 	AttackTime, HurtTime float64
 	// HeadYaw (relative to the body) and HeadPitch, degrees.
 	HeadYaw, HeadPitch float64
-	BodyYaw            float64
+	BodyYaw, BodyPitch float64
 	Variant, MarkVariant, SkinID,
 	Health, MaxHealth, TimeOfDay float64
 	// Flag answers the yes/no queries that are entity flags (is_sleeping, is_baby...); nil: no.
@@ -396,7 +396,7 @@ func (s *State) Query(q molang.Query, args []float64) float64 {
 	case molang.QBodyYRotation:
 		return in.BodyYaw
 	case molang.QBodyXRotation:
-		return 0
+		return in.BodyPitch
 	case molang.QVariant:
 		return in.Variant
 	case molang.QMarkVariant:

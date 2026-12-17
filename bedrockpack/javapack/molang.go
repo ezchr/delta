@@ -11,7 +11,13 @@ import (
 // is_first_person query (c./context./q./query./v./variable.). Anything else (other queries,
 // variables, math functions but a few) counts as 0; ok is false then.
 func evalMolang(expr string, firstPerson bool) (v float64, ok bool) {
-	p := &molang{s: strings.ToLower(expr), fp: firstPerson, ok: true}
+	return evalHeld(expr, firstPerson, false)
+}
+
+// evalHeld is evalMolang for a holder who rides something or not (q.is_riding, also asked of
+// c.owning_entity).
+func evalHeld(expr string, firstPerson, riding bool) (v float64, ok bool) {
+	p := &molang{s: strings.ToLower(expr), fp: firstPerson, riding: riding, ok: true}
 	v = p.ternary()
 	p.space()
 	if p.i < len(p.s) {
@@ -28,6 +34,7 @@ type molang struct {
 	i  int
 	fp bool
 	ok bool
+	riding bool
 }
 
 func (p *molang) space() {
@@ -214,8 +221,13 @@ func (p *molang) atom() float64 {
 			}
 		}
 	}
+	if (name == "c.owning_entity" || name == "context.owning_entity") && p.eat("->") {
+		return p.atom()
+	}
 	if _, q, ok := strings.Cut(name, "."); ok {
 		switch {
+		case name == "q.is_riding" || name == "query.is_riding":
+			return b2f(p.riding)
 		case q == "is_first_person":
 			return b2f(p.fp)
 		case name == "math.pi":

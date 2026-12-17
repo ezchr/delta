@@ -549,9 +549,48 @@ func (b *builder) pose(a *attachable) (map[string]boneAnim, bool) {
 	return out, ok
 }
 
+// hiddenRiding reports whether the attachable's animations scale every cube of its geometry g to
+// nothing while its holder rides something, and only then.
+func (b *builder) hiddenRiding(a *attachable, g *geometry) bool {
+	gone := func(riding bool) bool {
+		zero := map[string]bool{}
+		for _, short := range a.animate {
+			for bone, ch := range b.anims[a.animations[short]] {
+				if sc, ok := vec3For(ch.Scale, 1, riding); ok && sc != nil && sc[0] == 0 && sc[1] == 0 && sc[2] == 0 {
+					zero[strings.ToLower(bone)] = true
+				}
+			}
+		}
+		if len(zero) == 0 {
+			return false
+		}
+		parent := map[string]string{}
+		for _, bone := range g.bones {
+			parent[strings.ToLower(bone.Name)] = strings.ToLower(bone.Parent)
+		}
+		for _, bone := range g.bones {
+			if len(bone.Cubes) == 0 {
+				continue
+			}
+			n := strings.ToLower(bone.Name)
+			for i := 0; n != "" && !zero[n] && i <= len(parent); i++ {
+				n = parent[n]
+			}
+			if !zero[n] {
+				return false
+			}
+		}
+		return true
+	}
+	return gone(true) && !gone(false)
+}
+
 // vec3 reads an animation channel for the third person: a value or three (numbers or Molang), or
 // keyframes (the first). nil if absent.
-func vec3(raw json.RawMessage, def float64) ([]float64, bool) {
+func vec3(raw json.RawMessage, def float64) ([]float64, bool) { return vec3For(raw, def, false) }
+
+// vec3For is vec3 for a holder who rides something or not.
+func vec3For(raw json.RawMessage, def float64, riding bool) ([]float64, bool) {
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil, true
 	}
@@ -562,7 +601,7 @@ func vec3(raw json.RawMessage, def float64) ([]float64, bool) {
 		}
 		var s string
 		if json.Unmarshal(r, &s) == nil {
-			if v, ok := evalMolang(s, false); ok {
+			if v, ok := evalHeld(s, false, riding); ok {
 				return v, true
 			}
 			return def, false
@@ -610,7 +649,7 @@ func vec3(raw json.RawMessage, def float64) ([]float64, bool) {
 				kf = v
 			}
 		}
-		v, _ := vec3(kf, def)
+		v, _ := vec3For(kf, def, riding)
 		return v, len(keys) == 1
 	}
 	v, ok := one(raw)
@@ -654,6 +693,11 @@ func (b *builder) held() {
 		}
 		b.json("assets/"+Namespace+"/models/item/"+safe+"_held.json", model)
 		held := map[string]any{"type": "minecraft:model", "model": Namespace + ":item/" + safe + "_held"}
+		if !b.in.OldClients && b.hiddenRiding(a, g) { // minecraft:empty is newer than the oldest of those
+			held = map[string]any{"type": "minecraft:condition", "property": "minecraft:custom_model_data", "index": 0,
+				"on_true": map[string]any{"type": "minecraft:empty"}, "on_false": held}
+			b.res.HiddenRiding[it.ID] = true
+		}
 		def := held
 		if b.itemFlat[it.ID] {
 			def = map[string]any{

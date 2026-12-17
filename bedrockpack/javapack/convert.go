@@ -21,7 +21,7 @@ import (
 )
 
 // Version changes when the converter's output changes (part of the conversion cache key).
-const Version = 11
+const Version = 12
 
 // The resource pack formats of Java 26.2 (88) to 26.4 (104), and of 1.21.4 (46), the oldest client
 // whose item definitions can do what the converted ones do (Input.OldClients).
@@ -110,6 +110,9 @@ type Result struct {
 
 	ItemModels map[string]string // custom item id -> item_model
 	ItemNames  map[string]string // custom item id -> display name
+	// HiddenRiding are the custom items their pack hides in the hand of a holder who rides: the
+	// converted item model does while the stack's custom model data has its first flag set.
+	HiddenRiding map[string]bool
 	ItemEquip  map[string]Equip  // wearable custom item id -> slot and equipment asset
 	Blocks     map[string]int    // custom block name -> index in Input.Slots
 	Entities   map[string]Entity // custom entity identifier -> model
@@ -203,7 +206,7 @@ func Convert(in *Input) (*Result, error) {
 		itemTex: map[string]string{}, terrainTex: map[string]string{}, blocksTex: map[string]map[string]string{}, geos: map[string]*geometry{},
 		texDone: map[string]texInfo{}, usedSafe: map[string]bool{}, blockStates: map[string]map[string]string{},
 		equipDone: map[string]string{}, equipName: map[string]string{}, itemSafe: map[string]string{}, itemFlat: map[string]bool{},
-		res: &Result{ItemModels: map[string]string{}, ItemNames: map[string]string{}, ItemEquip: map[string]Equip{}, Blocks: map[string]int{},
+		res: &Result{ItemModels: map[string]string{}, ItemNames: map[string]string{}, HiddenRiding: map[string]bool{}, ItemEquip: map[string]Equip{}, Blocks: map[string]int{},
 			Entities: map[string]Entity{}, StandIns: map[string]StandIn{}}}
 	b.res.Stats.Packs = len(in.Packs)
 	for _, s := range in.Packs {
