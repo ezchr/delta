@@ -32,6 +32,22 @@ type bridgeService struct {
 }
 
 func startBridge(cfg Config, logs *host.Logs) (host.Service, error) {
+	return StartBridge(cfg, logs, Overrides{})
+}
+
+// Overrides are for a host that is not the Endstone plugin (cmd/beacon-plugin): what it sets
+// replaces what the options would give.
+type Overrides struct {
+	// Identity makes the players' Bedrock logins (bridge.SignedIdentity inside Beacon).
+	Identity bridge.IdentityProvider
+	// Route picks each player's server (bridge.Config.Route).
+	Route func(host string, local net.Addr) (target, backend string, err error)
+	// Listener is the Java listener's socket; nil listens on cfg.Listen.
+	Listener net.Listener
+}
+
+// StartBridge starts the bridge with o's overrides.
+func StartBridge(cfg Config, logs *host.Logs, o Overrides) (host.Service, error) {
 	log := slog.New(&logHandler{logs: logs})
 	opt := func(k string) string { return cfg.Options[k] }
 	view := 10
@@ -125,6 +141,9 @@ func startBridge(cfg Config, logs *host.Logs) (host.Service, error) {
 			"forwarding PRIVATE key (the PEM whose public half is the server's keys/forwarding_key.pem; for Beacon, its " +
 			"endstone-forwarding.key), or turn [proxies.endgate] off.")
 	}
+	if o.Identity != nil {
+		identity, secret, useHook, endgate = o.Identity, "", false, true
+	}
 	jcfg := jserver.Config{
 		CompressionThreshold: 256,
 		Brand:                bridge.ProductName,
@@ -141,7 +160,10 @@ func startBridge(cfg Config, logs *host.Logs) (host.Service, error) {
 	}
 	applyJavaAuth(&jcfg, acct, names)
 	// The Java port answers HTTP too: Java clients download the converted resource pack there.
-	ln, err := net.Listen("tcp", cfg.Listen)
+	ln, err := o.Listener, error(nil)
+	if ln == nil {
+		ln, err = net.Listen("tcp", cfg.Listen)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("java listener on %s: %w", cfg.Listen, err)
 	}
@@ -159,6 +181,7 @@ func startBridge(cfg Config, logs *host.Logs) (host.Service, error) {
 		LangFile:     opt("lang_file"),
 		Options:      cfg.Options,
 		Identity:     identity,
+		Route:        o.Route,
 	}
 	host.Go("bridge", func() {
 		defer close(s.done)

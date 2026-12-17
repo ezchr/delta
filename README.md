@@ -57,6 +57,87 @@ All settings: [docs/CONFIG.md](docs/CONFIG.md).
   `[bedrock]`; for Beacon, its `endstone-forwarding.key`) and Java players' logins are signed with it,
   with their real address. See [docs/CONFIG.md](docs/CONFIG.md#endstone-endgate-bedrock-endgate_key_file).
 
+## Running inside Beacon
+
+Delta can also run as a [Beacon](https://github.com/ezchr/beacon-proxy) plugin instead of an
+Endstone plugin. Java players then join the Bedrock servers behind Beacon, and nothing is installed
+on those servers: no Delta, no xuidforward. Beacon signs each Java player's login for the server
+they go to with that server's forwarding (Endstone's endgate, or Beacon's claim), so its keys stay
+in Beacon.
+
+1. Build it: `cd core && go build -trimpath -ldflags "-X main.version=<version>" -o delta-beacon ./cmd/beacon-plugin`.
+2. Make the folder `plugins/delta` next to `beacon.toml` and put in it `delta-beacon` and
+   [`plugin.toml`](core/cmd/beacon-plugin/plugin.toml).
+3. Add `[plugins.delta]` to `beacon.toml` (all keys optional):
+
+   ```toml
+   [plugins.delta]
+   listen = "0.0.0.0:25565"   # the Java port, for every server
+   route = "host"             # pick the server by the address the player typed, or "port"
+   default = "lobby"          # the server for an address that names none
+   # hosts = { "play.example.com" = "survival" }  # address -> server; else the first label
+   #                                              # of the address is tried as a server name
+   # ports = { lobby = 25566, survival = 25567 }  # route = "port": one Java port per server
+   # servers = ["lobby", "survival"]              # only these; default: all but java-native
+   motd = "My network"
+   account_mode = "online"    # and any other core option (docs/CONFIG.md, [core.options])
+   ```
+
+4. Restart Beacon. Its log shows `Delta ... inside Beacon` with the servers Java players can reach.
+
+- Servers marked `java-native = true` in `beacon.toml` (Crossfly) speak Java themselves and are
+  left out. Give one a `java-address = "host:port"` in `beacon.toml` and `/server` or `/send` to it
+  sends the Java player there with a Java transfer.
+- The servers run on the same machine as Beacon: Delta reaches them over loopback NetherNet, as the
+  Endstone plugin does. RakNet and TCP servers are served too, but without login signing (only for
+  servers with auth off); one with `forwarding = "endstone"` is left out rather than sent unsigned
+  logins.
+- `forwarding = "endstone"` servers need Beacon's `endstone-forwarding.pem` as
+  `keys/forwarding_key.pem` and `[proxies.endgate] enabled = true`, as for Bedrock players.
+  Servers with Beacon's claim need xuidforward (or Delta's Endstone plugin) to check it.
+- A Java player keeps the same derived XUID as with the Endstone plugin, so their saves carry over.
+- The server's resource packs are converted for Java players as usual; Delta downloads them from
+  each server.
+- Beacon restarts Delta if it crashes; Bedrock players never notice. The plugin API is Beacon's
+  `docs/PLUGINS.md` (Delta uses version 2, and works with a version 1 Beacon without the parts below).
+
+### Beacon's commands and moderation for Java players
+
+With Beacon's plugin API 2, Java players are Beacon's players like the Bedrock ones:
+
+- They show in `/glist` (as Java, under their server), and staff of either edition can `/kick`,
+  `/ban`, `/mute` and `/send` them. A ban or a closed network (`/beacon close`) also refuses them at
+  login, with Beacon's message; so do `allowed-xuids` and a server's `allowed` list.
+- Beacon's commands work for them: `/server`, `/glist`, and for staff `/kick`, `/ban`, `/unban`,
+  `/mute`, `/unmute`, `/banlist`, `/mutelist`, and for admins `/send`, `/beacon`, `/ac`... Delta
+  intercepts only those (Beacon tells it which, per player), with tab completion from Beacon; every
+  other command goes to the server as typed. Staff are found by XUID: put a Java player's derived
+  XUID (Beacon's log shows it at `plugins: player joined`) in `admins` or `moderators` in
+  `beacon.toml`. Use `account_mode = "online"` (or hybrid), so nobody can take a staff member's name.
+- `/server <name>` and `/send` move a Java player in place: Delta connects to the new server and
+  respawns the Java client into its world (as `/jb reconnect` does), with no disconnect. The new
+  login is signed for the new server.
+- Chat goes past Beacon first: a muted player's chat and `/msg`, `/tell`, `/me`... are refused with
+  Beacon's message.
+- Beacon's messages for a Java player (a mute notice, anticheat alerts and staff command notes for
+  staff) show in their chat.
+
+`plugin.toml` asks for the permissions `players` and `commands` for this; the owner can turn either
+off under `[plugins.delta]` (`commands = false`: Beacon's commands go to the servers as typed;
+`players = false`: Java players are not Beacon's players, bans are only checked at login).
+
+### Built into Beacon
+
+Beacon can also run Delta inside its own process (`[delta] mode = "builtin"` in beacon.toml, see
+Beacon's docs/PLUGINS.md): package `core/builtin` starts the Java listener, and each Java player's
+Bedrock side is an in-memory connection (`core/inproc`) that Beacon's relay serves as a Bedrock
+player's. Beacon then does the login forwarding, server switches, packs, commands and moderation;
+targets are `beacon:<server>`. Route by `host`, `port` or `local` (the local address, for several
+Velocity server entries on one port, e.g. `locals = { "127.0.0.2" = "lobby" }`).
+
+Behind Velocity (`velocity_secret_file`), as built in or as a plugin, Delta leaves `/server`, `/send`
+and `/glist` to the proxy and skips Beacon's ban and mute checks, which the proxy does (HybridAuth).
+
 ## xuidforward
 
 Delta includes [xuidforward](https://github.com/ezchr/xuidforward). If you use it:

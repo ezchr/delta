@@ -140,8 +140,14 @@ func (p *Player) dial(ctx context.Context, target string) (*minecraft.Conn, erro
 		}
 		ctx = withEndgate(ctx, lg.endgate)
 	}
+	if lg.inProcess {
+		d.KeepXBLIdentityData = true
+	}
 	network, addr := "raknet", target
-	if a, ok := strings.CutPrefix(addr, "tcp:"); ok {
+	if a, ok := strings.CutPrefix(addr, inProcessPrefix); ok {
+		network, addr = inProcessNetwork, "127.0.0.1:19132" // a UDP address, as the login must hold; the server is in ctx
+		ctx = p.inProcessContext(ctx, a)
+	} else if a, ok := strings.CutPrefix(addr, "tcp:"); ok {
 		network, addr = "tcp", a
 	} else if a, ok := strings.CutPrefix(addr, netherNetPrefix); ok {
 		network, addr = netherNetNetwork, netherNetURL(a) // nethernet.go

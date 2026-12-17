@@ -165,6 +165,7 @@ func (b *bot) run() error {
 	if err := b.c.Send(latest.ServerboundLoginHello, w.B); err != nil {
 		return err
 	}
+	pendingThreshold := -1
 	for done := false; !done; {
 		id, body, err := b.c.ReadPacket()
 		if err != nil {
@@ -172,9 +173,14 @@ func (b *bot) run() error {
 		}
 		switch id {
 		case latest.ClientboundLoginSetupCompression:
-			b.c.SetThreshold(int(wire.NewReader(body).VarInt()))
+			// 26.4: the threshold is announced here and used from login_acknowledged on (go-mcjava
+			// v0.2.9 server); the old login turned it on at once.
+			pendingThreshold = int(wire.NewReader(body).VarInt())
 		case latest.ClientboundLoginLoginFinished:
 			b.c.Send(latest.ServerboundLoginLoginAcknowledged, nil)
+			if pendingThreshold >= 0 {
+				b.c.SetThreshold(pendingThreshold)
+			}
 			done = true
 		case latest.ClientboundLoginLoginDisconnect:
 			return fmt.Errorf("kicked at login: %s", wire.NewReader(body).String(262144))
