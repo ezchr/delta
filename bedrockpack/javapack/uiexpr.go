@@ -45,6 +45,24 @@ func numValue(f float64) uiValue {
 	return uiValue{s: strconv.FormatFloat(f, 'f', -1, 64)}
 }
 
+// test is the value as a test's result: a bool, or the text "true" or "false" a property holds.
+func (v uiValue) test() (bool, bool) {
+	if v.isBool {
+		return v.b, true
+	}
+	if !v.quoted && (v.s == "true" || v.s == "false") {
+		return v.s == "true", true
+	}
+	return false, false
+}
+
+func boolNum(b bool) float64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
 func (v uiValue) truth() bool {
 	if v.isBool {
 		return v.b
@@ -63,11 +81,22 @@ type uiParser struct {
 	src  string
 	pos  int
 	vars map[string]string
+	lax  bool // a name not given is ""
 }
 
 // evalUI evaluates a binding expression with the given variables ("#form_text" -> its value).
 func evalUI(expr string, vars map[string]string) (uiValue, error) {
-	p := &uiParser{src: expr, vars: vars}
+	return evalUIOn(expr, vars, false)
+}
+
+// evalUILax is evalUI with a name the caller does not give read as "", as the client reads a
+// property no binding set.
+func evalUILax(expr string, vars map[string]string) (uiValue, error) {
+	return evalUIOn(expr, vars, true)
+}
+
+func evalUIOn(expr string, vars map[string]string, lax bool) (uiValue, error) {
+	p := &uiParser{src: expr, vars: vars, lax: lax}
 	v, err := p.expr()
 	if err != nil {
 		return uiValue{}, err
@@ -129,6 +158,17 @@ func (p *uiParser) expr() (uiValue, error) {
 		}
 		ln, lok := left.num()
 		rn, rok := right.num()
+		if op == "*" || op == "+" || op == "-" {
+			// A test in arithmetic is 1 or 0 (the kit's router adds up (found * index)).
+			lb, lt := left.test()
+			rb, rt := right.test()
+			if lt && (rok || rt) {
+				ln, lok = boolNum(lb), true
+			}
+			if rt && (lok || lt) {
+				rn, rok = boolNum(rb), true
+			}
+		}
 		if lok && rok {
 			// Two numbers: arithmetic and comparison.
 			switch op {
@@ -226,7 +266,7 @@ func (p *uiParser) unary() (uiValue, error) {
 		name := p.src[p.pos:i]
 		p.pos = i
 		v, ok := p.vars[name]
-		if !ok {
+		if !ok && !p.lax {
 			return uiValue{}, errUnknown
 		}
 		return uiValue{s: v}, nil

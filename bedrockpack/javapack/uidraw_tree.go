@@ -1014,6 +1014,10 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 			}
 		}
 		ref = strings.TrimPrefix(ref, "@")
+		if b.factoryByIDs(n, f, key, depth) {
+			b.kids(n, depth, nil)
+			return n
+		}
 		count := -1
 		if s, ok := n.props["#collection_length"]; ok {
 			count, _ = strconv.Atoi(strings.TrimSpace(s))
@@ -1069,6 +1073,39 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 	}
 	b.kids(n, depth, nil)
 	return n
+}
+
+// factoryByIDs builds a factory's children by name: its #collection_length names an entry of its
+// property_bag that is a list of control ids ("#jk_r8": ["s2_menu"]), and each is made from
+// control_ids (ENGINE_NOTES 12: an array of strings makes one child per entry, by that id).
+func (b *uiBuild) factoryByIDs(n *uiInst, f map[string]any, key string, depth int) bool {
+	ids, _ := f["control_ids"].(map[string]any)
+	v := strings.TrimSpace(n.props["#collection_length"])
+	if len(ids) == 0 || !strings.HasPrefix(v, "#") {
+		return false
+	}
+	bag, _ := b.val(n, "property_bag").(map[string]any)
+	list, ok := bag[v].([]any)
+	if !ok {
+		return false
+	}
+	for i, e := range list {
+		id, _ := e.(string)
+		ref, _ := ids[id].(string)
+		ref = strings.TrimPrefix(ref, "@")
+		if ref == "" {
+			continue
+		}
+		cd, miss := b.lib.resolved(b.lib.fullName("", ref), 0)
+		if cd == nil || miss != "" {
+			b.miss("control " + ref)
+			return true
+		}
+		if c := b.from(ref, b.gameDef(ref), func() *uiInst { return b.inst(id, key+"/"+strconv.Itoa(i), cd, n.vars, n.coll, depth+1) }); c != nil {
+			n.kids = append(n.kids, c)
+		}
+	}
+	return true
 }
 
 func (b *uiBuild) kids(n *uiInst, depth int, skip map[string]bool) {
@@ -1313,6 +1350,9 @@ func (b *uiBuild) bind(n *uiInst) {
 				src, numeric = s[1:len(s)-4], true
 			}
 			v, err := evalUI(src, vars)
+			if err == errUnknown && target == "#collection_length" {
+				v, err = evalUILax(src, vars) // a fold that starts from a property never set
+			}
 			if err != nil {
 				continue
 			}
