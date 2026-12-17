@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -81,18 +80,17 @@ var loopbackWebRTC = sync.OnceValue(func() *webrtc.API {
 	return webrtc.NewAPI(webrtc.WithSettingEngine(s))
 })
 
-// localCandidateIP keeps ICE on this machine. Linux BDS answers with loopback candidates, so loopback
-// alone is enough there. Windows BDS (libwebrtc) leaves loopback out and offers every adapter's
+// localCandidateIP keeps ICE on this machine. A BDS may answer without a loopback candidate (Linux
+// BDS under Syri offers only its public address): a pair from a loopback socket to that address
+// stalls the server's sends until other traffic wakes its socket (joins took 30+ s or timed out).
+// Windows BDS (libwebrtc) also leaves loopback out and offers every adapter's
 // address, including VPN and virtual ones (Radmin, VirtualBox, Teredo) where a chosen pair can
-// stall, and Windows will not route from a loopback socket to those. So on Windows the one IPv4
+// stall, and Windows will not route from a loopback socket to those. So the one IPv4
 // address of the adapter that holds the default route is allowed too, and nothing else. Traffic to
 // it never leaves the host.
 func localCandidateIP(ip net.IP) bool {
 	if ip.IsLoopback() {
 		return true
-	}
-	if runtime.GOOS != "windows" {
-		return false
 	}
 	primary := primaryIPv4()
 	return primary != nil && primary.Equal(ip)
