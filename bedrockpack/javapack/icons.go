@@ -206,8 +206,9 @@ func vanillaIcon(key string) (string, rune, bool) {
 	if item, ok := strings.CutPrefix(key, "java/"); ok {
 		// A Java item by name (an item renderer's item): its item picture, else its block's.
 		idx := vanillaIconIndex()
-		for _, f := range []string{"item/" + item, "block/" + item, "block/" + item + "_side",
-			"block/" + item + "_front", "block/" + item + "_top", "block/" + strings.TrimSuffix(item, "_block")} {
+		for _, f := range append([]string{"item/" + item, "block/" + item, "block/" + item + "_side",
+			"block/" + item + "_front", "block/" + item + "_top", "block/" + strings.TrimSuffix(item, "_block")},
+			flatStandIn(item)...) {
 			if _, ok := idx[f]; ok {
 				file = f
 				break
@@ -517,4 +518,26 @@ func cropOpaque(img *image.NRGBA) *image.NRGBA {
 		return nil
 	}
 	return img.SubImage(box).(*image.NRGBA)
+}
+
+// flatStandIn is a flat picture for an item the Java client draws as a 3D model (no item
+// texture of its own): the block it is made of or coloured like.
+func flatStandIn(item string) []string {
+	switch {
+	case item == "chest" || item == "trapped_chest":
+		return []string{"block/oak_planks"}
+	case item == "ender_chest":
+		return []string{"block/obsidian"}
+	case strings.HasSuffix(item, "_bed"):
+		return []string{"block/" + strings.TrimSuffix(item, "_bed") + "_wool"}
+	case strings.HasSuffix(item, "_banner"):
+		return []string{"block/" + strings.TrimSuffix(item, "_banner") + "_wool"}
+	case item == "decorated_pot":
+		return []string{"block/terracotta"}
+	case strings.HasSuffix(item, "_skull") || strings.HasSuffix(item, "_head"):
+		return []string{"block/bone_block_side"}
+	case item == "shield":
+		return []string{"block/oak_planks"}
+	}
+	return nil
 }
