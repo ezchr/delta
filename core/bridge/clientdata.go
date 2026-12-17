@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -192,11 +193,16 @@ func bedrockLanguage(locale string) string {
 	return strings.ToLower(lang) + "_" + strings.ToUpper(region)
 }
 
-// loginServerAddress is the address a client puts in its login for target (host:port).
+// loginServerAddress is the address a client puts in its login for target, in the form the
+// 1.26.70 client sends for a join by address: "https://<host>:<port>:<port>".
 func loginServerAddress(target string) string {
 	addr := strings.TrimPrefix(strings.TrimPrefix(target, "tcp:"), netherNetPrefix)
 	if !strings.Contains(addr, ":") {
 		addr += ":19132"
 	}
-	return addr
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil || port == "" {
+		return addr
+	}
+	return "https://" + net.JoinHostPort(host, port) + ":" + port
 }
