@@ -206,6 +206,7 @@ func (p *Player) showForm(pk *packet.ModalFormRequest) {
 	if p.showDrawnForm(pk.FormID, &bf) {
 		return // the pack's own screen, drawn (forms_drawn.go)
 	}
+	stripKitMarkers(&bf) // a kit form shown plain: without its pack's markers (forms_kit.go)
 	if p.showLayoutForm(pk.FormID, &bf) {
 		return // a server's own layout encoding, read by its adapter (forms_layout.go)
 	}
