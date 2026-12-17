@@ -30,6 +30,8 @@ type scoreboard struct {
 	// names are the players' and entities' names by unique id: the Java profile name (holder)
 	// and the text shown.
 	names map[int64]scoreName
+	// tags are the players' score tags under their names (scoretag.go).
+	tags *scoreTags
 }
 
 type objective struct {
@@ -348,6 +350,7 @@ func (p *Player) clearScoreboard() {
 	if p.sb == nil {
 		return
 	}
+	p.removeScoreTags()
 	for name := range p.sb.objectives {
 		p.removeObjective(name)
 	}
