@@ -20,7 +20,8 @@ import (
 // the Java client draws the dialog's body (fonts, ascents, advances, tints), into PNG files.
 //
 //	DELTA_UI_PACK    an unpacked Bedrock pack with form screens
-//	DELTA_UI_SAMPLES a folder of <screen>/sample.json ({"title", "body", "buttons": [{"text", "image"}]})
+//	DELTA_UI_SAMPLES a folder of <screen>/sample.json ({"title", "body", "buttons": [{"text", "image"}]};
+//	                 a custom form: "elements" (FormElementIn's fields) and "open")
 //	DELTA_UI_ASCII   the client's assets/minecraft/textures/font folder (ascii.png, nonlatin_european.png)
 //	DELTA_UI_OUT     where to write <screen>.png
 //	DELTA_UI_SMALL   set: the small layout (screens wider than SmallWidth scaled down)
@@ -64,6 +65,9 @@ func TestDrawScreensPreview(t *testing.T) {
 		var s struct {
 			Title, Body string
 			Buttons     []struct{ Text, Image string }
+			Elements    []FormElementIn
+			Open        int
+			Scroll      int // scroll every scrolling panel down this far
 		}
 		if json.Unmarshal(raw, &s) != nil {
 			continue
@@ -72,11 +76,24 @@ func TestDrawScreensPreview(t *testing.T) {
 		if os.Getenv("DELTA_UI_LAZY") != "" && !strings.Contains(s.Title, "§j§l:") {
 			s.Title = "§j§l:" + d.Name() + ";1" + s.Title
 		}
-		dd := &DrawData{Title: s.Title, Body: s.Body, Small: os.Getenv("DELTA_UI_SMALL") != ""}
+		dd := &DrawData{Title: s.Title, Body: s.Body, Small: os.Getenv("DELTA_UI_SMALL") != "", Custom: s.Elements, Open: s.Open}
 		for _, b := range s.Buttons {
 			dd.Buttons = append(dd.Buttons, FormButtonIn{Text: b.Text, Image: b.Image})
 		}
 		dl, ok := res.Draw.LayoutForm(dd)
+		if ok && s.Scroll > 0 {
+			dd.Scroll = map[string]int{}
+			open := dd.Open
+			dd.Open = 0 // the panels' scroll areas, before an open list takes the clicks
+			dl, _ = res.Draw.LayoutForm(dd)
+			dd.Open = open
+			for _, h := range dl.Hits {
+				if h.Button == HitScroll {
+					dd.Scroll[h.Key] = s.Scroll
+				}
+			}
+			dl, ok = res.Draw.LayoutForm(dd)
+		}
 		if !ok {
 			var miss []string
 			if dl != nil {
@@ -84,6 +101,14 @@ func TestDrawScreensPreview(t *testing.T) {
 			}
 			t.Logf("%s: not drawn %v", d.Name(), miss)
 			continue
+		}
+		if os.Getenv("DELTA_UI_DUMP") != "" {
+			for _, im := range dl.Images {
+				t.Logf("  image %s %d,%d %dx%d", im.Tex, im.X, im.Y, im.W, im.H)
+			}
+			for _, h := range dl.Hits {
+				t.Logf("  hit %+v", h)
+			}
 		}
 		c := res.Draw.Compile(dl)
 		img := r.render(c)

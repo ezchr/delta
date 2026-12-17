@@ -1,16 +1,16 @@
 package bridge
 
 import (
-	"github.com/ezchr/delta/bedrockpack/javapack"
 	"encoding/json"
 	"errors"
+	"github.com/ezchr/delta/bedrockpack/javapack"
 	"math"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
-	"github.com/ezchr/go-mcjava/text"
 	"github.com/ezchr/go-mcjava/latest"
+	"github.com/ezchr/go-mcjava/text"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
@@ -496,6 +496,10 @@ func (p *Player) formClicked(payload []byte) {
 	}
 	fid, _ := vals["f"].(int32)
 	button, _ := vals["b"].(int32)
+	if button == drawnTextDone || button == drawnTextCancel {
+		p.drawnTextAnswered(uint32(fid), button, vals) // a drawn custom form's text dialog (forms_drawn.go)
+		return
+	}
 	fs := &p.win.forms
 	f, ok := fs.open[uint32(fid)]
 	if !ok && p.drawn.npc && p.drawn.shown && uint32(fid) == p.drawn.form {

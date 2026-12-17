@@ -18,13 +18,15 @@ import (
 // buttons; sizes in pixels, percent of the parent ("100% - 4px"), of the children ("100%c"),
 // "fill" and "default"; anchors and offsets; layers; $variables and @inheritance across
 // namespaces; bindings (global, collection and view, with the expressions of uiexpr.go) for
-// texts, textures and visibility; factories whose #collection_length is bound; and two of the
-// game's own controls, common.scrolling_panel (its content is drawn, scrolled by the bridge) and
-// common.toggle (its checked or unchecked look; the bridge flips it on a click).
+// texts, textures and visibility; factories whose #collection_length is bound; and the game's
+// own controls screens use by name: common.scrolling_panel (its content is drawn, scrolled by
+// the bridge), common.toggle (its checked or unchecked look; the bridge flips it on a click),
+// and, with the game's pack as the base layer, its toggles, dropdowns, sliders and text boxes,
+// which custom forms are made of (uidraw_custom.go).
 //
-// What is not here: animations, item renderers, custom renderers, text edit boxes, sliders,
-// dropdowns and the rest of the game's own controls. A screen that shows any game control other
-// than the two above is not drawn: the form is a plain dialog then.
+// What is not here: animations, custom renderers other than item renderers, and the rest of the
+// game's own controls. A screen that shows any other game control is not drawn: the form is a
+// plain dialog then.
 
 // uiLib is every control definition of the packs' ui files, by "namespace.name".
 type uiLib struct {
@@ -34,8 +36,9 @@ type uiLib struct {
 	// textures are the packs' pictures by path without extension (lower case), with their
 	// nine-slice from the texture's .json.
 	textures map[string]*uiTexture
-	// root is the control a form of type "form" is shown with.
-	root string
+	// root is the control a form of type "form" is shown with, croot the one a custom form is
+	// (custom_form): "" when the packs do not change it.
+	root, croot string
 	// npc is the NPC dialogue screen (npc_interact.npc_screen) when a pack changes it: its
 	// content and the controls the pack puts in it, as one control; nil otherwise.
 	npc map[string]any
@@ -197,29 +200,43 @@ func loadUILibOn(game *Source, packs []*Source) *uiLib {
 	// "long_form" is the screen, drawn only when a pack has it; else the content is, the game's
 	// form inside it left out where the pack draws over it.
 	lib.npc = npcScreen(lib)
+	lib.root, lib.croot = lib.formRoot("long_form"), lib.formRoot("custom_form")
+	return lib
+}
+
+// formContent is the form screen's content: main_screen_content unless a pack names another.
+func (lib *uiLib) formContent() string {
 	content := "server_form.main_screen_content"
 	if tps, _ := lib.resolved("server_form.third_party_server_screen", 0); tps != nil {
 		if sc, ok := tps["$screen_content"].(string); ok && sc != "" {
 			content = lib.fullName("server_form", strings.TrimPrefix(sc, "@"))
 		}
 	}
+	return content
+}
+
+// formRoot is the control the form screen shows for a form of this kind (long_form,
+// custom_form), "" when it is the game's own.
+func (lib *uiLib) formRoot(kind string) string {
+	content := lib.formContent()
+	root := ""
 	if msc, _ := lib.resolved(content, 0); msc != nil {
-		if ref, only := uiOnlyFactory(msc, "long_form"); only {
+		if ref, only := uiOnlyFactory(msc, kind); only {
 			if ref != "" && !lib.isGame(lib.fullName("server_form", ref)) {
-				lib.root = ref
+				root = ref
 			}
 		} else {
-			lib.root = content
+			root = content
 		}
 	}
-	if lib.root == "" {
-		return lib
+	if root == "" {
+		return ""
 	}
-	lib.root = lib.fullName("server_form", lib.root)
-	if lib.defs[lib.root] == nil {
-		lib.root = ""
+	root = lib.fullName("server_form", root)
+	if lib.defs[root] == nil {
+		return ""
 	}
-	return lib
+	return root
 }
 
 // npcScreen is the NPC dialogue screen as one panel (the screen's $screen_content and its own
@@ -377,6 +394,14 @@ type DrawData struct {
 	// NPC lays out the packs' NPC dialogue screen (npc_interact) instead of the form screen:
 	// Title is the NPC's name, Body the dialogue text, Buttons the NPC's buttons.
 	NPC bool
+	// Custom is a custom form's elements with their values now (uidraw_custom.go): the screen
+	// is the packs' custom_form. Submit is its submit button's text, Open the dropdown or
+	// multiselect whose option list is open (its element's index + 1; 0: none).
+	Custom []FormElementIn
+	Submit string
+	Open   int
+	// seenAll draws what scrolling panels hide too (finding the pictures a screen draws).
+	seenAll bool
 }
 
 // DrawList is a screen laid out: what to draw, back to front, and where clicks go. Coordinates
@@ -411,15 +436,23 @@ type DrawText struct {
 type DrawHit struct {
 	X, Y, W, H int
 	Button     int
-	Key        string // the toggle or scrolling panel it acts on
-	Arg        int    // scroll step (+/-) for HitScroll; 1 for a toggle of a radio group
+	Key        string // the toggle or scrolling panel it acts on; for HitElement what it does
+	Arg        int    // scroll step (+/-) for HitScroll; 1 for a toggle of a radio group; the element for HitElement
+	Val        int    // HitElement: the value it sets (a slider's step, an option)
 }
 
 const (
 	HitClose  = -2
 	HitToggle = -3
 	HitScroll = -4
+	// HitElement acts on a custom form's element Arg; Key says how (uidraw_custom.go).
+	HitElement = -5
+	// HitSubmit answers a custom form with its elements' values.
+	HitSubmit = -6
 )
+
+// uiWeak is the key under which a control's variables keep the names of those holding defaults.
+const uiWeak = "\x00weak"
 
 // uiCanvas is the Bedrock screen size a form is laid out in: a 16:9 PC screen at a usual GUI
 // scale. Only the part with something drawn is shown.
@@ -441,10 +474,17 @@ type uiInst struct {
 	clip     *[4]float64
 	scrollY  float64
 	scrollOf *uiInst // the scrolling panel this content scrolls in
+	bg       *uiInst // a scrolling panel's background
 	toggle   string  // for a game toggle: its state key
 	radio    bool    // the toggle is one of a radio group
 	order    int
 	game     bool // defined by the game's own pack, not a server's
+	// elem is the custom form element a control acts on (-1: none), act how (HitElement's Key),
+	// actVal the value it sets; modal marks an open dropdown's option list.
+	elem   int
+	act    string
+	actVal int
+	modal  bool
 }
 
 type uiBuild struct {
@@ -466,6 +506,12 @@ type uiBuild struct {
 	aux string
 	// origin is whether the control inst builds comes from the game's own pack.
 	origin bool
+	// elem is the custom form element whose control is being built (-1: none).
+	elem int
+	// modal is where an open dropdown's option list is, once laid out; modalTexts its texts
+	// (from, to).
+	modal      *[4]float64
+	modalTexts [2]int
 }
 
 // from builds a control of the definition ref names (game: of the game's own pack).
@@ -547,11 +593,22 @@ func (b *uiBuild) small() int {
 }
 
 func (lib *uiLib) layoutAt(d *DrawData, scale float64) (dl *DrawList, ok bool) {
-	if lib == nil || (lib.root == "" && !d.NPC) || (d.NPC && lib.npc == nil) {
+	if lib == nil {
 		return nil, false
 	}
-	b := &uiBuild{lib: lib, data: d, toggles: map[string]*uiInst{}, scale: scale,
-		globals: map[string]string{"#title_text": d.Title, "#form_text": d.Body, "#gamepad_helper_visible": "false"}}
+	rootName := lib.root
+	if d.Custom != nil {
+		rootName = lib.croot
+	}
+	if (rootName == "" && !d.NPC) || (d.NPC && lib.npc == nil) {
+		return nil, false
+	}
+	b := &uiBuild{lib: lib, data: d, toggles: map[string]*uiInst{}, scale: scale, elem: -1,
+		globals: map[string]string{"#title_text": d.Title, "#form_text": d.Body, "#gamepad_helper_visible": "false",
+			"#default_visibility": "true"}}
+	if d.Custom != nil {
+		b.customGlobals()
+	}
 	var def map[string]any
 	if d.NPC {
 		// The player's (student's) view of the dialogue: its text, the NPC's name, its buttons.
@@ -563,11 +620,16 @@ func (lib *uiLib) layoutAt(d *DrawData, scale float64) (dl *DrawList, ok bool) {
 		}
 	} else {
 		var miss string
-		def, miss = lib.resolved(lib.root, 0)
+		def, miss = lib.resolved(rootName, 0)
 		if miss != "" {
 			return nil, false
 		}
-		b.origin = lib.game[lib.root]
+		b.origin = lib.game[rootName]
+	}
+	if d.Custom != nil && lib.isFormControl(rootName) {
+		// The form's control itself (the factory's custom_form): inside the screen, at its own
+		// size and place.
+		def = map[string]any{"type": "panel", "controls": []any{map[string]any{"form@" + rootName: map[string]any{}}}}
 	}
 	root := b.inst("root", "root", def, lib.vars, -1, 0)
 	if root == nil || len(b.missing) > 0 {
@@ -582,7 +644,8 @@ func (lib *uiLib) layoutAt(d *DrawData, scale float64) (dl *DrawList, ok bool) {
 		return out, false
 	}
 	uiDropBackdrops(out)
-	if b.gameContent {
+	b.modalHits(out)
+	if b.gameContent && d.Custom == nil {
 		// The game's own form content shows (a pack that only dresses the game's dialog):
 		// the game's form, a plain dialog.
 		out.Missing = append(out.Missing, "game control server_form content")
@@ -651,20 +714,66 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 	for k, v := range parentVars {
 		vars[k] = v
 	}
+	// A value that names a variable ("$slider_box_layout": "$slider_box_layout") is that
+	// variable of the enclosing scope.
+	outer := func(v any) any {
+		if s, ok := v.(string); ok && strings.HasPrefix(s, "$") {
+			if pv, ok := parentVars[s]; ok {
+				return pv
+			}
+		}
+		return v
+	}
+	// A default gives way to a value set on the way down, not to an enclosing default: the
+	// nearest default holds (weak names the variables that hold a default).
+	weak := map[string]bool{}
+	if pw, ok := parentVars[uiWeak].(map[string]bool); ok {
+		for k := range pw {
+			weak[k] = true
+		}
+	}
 	for k, v := range d {
 		if strings.HasPrefix(k, "$") && strings.HasSuffix(k, "|default") {
 			k = strings.TrimSuffix(k, "|default")
-			if _, ok := vars[k]; !ok {
-				vars[k] = v
+			if _, ok := vars[k]; !ok || (weak[k] && b.data.Custom != nil) {
+				vars[k] = outer(v)
+				weak[k] = true
 			}
 		}
 	}
 	for k, v := range d {
 		if strings.HasPrefix(k, "$") && !strings.Contains(k, "|") {
-			vars[k] = v
+			vars[k] = outer(v)
+			delete(weak, k)
 		}
 	}
-	n := &uiInst{name: name, key: key, d: d, vars: vars, coll: coll, props: map[string]string{}, visible: true, game: b.origin}
+	vars[uiWeak] = weak
+	// variables: blocks of $variables set when their requires holds. A string requires is
+	// always true (ENGINE_NOTES 12.6), a bool or a bool variable is itself.
+	if list, ok := d["variables"].([]any); ok {
+		for _, raw := range list {
+			m, _ := raw.(map[string]any)
+			apply := false
+			switch r := m["requires"].(type) {
+			case bool:
+				apply = r
+			case string:
+				apply = r != ""
+				if v, ok := vars[r].(bool); ok && strings.HasPrefix(r, "$") {
+					apply = v
+				}
+			}
+			if !apply {
+				continue
+			}
+			for k, v := range m {
+				if strings.HasPrefix(k, "$") {
+					vars[k] = v
+				}
+			}
+		}
+	}
+	n := &uiInst{name: name, key: key, d: d, vars: vars, coll: coll, props: map[string]string{}, visible: true, game: b.origin, elem: -1}
 
 	if ci, ok := b.val(n, "collection_index").(float64); ok {
 		n.coll = int(ci)
@@ -737,6 +846,9 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 			n.typ = "jk_toggle"
 		}
 	}
+	if (n.typ == "toggle" || n.typ == "dropdown") && vars["$toggle_name"] != nil {
+		n.typ = "jk_toggle" // the game's toggle (common.toggle) and dropdown button, from its own pack
+	}
 	switch n.typ {
 	case "jk_scroll":
 		ref, _ := vars["$scrolling_content"].(string)
@@ -749,6 +861,14 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 		if c := b.from(full, b.gameDef(full), func() *uiInst { return b.inst("content", key+"/content", cd, vars, n.coll, depth+1) }); c != nil {
 			c.scrollOf = n
 			n.kids = append(n.kids, c)
+		}
+		if show, _ := vars["$show_background"].(bool); show && b.data.Custom != nil {
+			// The panel's background control (a dropdown's list has one), the panel's size.
+			ref, _ := vars["$scroll_background_image_control"].(string)
+			if bd, miss := b.lib.resolved(b.lib.fullName("", strings.TrimPrefix(ref, "@")), 0); bd != nil && miss == "" {
+				bd = mergeDef(bd, map[string]any{"size": []any{"100%", "100%"}})
+				n.bg = b.from(ref, b.gameDef(ref), func() *uiInst { return b.inst("background", key+"/background", bd, vars, n.coll, depth+1) })
+			}
 		}
 		return n
 	case "jk_toggle":
@@ -770,6 +890,9 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 		n.toggle, n.radio = tname+"#"+strconv.Itoa(idx), radio
 		if v, ok := b.data.Toggles[n.toggle]; ok {
 			state = v
+		}
+		if on, ok := b.elemToggle(n); ok {
+			state = on // a custom form's toggle, dropdown or option: its element's value
 		}
 		n.props["#toggle_state"] = strconv.FormatBool(state)
 		b.toggles[tname+"#"+strconv.Itoa(idx)] = n
@@ -800,24 +923,40 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 			}
 		}
 		return n
-	case "panel", "stack_panel", "collection_panel", "grid", "button", "input_panel", "screen", "factory", "edit_box", "":
+	case "slider":
+		// The game's slider: its bar and its box, placed by the element's value (layoutKids);
+		// a click area for each step (emit).
+		n.typ, n.elem = "jk_slider", b.elem
+	case "panel", "stack_panel", "collection_panel", "grid", "button", "input_panel", "screen", "factory", "edit_box", "slider_box", "tooltip_trigger", "":
 	default:
 		b.miss("control type " + n.typ)
 		return n
 	}
+	if n.typ == "input_panel" && b.data.Open > 0 && b.elem == b.data.Open-1 {
+		if m, _ := b.val(n, "modal").(bool); m {
+			n.modal = true // the open dropdown's option list
+		}
+	}
 	if n.typ == "edit_box" {
 		// A text box shows its text (an NPC dialogue's, read only); its place holder is for
-		// an empty box.
-		b.inEdit++
+		// an empty box. A custom form's text box shows its place holder while it is empty.
+		hide := 1
+		if e := b.element(); e != nil && e.Type == "input" {
+			n.elem = b.elem
+			if e.Input == "" {
+				hide = 0
+			}
+		}
+		b.inEdit += hide
 		b.kids(n, depth, nil)
-		b.inEdit--
+		b.inEdit -= hide
 		return n
 	}
-	if n.typ == "button" {
+	if n.typ == "button" || n.typ == "slider_box" || n.typ == "jk_slider" || n.typ == "tooltip_trigger" {
 		// A button shows its default look; hover and pressed looks are left out.
 		def, _ := b.val(n, "default_control").(string)
 		skip := map[string]bool{}
-		for _, k := range []string{"hover_control", "pressed_control", "locked_control"} {
+		for _, k := range []string{"hover_control", "pressed_control", "locked_control", "indent_control"} {
 			if s, ok := b.val(n, k).(string); ok && s != "" && s != def {
 				skip[s] = true
 			}
@@ -837,8 +976,17 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 				// The control for the kind of thing made: a form's button (its elements are
 				// buttons here), else the form's control by its type.
 				kind := "long_form"
-				if cn, _ := b.val(n, "collection_name").(string); uiButtonCollection(cn) {
+				if b.data.Custom != nil {
+					kind = "custom_form"
+				}
+				cn, _ := b.val(n, "collection_name").(string)
+				if uiButtonCollection(cn) {
 					kind = "button"
+				}
+				if cn == "custom_form" {
+					b.customFactory(n, ids, key, depth)
+					b.kids(n, depth, nil)
+					return n
 				}
 				ref, _ = ids[kind].(string)
 			}
@@ -851,7 +999,7 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 			count = len(b.data.Buttons)
 		} else if f["control_name"] == nil && ref != "" {
 			// The factory of the form's control by its type: it makes the one control.
-			if b.lib.isGameForm(b.lib.fullName("server_form", ref)) {
+			if b.skipGameForm(b.lib.fullName("server_form", ref)) {
 				b.gameForm = true
 				ref = ""
 			}
@@ -902,7 +1050,7 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 }
 
 func (b *uiBuild) kids(n *uiInst, depth int, skip map[string]bool) {
-	controls, _ := n.d["controls"].([]any)
+	controls, _ := b.val(n, "controls").([]any) // "controls": "$dropdown_content_controls" too
 	for _, c := range controls {
 		cm, _ := c.(map[string]any)
 		keys := make([]string, 0, len(cm))
@@ -920,6 +1068,12 @@ func (b *uiBuild) kids(n *uiInst, depth int, skip map[string]bool) {
 			game, gref := n.game, "" // an inline control: where its parent is defined
 			if at := strings.IndexByte(key, '@'); at >= 0 {
 				name = key[:at]
+				if strings.HasPrefix(name, "$") {
+					// A name from a variable ("$control_name@..."): its value.
+					if s, ok := n.vars[name].(string); ok && s != "" {
+						name = s
+					}
+				}
 				ref := key[at+1:]
 				if strings.HasPrefix(ref, "$") {
 					// A base named by a variable ("name@$var"): the variable's value here.
@@ -935,7 +1089,7 @@ func (b *uiBuild) kids(n *uiInst, depth int, skip map[string]bool) {
 						continue
 					}
 				}
-				if b.lib.isGameForm(ref) {
+				if b.skipGameForm(ref) {
 					// The game's form: left out, the screen drawn only when the pack covers it.
 					if b.shows(n, body) {
 						b.gameForm = true
@@ -1044,6 +1198,7 @@ func (b *uiBuild) bind(n *uiInst) {
 		}
 		typ := get("binding_type")
 		name, override := get("binding_name"), get("binding_name_override")
+		name = exprVars(name, n.vars)
 		if override == "" {
 			override = name
 		}
@@ -1051,8 +1206,27 @@ func (b *uiBuild) bind(n *uiInst) {
 		case "", "global", "none":
 			if v, ok := b.globals[name]; ok {
 				n.props[override] = v
+			} else if b.data.Custom != nil && strings.HasPrefix(strings.TrimSpace(name), "(") {
+				if v, err := evalUI(name, b.globals); err == nil {
+					n.props[override] = v.str()
+				}
 			}
 		case "collection":
+			if vals := b.customCollection(get("binding_collection_name"), n); vals != nil {
+				if v, ok := vals[name]; ok {
+					n.props[override] = v
+				} else if strings.HasPrefix(strings.TrimSpace(name), "(") {
+					for k, v := range b.globals {
+						if _, ok := vals[k]; !ok {
+							vals[k] = v
+						}
+					}
+					if v, err := evalUI(name, vals); err == nil {
+						n.props[override] = v.str()
+					}
+				}
+				continue
+			}
 			if !uiButtonCollection(get("binding_collection_name")) || n.coll < 0 || n.coll >= len(b.data.Buttons) {
 				if name == "#form_button_text" || name == "#form_button_texture" || name == "#student_button_text" {
 					n.props[override] = ""
@@ -1086,6 +1260,11 @@ func (b *uiBuild) bind(n *uiInst) {
 				continue
 			}
 			if ctl := get("source_control_name"); ctl != "" {
+				// "($dropdown_name)": the name a variable holds
+				ctl = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(ctl), "("), ")")
+				if strings.HasPrefix(ctl, "$") {
+					ctl, _ = n.vars[ctl].(string)
+				}
 				if t := b.toggles[ctl]; t != nil {
 					if v, ok := t.props[src]; ok {
 						n.props[target] = v
@@ -1213,6 +1392,12 @@ func (b *uiBuild) size(n *uiInst, pw, ph float64) {
 	if !okw {
 		w = pw
 	}
+	if ms, ok := b.val(n, "max_size").([]any); ok && len(ms) == 2 && b.data.Custom != nil {
+		// The widest the control is (a label wraps there).
+		if mw, ok := dimS(ms[0], pw, kidsW, w, b.scale); ok && mw < w {
+			w = mw
+		}
+	}
 	n.w = w
 	if n.typ == "label" {
 		if s, ok := sy.(string); ok && (s == "default" || strings.HasSuffix(s, "%c")) {
@@ -1225,6 +1410,15 @@ func (b *uiBuild) size(n *uiInst, pw, ph float64) {
 		h = ph
 	}
 	n.h = h
+	if ms, ok := b.val(n, "min_size").([]any); ok && len(ms) == 2 && b.data.Custom != nil {
+		// The smallest the control is (a one-line option's row, a text box's text).
+		if mw, ok := dimS(ms[0], pw, kidsW, 0, b.scale); ok && mw > n.w {
+			n.w = mw
+		}
+		if mh, ok := dimS(ms[1], ph, kidsH, 0, b.scale); ok && mh > n.h {
+			n.h = mh
+		}
+	}
 	if n.w < 0 {
 		n.w = 0
 	}
@@ -1240,7 +1434,11 @@ func (b *uiBuild) extent(n *uiInst, axis int, pw, ph float64) float64 {
 	total := 0.0
 	for _, k := range b.shown(n.kids) {
 		save := *k
-		b.size(k, 0, 0)
+		if axis == 1 && b.data.Custom != nil {
+			b.size(k, n.w, 0) // the width the children have (n's, set before its height): labels wrap in it
+		} else {
+			b.size(k, 0, 0)
+		}
 		s := k.w
 		if axis == 1 {
 			s = k.h
@@ -1287,7 +1485,19 @@ func anchorPoint(a string, w, h float64) (float64, float64) {
 
 // layoutKids sizes and places n's children inside n (already placed).
 func (b *uiBuild) layoutKids(n *uiInst) {
+	if n.typ == "jk_slider" {
+		defer b.placeSlider(n)
+	}
+	if n.modal {
+		defer func() { b.modal = &[4]float64{n.x, n.y, n.w, n.h} }()
+	}
 	kids := b.shown(n.kids)
+	if n.typ == "jk_scroll" && n.bg != nil && n.bg.visible {
+		bg := n.bg
+		b.size(bg, n.w, n.h)
+		bg.x, bg.y, bg.clip = n.x, n.y, n.clip
+		b.layoutKids(bg)
+	}
 	if n.typ == "jk_scroll" && len(kids) == 1 {
 		c := kids[0]
 		bar := 0.0
@@ -1465,9 +1675,13 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 	if !n.visible {
 		return
 	}
+	if n.modal {
+		start := len(out.Texts)
+		defer func() { b.modalTexts = [2]int{start, len(out.Texts)} }()
+	}
 	layer += n.layer
 	inClip := func(y, h float64) bool {
-		if n.clip == nil {
+		if n.clip == nil || b.data.seenAll {
 			return true
 		}
 		c := n.clip
@@ -1560,6 +1774,8 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 			switch {
 			case (pressed == "button.form_button_click" || pressed == "button.student_button") && n.coll >= 0:
 				h.Button = n.coll
+			case pressed == "button.submit_custom_form" && b.data.Custom != nil:
+				h.Button = HitSubmit
 			case pressed == "button.menu_exit" || pressed == "button.menu_cancel" || pressed == "button.menu_close":
 				h.Button = HitClose
 			}
@@ -1573,9 +1789,23 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 			if n.radio {
 				h.Arg = 1
 			}
+			if n.act != "" {
+				h = DrawHit{X: h.X, Y: h.Y, W: h.W, H: h.H, Button: HitElement, Key: n.act, Arg: n.elem, Val: n.actVal}
+			}
 			out.Hits = append(out.Hits, h)
 		}
+	case "jk_slider":
+		if inClip(n.y, n.h) {
+			b.emitSlider(n, out, layer, acc)
+		}
+	case "edit_box":
+		if n.elem >= 0 && inClip(n.y, n.h) {
+			out.Hits = append(out.Hits, DrawHit{X: round(n.x), Y: round(n.y), W: round(n.w), H: round(n.h), Button: HitElement, Key: "text", Arg: n.elem})
+		}
 	case "jk_scroll":
+		if n.bg != nil {
+			b.emit(n.bg, out, layer, acc)
+		}
 		for _, k := range n.kids {
 			if k.visible && k.h > n.h+1 {
 				// Arrows at the right edge: up when scrolled, down when there is more.

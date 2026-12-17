@@ -22,6 +22,13 @@ import (
 // form with the button's number, as a Bedrock tap does. The pack's toggles flip and its
 // scrolling panels scroll here, without the server (a redraw: one dialog packet).
 //
+// A custom form is drawn the same way, its elements in their order with the controls the pack's
+// form factory makes for them (javapack/uidraw_custom.go): a click on a toggle flips it, on a
+// slider's step sets it, on a dropdown opens its option list (or, when the list cannot be drawn,
+// takes the next option), on a text box opens a small dialog with one text field whose Done
+// comes back to the drawn form. The values stay here between the redraws; the server only gets
+// the whole answer, in element order, on submit (closed when the player closes the form).
+//
 // A dialog stays open after a click on its text, so after a button the dialog is closed when the
 // server sends no other form soon (drawnCloseAfter); a form that comes replaces it at once.
 //
@@ -71,18 +78,30 @@ type drawnState struct {
 	hits  []javapack.DrawHit
 	title string
 	npc   bool // an NPC dialogue drawn (npc.go), not a form
+	text  int  // the custom form element whose text dialog is open, + 1 (0: none)
 }
+
+// The buttons of a drawn custom form's text dialog (formClicked): its text taken, or not.
+const (
+	drawnTextDone   = -10
+	drawnTextCancel = -11
+)
 
 // showDrawnForm draws the form if the pack has a screen for it. p.mu is held.
 func (p *Player) showDrawnForm(id uint32, bf *bedrockForm) bool {
 	d := &p.drawn
 	d.seq++
-	if !formDrawOn || (bf.Type != "form" && bf.Type != "modal") || p.packs.failed {
+	if !formDrawOn || (bf.Type != "form" && bf.Type != "modal" && bf.Type != "custom_form") || p.packs.failed {
 		return false
 	}
 	jp := p.packFor()
 	if jp == nil || jp.res == nil || jp.res.Draw == nil {
 		return false
+	}
+	if bf.Type == "custom_form" {
+		data := &javapack.DrawData{Title: string(bf.Title), Small: p.settings().menuSmall(), ItemTexture: p.itemTexture,
+			Custom: customElements(bf), Toggles: map[string]bool{}, Scroll: map[string]int{}}
+		return p.drawForm(id, data, jp.res.Draw)
 	}
 	var content string
 	_ = json.Unmarshal(bf.Content, &content)
@@ -141,7 +160,11 @@ func (p *Player) drawForm(id uint32, data *javapack.DrawData, atlas *javapack.Dr
 	text.IntTag(w, "width", int32(min(1024, c.Width+9)))
 	w.Byte(text.TagEnd)
 	text.Key(w, text.TagCompound, "action")
-	writeButton(w, text.Translatable("gui.done"), int32(id), -2) // closes the action compound
+	closeLabel := "gui.done"
+	if data.Custom != nil {
+		closeLabel = "gui.cancel" // a custom form is sent with its own submit button; this one closes it
+	}
+	writeButton(w, text.Translatable(closeLabel), int32(id), -2) // closes the action compound
 	w.Byte(text.TagEnd)
 	p.send(latest.ClientboundPlayShowDialog, w)
 	p.drawn = drawnState{form: id, shown: true, seq: p.drawn.seq, data: data, hits: c.Hits, title: data.Title}
@@ -243,6 +266,22 @@ func (p *Player) drawnClicked(f uint32, a int) {
 	case javapack.HitScroll:
 		d.data.Scroll[h.Key] = max(0, d.data.Scroll[h.Key]+h.Arg*5*9) // whole lines: the pictures' bands stay as cut
 		p.redrawDrawn()
+	case javapack.HitElement:
+		p.drawnElement(h)
+	case javapack.HitSubmit:
+		if d.npc {
+			return
+		}
+		p.answerDrawnCustom(f)
+		seq := d.seq
+		d.shown = false
+		p.after(drawnCloseAfter, "drawn form close", func() {
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			if p.drawn.seq == seq {
+				p.send(latest.ClientboundPlayClearDialog, p.pk())
+			}
+		})
 	case javapack.HitClose:
 		d.shown = false
 		if d.npc {
@@ -272,17 +311,18 @@ func (p *Player) drawnClicked(f uint32, a int) {
 	}
 }
 
-func (p *Player) redrawDrawn() {
+func (p *Player) redrawDrawn() bool {
 	jp := p.packFor()
 	if jp == nil || jp.res == nil || jp.res.Draw == nil {
-		return
+		return false
 	}
 	if _, ok := p.win.forms.open[p.drawn.form]; !ok && !p.drawn.npc {
-		return
+		return false
 	}
 	npc := p.drawn.npc
-	p.drawForm(p.drawn.form, p.drawn.data, jp.res.Draw)
+	ok := p.drawForm(p.drawn.form, p.drawn.data, jp.res.Draw)
 	p.drawn.npc = npc
+	return ok
 }
 
 // answerDrawn answers the form with a button (-2: closed).
@@ -341,4 +381,175 @@ func (p *Player) showDrawnNPC() bool {
 	}
 	p.drawn.npc = true
 	return true
+}
+
+// customElements are a custom form's elements with their first values, for its drawn screen.
+func customElements(bf *bedrockForm) []javapack.FormElementIn {
+	var elems []formElement
+	_ = json.Unmarshal(bf.Content, &elems)
+	out := make([]javapack.FormElementIn, len(elems))
+	for i, e := range elems {
+		in := javapack.FormElementIn{Type: e.Type, Text: string(e.Text), Placeholder: string(e.Placeholder),
+			Min: e.Min, Max: e.Max, Step: e.Step}
+		opts := e.Options
+		if e.Type == "step_slider" {
+			opts = e.Steps
+		}
+		for _, o := range opts {
+			in.Options = append(in.Options, string(o))
+		}
+		switch e.Type {
+		case "toggle":
+			in.On, _ = e.Default.(bool)
+		case "slider":
+			in.Value = e.Min
+			if d, ok := e.Default.(float64); ok {
+				in.Value = d
+			}
+		case "dropdown", "step_slider":
+			d, _ := e.Default.(float64)
+			in.Index = max(0, min(len(in.Options)-1, int(d)))
+		case "input":
+			in.Input, _ = e.Default.(string)
+		case "multiselect":
+			in.Selected = make([]bool, len(in.Options))
+		}
+		out[i] = in
+	}
+	return out
+}
+
+// drawnElement is a click on a custom form's element: its value changes and the screen is
+// drawn again, or its text dialog opens. p.mu is held.
+func (p *Player) drawnElement(h javapack.DrawHit) {
+	d := &p.drawn
+	if d.data == nil || h.Arg < 0 || h.Arg >= len(d.data.Custom) {
+		return
+	}
+	e := &d.data.Custom[h.Arg]
+	switch h.Key {
+	case "toggle":
+		e.On = !e.On
+	case "value":
+		if e.Type == "step_slider" {
+			e.Index = h.Val
+		} else {
+			e.Value = e.StepValue(h.Val)
+		}
+	case "open":
+		if d.data.Open == h.Arg+1 {
+			d.data.Open = 0
+			break
+		}
+		d.data.Open = h.Arg + 1
+		if p.redrawDrawn() {
+			return
+		}
+		// The list cannot be drawn: the dropdown takes its next option instead.
+		d.data.Open = 0
+		if e.Type == "dropdown" && len(e.Options) > 0 {
+			e.Index = (e.Index + 1) % len(e.Options)
+		}
+	case "pick":
+		e.Index = h.Val
+		d.data.Open = 0
+	case "multi":
+		if h.Val >= 0 && h.Val < len(e.Selected) {
+			e.Selected[h.Val] = !e.Selected[h.Val]
+		}
+	case "text":
+		p.askDrawnText(h.Arg)
+		return
+	}
+	p.redrawDrawn()
+}
+
+// askDrawnText opens a small dialog with one text field for element i of the drawn custom
+// form, its text now in it; Done or Cancel come back to the drawn form (formClicked).
+func (p *Player) askDrawnText(i int) {
+	d := &p.drawn
+	e := &d.data.Custom[i]
+	id := int32(d.form)
+	w := p.pk()
+	w.VarInt(0) // a dialog given inline
+	w.Byte(text.TagCompound)
+	text.StringTag(w, "type", "minecraft:multi_action")
+	title := bedrockText(d.data.Title)
+	text.ComponentTag(w, "title", &title)
+	text.BoolTag(w, "pause", false)
+	text.StringTag(w, "after_action", "close")
+	if e.Placeholder != "" && e.Input == "" {
+		writeBody(w, []string{"§7" + e.Placeholder})
+	}
+	text.ListStart(w, "inputs", text.TagCompound, 1)
+	text.StringTag(w, "key", "t")
+	text.StringTag(w, "type", "minecraft:text")
+	label := bedrockText(e.Text)
+	text.ComponentTag(w, "label", &label)
+	text.StringTag(w, "initial", e.Input)
+	text.IntTag(w, "max_length", int32(max(256, len(e.Input))))
+	text.IntTag(w, "width", 300)
+	w.Byte(text.TagEnd)
+	text.ListStart(w, "actions", text.TagCompound, 1)
+	writeButton(w, text.Translatable("gui.done"), id, drawnTextDone)
+	text.IntTag(w, "columns", 1)
+	text.Key(w, text.TagCompound, "exit_action")
+	writeButton(w, text.Translatable("gui.cancel"), id, drawnTextCancel)
+	w.Byte(text.TagEnd)
+	p.send(latest.ClientboundPlayShowDialog, w)
+	d.text = i + 1
+}
+
+// drawnTextAnswered is the text dialog's Done (with the field's text) or Cancel. p.mu is held.
+func (p *Player) drawnTextAnswered(fid uint32, button int32, vals map[string]any) bool {
+	d := &p.drawn
+	if !d.shown || d.form != fid || d.text == 0 || d.data == nil || d.text > len(d.data.Custom) {
+		return false
+	}
+	if s, ok := vals["t"].(string); ok && button == drawnTextDone {
+		d.data.Custom[d.text-1].Input = s
+	}
+	d.text = 0
+	p.redrawDrawn()
+	return true
+}
+
+// answerDrawnCustom answers a drawn custom form with its elements' values, in their order.
+func (p *Player) answerDrawnCustom(fid uint32) {
+	fs := &p.win.forms
+	f, ok := fs.open[fid]
+	if !ok || p.rem == nil || p.drawn.data == nil {
+		return
+	}
+	delete(fs.open, fid)
+	resp, err := formResponse(f, -1, customValues(p.drawn.data.Custom))
+	if err != nil || resp == nil {
+		p.log.Debug("drawn form response", "err", err)
+		p.Write(&packet.ModalFormResponse{FormID: fid, CancelReason: protocol.Option[uint8](packet.ModalFormCancelReasonUserClosed)})
+		return
+	}
+	p.log.Debug("form answered", "id", fid, "response", string(resp))
+	p.Write(&packet.ModalFormResponse{FormID: fid, ResponseData: protocol.Option(resp)})
+}
+
+// customValues are a drawn custom form's values as a dialog's inputs give them (formResponse).
+func customValues(es []javapack.FormElementIn) map[string]any {
+	vals := map[string]any{}
+	for i, e := range es {
+		k := "e" + strconv.Itoa(i)
+		switch e.Type {
+		case "input":
+			vals[k] = e.Input
+		case "toggle":
+			vals[k] = int8(0)
+			if e.On {
+				vals[k] = int8(1)
+			}
+		case "slider":
+			vals[k] = float32(e.Value)
+		case "dropdown", "step_slider":
+			vals[k] = strconv.Itoa(e.Index)
+		}
+	}
+	return vals
 }

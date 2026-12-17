@@ -168,7 +168,7 @@ func (ab *atlasBuilder) add(img *image.NRGBA) (glyphRef, bool) {
 // drawScreens builds the atlas and its fonts when a pack has screens for forms.
 func (b *builder) drawScreens() {
 	lib := loadUILibOn(b.in.GameUI, b.in.Packs)
-	if (lib.root == "" || !hasOwnScreens(lib)) && lib.npc == nil {
+	if (lib.root == "" || !hasOwnScreens(lib)) && lib.npc == nil && lib.croot == "" {
 		return
 	}
 	ab := &atlasBuilder{next: spaceBase + 32, glyphs: map[[2]int][]*uiGlyph{}, byHash: map[string]glyphRef{}}
@@ -237,12 +237,27 @@ func (b *builder) drawScreens() {
 			}
 		}
 		pi := &plainInfo{sw: img.Bounds().Dx(), sh: img.Bounds().Dy(), sizes: map[[2]int][]bandPiece{}}
+		// The sizes a screen was seen to draw it at come first, so a cap never drops them; at
+		// most 8 sizes, or as many as were seen (up to 32).
+		var order, guessed [][2]int
 		for sz := range hs {
+			if seen[key][sz] {
+				order = append(order, sz)
+			} else {
+				guessed = append(guessed, sz)
+			}
+		}
+		sort.Slice(order, func(i, j int) bool {
+			return order[i][1] < order[j][1] || order[i][1] == order[j][1] && order[i][0] < order[j][0]
+		})
+		order = append(order, guessed...)
+		most := min(32, max(8, len(seen[key])))
+		for _, sz := range order {
 			w, h := sz[0], sz[1]
 			if w <= 0 {
 				w = max(1, int(0.5+float64(pi.sw)*float64(h)/float64(pi.sh)))
 			}
-			if h < 1 || h > 512 || w > 1024 || len(pi.sizes) >= 8 {
+			if h < 1 || h > 512 || w > 1024 || len(pi.sizes) >= most {
 				continue
 			}
 			pi.sizes[[2]int{w, h}] = ab.bands(resize(img, w, h))
@@ -310,6 +325,16 @@ func (ab *atlasBuilder) nine(img *image.NRGBA, t *uiTexture) *nineInfo {
 	l, tp, r, bt := t.nine[0], t.nine[1], t.nine[2], t.nine[3]
 	if !t.isNine {
 		l, tp, r, bt = 0, 0, 0, 0
+	}
+	// A slice with no middle (a 2x2 picture cut at 1): its last column or row before the
+	// right or bottom border is the middle.
+	if l+r >= sw {
+		l = min(l, (sw-1)/2)
+		r = min(r, sw-1-l)
+	}
+	if tp+bt >= sh {
+		tp = min(tp, (sh-1)/2)
+		bt = min(bt, sh-1-tp)
 	}
 	if l+r >= sw || tp+bt >= sh {
 		return nil
@@ -398,13 +423,22 @@ func seenImageSizes(lib *uiLib) map[string]map[[2]int]bool {
 		return seen // no game pack: the packs' own pictures are all made
 	}
 	for _, text := range uiScreenTexts(lib, 128) {
-		for _, kind := range []int{0, 1, 2} {
-			asText := kind != 0
+		// 0: a form's title, 1: its text, 2: an NPC dialogue, 3-5: a custom form (closed, its
+		// dropdown open, its multiselect open)
+		for _, kind := range []int{0, 1, 2, 3, 4, 5} {
+			asText := kind == 1 || kind == 2
+			if kind >= 3 && lib.croot == "" {
+				continue
+			}
 			for _, sc := range []float64{1} {
 				d := &DrawData{NPC: kind == 2, Title: text, Toggles: map[string]bool{}, Scroll: map[string]int{},
-					Buttons: []FormButtonIn{{Text: "a"}, {Text: "b"}, {Text: "c"}}}
+					Buttons: []FormButtonIn{{Text: "a"}, {Text: "b"}, {Text: "c"}}, seenAll: true}
 				if asText {
 					d.Title, d.Body = "", text
+				}
+				if kind >= 3 {
+					d.Buttons, d.Custom = nil, sampleCustom()
+					d.Open = []int{0, 8, 11}[kind-3]
 				}
 				dl, _ := lib.layoutAt(d, sc)
 				if dl == nil {
