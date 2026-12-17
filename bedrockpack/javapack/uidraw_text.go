@@ -20,11 +20,26 @@ var uiWidths = sync.OnceValue(func() map[rune]int {
 	return m
 })
 
+var uiUniWidths = sync.OnceValue(func() map[rune]int {
+	m := map[rune]int{}
+	adv := []rune(uiUniAdvances)
+	for i, r := range []rune(uiUniChars) {
+		m[r] = int(adv[i] - '0')
+	}
+	return m
+})
+
 // glyphKnown reports whether the shifted text fonts have r.
 func glyphKnown(r rune) bool { _, ok := uiWidths()[r]; return ok }
 
+// uniGlyph reports whether r is a symbol drawn with the client's unifont (not shifted).
+func uniGlyph(r rune) bool { _, ok := uiUniWidths()[r]; return ok && !glyphKnown(r) }
+
 func runeAdvance(r rune, bold bool) int {
 	w, ok := uiWidths()[r]
+	if !ok {
+		w, ok = uiUniWidths()[r]
+	}
 	if !ok {
 		w = 6
 	}
@@ -122,6 +137,7 @@ type TextRun struct {
 	Bold   bool
 	Italic bool
 	Width  int
+	Uni    bool // symbols drawn with the client's unifont
 }
 
 // bedrockColour are the colours of § codes as a Bedrock client draws them.

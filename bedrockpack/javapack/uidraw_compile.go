@@ -3,6 +3,7 @@ package javapack
 import (
 	"sort"
 	"strings"
+	"sync"
 )
 
 // Compiling a laid-out screen (DrawList) into the lines of a dialog's body, with the glyphs of
@@ -45,8 +46,7 @@ type uiEmit struct {
 	bold, italic       bool
 	isText             bool
 	minDY              int
-	// font: a glyph of a font of its own (a game icon), drawn where its font puts it, after the
-	// rest of its line (its width is the client's to know).
+	// font: a glyph of a font of its own (a game icon), drawn where its font puts it.
 	font string
 }
 
@@ -238,17 +238,34 @@ func abs(x int) int {
 
 func textEmits(t DrawText, order int) []*uiEmit {
 	base := uint32(t.Color[0]*255+0.5)<<16 | uint32(t.Color[1]*255+0.5)<<8 | uint32(t.Color[2]*255+0.5)
-	runs := textRuns(t.Text, base)
-	total := 0
-	for i := range runs {
+	var runs []TextRun
+	for _, run := range textRuns(t.Text, base) {
+		// Symbols of the unifont are runs of their own: that font cannot be shifted.
 		var sb strings.Builder
-		for _, r := range runs[i].Text {
-			if !glyphKnown(r) {
+		uni := false
+		flush := func() {
+			if sb.Len() > 0 {
+				r := run
+				r.Text, r.Uni = sb.String(), uni
+				runs = append(runs, r)
+				sb.Reset()
+			}
+		}
+		for _, r := range run.Text {
+			u := uniGlyph(r)
+			if !u && !glyphKnown(r) {
 				r = '?'
+			}
+			if u != uni {
+				flush()
+				uni = u
 			}
 			sb.WriteRune(r)
 		}
-		runs[i].Text = sb.String()
+		flush()
+	}
+	total := 0
+	for i := range runs {
 		runs[i].Width = 0
 		for _, r := range runs[i].Text {
 			runs[i].Width += runeAdvance(r, runs[i].Bold)
@@ -267,8 +284,13 @@ func textEmits(t DrawText, order int) []*uiEmit {
 	}
 	var out []*uiEmit
 	for _, r := range runs {
-		out = append(out, &uiEmit{x: x, row: t.Y / uiRow, dy: t.Y % uiRow, bottom: (t.Y + 7) / uiRow, order: order,
-			text: r.Text, advance: r.Width, color: r.Color, bold: r.Bold, italic: r.Italic, isText: true, minDY: -1})
+		e := &uiEmit{x: x, row: t.Y / uiRow, dy: t.Y % uiRow, bottom: (t.Y + 7) / uiRow, order: order,
+			text: r.Text, advance: r.Width, color: r.Color, bold: r.Bold, italic: r.Italic, isText: true, minDY: -1}
+		if r.Uni { // on the nearest line, where the unifont puts it
+			e.row = (t.Y + uiRow/2) / uiRow
+			e.dy, e.bottom, e.font = 0, e.row, UIFont(0)
+		}
+		out = append(out, e)
 		x += r.Width
 	}
 	return out
@@ -289,7 +311,11 @@ func (a *DrawAtlas) iconEmit(im DrawImage, order int) *uiEmit {
 	if line < 0 {
 		line = 0
 	}
-	return &uiEmit{x: im.X + (im.W-16)/2, row: line, bottom: line, line: line, order: order, text: string(c), advance: 17,
+	adv, ok := gameIconAdvances()[font+string(c)]
+	if !ok {
+		return nil
+	}
+	return &uiEmit{x: im.X + (im.W-16)/2, row: line, bottom: line + 1, line: line, order: order, text: string(c), advance: int(adv),
 		color: 0xFFFFFF, font: font}
 }
 
@@ -378,10 +404,11 @@ func (a *DrawAtlas) line(row, width int, es []*uiEmit, hits []DrawHit) []DrawRun
 	lineWidth := width + 1
 	move(-width)
 	cursor := 0
-	var icons []*uiEmit
 	for _, e := range es {
 		if e.font != "" {
-			icons = append(icons, e)
+			move(e.x - cursor)
+			push(DrawRun{Text: e.text, Font: e.font, Color: e.color, Bold: e.bold, Italic: e.italic, Click: -1})
+			cursor = e.x + e.advance
 			continue
 		}
 		move(e.x - cursor)
@@ -393,15 +420,17 @@ func (a *DrawAtlas) line(row, width int, es []*uiEmit, hits []DrawHit) []DrawRun
 		cursor = e.x + e.advance
 	}
 	move(lineWidth - cursor)
-	cursor = lineWidth
-	sort.SliceStable(icons, func(i, j int) bool { return icons[i].x < icons[j].x })
-	for _, e := range icons {
-		if e.x+e.advance > lineWidth {
-			continue
-		}
-		move(e.x - cursor)
-		push(DrawRun{Text: e.text, Font: e.font, Color: 0xFFFFFF, Click: -1})
-		cursor = e.x + e.advance
-	}
 	return out
 }
+
+// gameIconAdvances is the advance of each game icon glyph, by its font and character.
+var gameIconAdvances = sync.OnceValue(func() map[string]uint8 {
+	m := map[string]uint8{}
+	for i, f := range vanillaIconFiles() {
+		font, c := gameFont(i)
+		if a, ok := gameIconAdvance[f]; ok {
+			m[font+string(c)] = a
+		}
+	}
+	return m
+})

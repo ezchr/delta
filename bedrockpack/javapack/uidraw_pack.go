@@ -255,8 +255,7 @@ func (b *builder) drawScreens() {
 			}
 		}
 	}
-	// Off: on a real 26.2 client the line holding such an icon got a black bar (not found yet).
-	at.icons = false
+	at.icons = b.in.FormIcons
 	b.writeUIFonts(ab, at)
 	b.res.Draw = at
 }
@@ -446,6 +445,7 @@ func (b *builder) writeUIFonts(ab *atlasBuilder, at *DrawAtlas) {
 		Ascent   *int               `json:"ascent,omitempty"`
 		Chars    []string           `json:"chars,omitempty"`
 		Advances map[string]float64 `json:"advances,omitempty"`
+		ID       string             `json:"id,omitempty"`
 	}
 	type sheetDef struct {
 		file   string
@@ -513,6 +513,7 @@ func (b *builder) writeUIFonts(ab *atlasBuilder, at *DrawAtlas) {
 			}
 			ps = append(ps, provider{Type: "bitmap", File: s.file, Height: s.height, Ascent: ascent(7 - dy), Chars: s.chars})
 		}
+		ps = append(ps, provider{Type: "reference", ID: "minecraft:include/unifont"})
 		data, _ := json.Marshal(map[string]any{"providers": ps})
 		b.files["assets/"+Namespace+"/font/ui"+strconv.Itoa(dy)+".json"] = data
 	}
