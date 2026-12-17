@@ -362,6 +362,7 @@ type engineConv struct {
 	content     *jsonui.Control
 	contentInst *uiInst
 	gameRef     string
+	barParts    map[*jsonui.Control]bool
 }
 
 func (cv *engineConv) miss(what string) {
@@ -599,6 +600,12 @@ func (cv *engineConv) scroll(c *jsonui.Control, n *uiInst, game bool, clip *[4]f
 	maxOff := math.Max(0, content.Rect[3]*sc-view[3])
 	off := math.Min(float64(step), maxOff)
 	n.scrollY = off
+	cv.barParts = map[*jsonui.Control]bool{}
+	for _, x := range []*jsonui.Control{bar, find("scrollbar_track"), find("scrollbar_box")} {
+		if x != nil {
+			cv.barParts[x] = true
+		}
+	}
 	cv.content = content
 	cv.contentInst = nil
 	track, box := find("scrollbar_track"), find("scrollbar_box")
@@ -628,6 +635,9 @@ func (cv *engineConv) scroll(c *jsonui.Control, n *uiInst, game bool, clip *[4]f
 // scrollKid builds the part of a scrolling panel that holds its content: the content moved up by
 // the offset and cut to the view.
 func (cv *engineConv) scrollKid(k, content *jsonui.Control, view *[4]float64, off float64, game bool, clip *[4]float64) *uiInst {
+	if cv.barParts[k] {
+		return nil // the scroll bar: the bridge's arrows stand for it
+	}
 	if k == content {
 		kn := cv.node(k, game, view)
 		shiftInstY(kn, -off)
