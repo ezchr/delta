@@ -273,7 +273,7 @@ func (p *Player) javaPackFor(conn *minecraft.Conn, gd minecraft.GameData, pal *b
 	in := &javapack.Input{MaxParts: animParts, FullParts: animFullMobs > 0, FormIcons: formIconsOn, DrawScreens: formDrawOn}
 	var names []string
 	key := sha1.New()
-	fmt.Fprintf(key, "v%d|p%d,%v|i%v|", javapack.Version, in.MaxParts, in.FullParts, in.FormIcons)
+	fmt.Fprintf(key, "v%d|p%d,%v|i%v|d%v|", javapack.Version, in.MaxParts, in.FullParts, in.FormIcons, in.DrawScreens)
 	for _, pk := range packs {
 		fmt.Fprintf(key, "%s_%s_%d|", pk.UUID(), pk.Version(), pk.Len())
 		names = append(names, pk.Name())
