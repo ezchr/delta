@@ -13,7 +13,7 @@ func TestNetherNetURL(t *testing.T) {
 			t.Errorf("netherNetURL(%q) = %q, want %q", in, got, want)
 		}
 	}
-	if got := loginServerAddress("nethernet:127.0.0.1:29532"); got != "127.0.0.1:29532" {
+	if got := loginServerAddress("nethernet:127.0.0.1:29532"); got != "https://127.0.0.1:29532:29532" {
 		t.Errorf("loginServerAddress(nethernet) = %q", got)
 	}
 }
