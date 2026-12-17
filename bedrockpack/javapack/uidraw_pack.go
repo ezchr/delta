@@ -195,7 +195,10 @@ func (b *builder) drawScreens() {
 		if t.game && seen[key] == nil {
 			continue // a picture of the game's no screen was seen to draw
 		}
-		if !used && !t.isNine && !(len(dynamic) > 0 && dynamicTexture(key)) {
+		// A picture a button may be given (a form's button image: the game's items and blocks,
+		// and the packs' own pictures, which servers name too).
+		buttonPic := len(seen[seenPic]) > 0 && (dynamicTexture(key) || !t.game && !t.isNine) || len(dynamic) > 0 && dynamicTexture(key)
+		if !used && !t.isNine && !buttonPic {
 			continue
 		}
 		img := t.decode()
@@ -221,12 +224,17 @@ func (b *builder) drawScreens() {
 				hs[sz] = true
 			}
 		}
+		if buttonPic {
+			for sz := range seen[seenPic] {
+				hs[sz] = true
+			}
+		}
 		pi := &plainInfo{sw: img.Bounds().Dx(), sh: img.Bounds().Dy(), sizes: map[[2]int][]bandPiece{}}
 		// The sizes a screen was seen to draw it at come first, so a cap never drops them; at
 		// most 8 sizes, or as many as were seen (up to 32).
 		var order, guessed [][2]int
 		for sz := range hs {
-			if seen[key][sz] {
+			if seen[key][sz] || buttonPic && seen[seenPic][sz] {
 				order = append(order, sz)
 			} else {
 				guessed = append(guessed, sz)
@@ -236,7 +244,7 @@ func (b *builder) drawScreens() {
 			return order[i][1] < order[j][1] || order[i][1] == order[j][1] && order[i][0] < order[j][0]
 		})
 		order = append(order, guessed...)
-		most := min(32, max(8, len(seen[key])))
+		most := min(32, max(8, len(order)))
 		for _, sz := range order {
 			w, h := sz[0], sz[1]
 			if w <= 0 {
@@ -437,7 +445,40 @@ func seenImageSizes(lib *uiLib) map[string]map[[2]int]bool {
 	if len(lib.game) <= len(uiGameServerForm) {
 		return seen // no game pack: the packs' own pictures are all made
 	}
-	for _, text := range uiScreenTexts(lib, 128) {
+	add := func(dl *DrawList) {
+		if dl == nil {
+			return
+		}
+		for _, im := range dl.Images {
+			if seen[im.Tex] == nil {
+				seen[im.Tex] = map[[2]int]bool{}
+			}
+			for _, f := range append(append([]float64{1}, smallScales...), bigScales...) {
+				seen[im.Tex][[2]int{scaledDim(im.W, f), scaledDim(im.H, f)}] = true
+			}
+		}
+	}
+	// A router's screens (a title marker such as "§j§l:shop;1") with every text in the body:
+	// what a screen shows often depends on both.
+	all := uiScreenTexts(lib, 1<<20)
+	var routes, bodies []string
+	for _, t := range all {
+		if strings.Contains(t, "§j§l:") {
+			routes = append(routes, t)
+		} else if len(bodies) < 128 {
+			bodies = append(bodies, t)
+		}
+	}
+	if len(routes) <= 64 {
+		for _, r := range routes {
+			for _, body := range bodies {
+				dl, _ := lib.layoutAt(&DrawData{Title: r, Body: body, Toggles: map[string]bool{}, Scroll: map[string]int{},
+					Buttons: seenButtons(), seenAll: true}, 1)
+				add(dl)
+			}
+		}
+	}
+	for _, text := range append(routes, bodies...) {
 		// 0: a form's title, 1: its text, 2: an NPC dialogue, 3-5: a custom form (closed, its
 		// dropdown open, its multiselect open)
 		for _, kind := range []int{0, 1, 2, 3, 4, 5} {
@@ -447,7 +488,7 @@ func seenImageSizes(lib *uiLib) map[string]map[[2]int]bool {
 			}
 			for _, sc := range []float64{1} {
 				d := &DrawData{NPC: kind == 2, Title: text, Toggles: map[string]bool{}, Scroll: map[string]int{},
-					Buttons: []FormButtonIn{{Text: "a"}, {Text: "b"}, {Text: "c"}}, seenAll: true}
+					Buttons: seenButtons(), seenAll: true}
 				if asText {
 					d.Title, d.Body = "", text
 				}
@@ -471,6 +512,14 @@ func seenImageSizes(lib *uiLib) map[string]map[[2]int]bool {
 		}
 	}
 	return seen
+}
+
+// seenPic is the picture the seen pass gives buttons: the sizes it is drawn at are those of a
+// button's picture, which a server names in the form.
+const seenPic = "\x00button picture"
+
+func seenButtons() []FormButtonIn {
+	return []FormButtonIn{{Text: "a", Image: seenPic}, {Text: "b", Image: seenPic}, {Text: "c", Image: seenPic}}
 }
 
 // uiScreenTexts are the texts the packs' own controls test a form's title or text for (the

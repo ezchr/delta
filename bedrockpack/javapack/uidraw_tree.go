@@ -1799,6 +1799,11 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 		c := n.clip
 		return y >= c[1]-0.5 && y+h <= c[1]+c[3]+0.5
 	}
+	if n.clip != nil && !b.data.seenAll && (n.typ == "button" || n.typ == "jk_toggle") && n.h > 0 && n.h <= n.clip[3]+0.5 && !inClip(n.y, n.h) {
+		// A button the scrolling panel cuts: left out whole, its texts with it (the client
+		// cuts its pixels; glyphs can only be all or nothing).
+		return
+	}
 	switch n.typ {
 	case "image":
 		func() {
@@ -1813,7 +1818,7 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 			if tex == "" || tex == "loading" || n.w < 1 || n.h < 1 || !inClip(n.y, n.h) {
 				return
 			}
-			if b.lib.textures[tex] == nil {
+			if b.lib.textures[tex] == nil && tex != strings.ToLower(seenPic) {
 				if !strings.HasPrefix(tex, "textures/items/") && !strings.HasPrefix(tex, "textures/blocks/") {
 					out.miss("texture " + tex)
 					return
