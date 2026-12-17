@@ -513,6 +513,7 @@ type uiBuild struct {
 	n       int
 	globals map[string]string
 	toggles map[string]*uiInst // toggle name -> instance (for source_control_name)
+	named   map[string]*uiInst // any control by its name, once bound (for source_control_name)
 	scale   float64
 	// gameForm: the game's own form control shows in the screen; it is left out, so the
 	// screen is drawn only when the pack's own parts cover it.
@@ -831,6 +832,10 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 		n.visible = v
 	}
 	b.bind(n)
+	if b.named == nil {
+		b.named = map[string]*uiInst{}
+	}
+	b.named[name] = n
 	if v, ok := n.props["#visible"]; ok {
 		n.visible = v == "true" || (v != "false" && v != "" && v != "0")
 	}
@@ -1328,6 +1333,12 @@ func (b *uiBuild) bind(n *uiInst) {
 					ctl, _ = n.vars[ctl].(string)
 				}
 				if t := b.toggles[ctl]; t != nil {
+					if v, ok := t.props[src]; ok {
+						n.props[target] = v
+						continue
+					}
+				}
+				if t := b.named[ctl]; t != nil {
 					if v, ok := t.props[src]; ok {
 						n.props[target] = v
 						continue
