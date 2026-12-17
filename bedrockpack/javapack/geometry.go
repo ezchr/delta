@@ -32,6 +32,8 @@ type geoBone struct {
 	Inflate     float64    `json:"inflate"`
 	NeverRender bool       `json:"neverRender"`
 	Cubes       []geoCube  `json:"cubes"`
+	// Locators are lists of three numbers, or objects with an "offset".
+	Locators json.RawMessage `json:"locators"`
 }
 
 type geoCube struct {

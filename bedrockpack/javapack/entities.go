@@ -34,6 +34,7 @@ type entityDef struct {
 	id                 string
 	textures, geometry map[string]string
 	animations         map[string]string
+	effects            map[string]string // particle_effects
 	renderControllers  []json.RawMessage
 	scripts            struct {
 		Animate      []json.RawMessage `json:"animate"`
@@ -73,6 +74,7 @@ func (b *builder) entities() {
 						Textures   map[string]string `json:"textures"`
 						Geometry   map[string]string `json:"geometry"`
 						Animations map[string]string `json:"animations"`
+						Effects    json.RawMessage   `json:"particle_effects"`
 						Scripts    json.RawMessage   `json:"scripts"`
 						RC         []json.RawMessage `json:"render_controllers"`
 					} `json:"description"`
@@ -86,6 +88,9 @@ func (b *builder) entities() {
 				continue
 			}
 			def := &entityDef{id: d.Identifier, textures: d.Textures, geometry: d.Geometry, animations: d.Animations, renderControllers: d.RC}
+			if len(d.Effects) > 0 {
+				_ = json.Unmarshal(d.Effects, &def.effects)
+			}
 			if len(d.Scripts) > 0 {
 				_ = json.Unmarshal(d.Scripts, &def.scripts) // a script section of another shape: no animation
 			}
@@ -219,6 +224,11 @@ func (b *builder) entities() {
 				b.res.Stats.Parts += len(o.plan) - o.full
 			}
 		}
+		for _, n := range sortedKeys(o.def.effects) {
+			if _, ok := b.res.Particles.Find(o.def.effects[n]); !ok && o.src != nil {
+				b.unplaced = append(b.unplaced, fmt.Sprintf("entity %s: particle effect %s not found, not shown", id, o.def.effects[n]))
+			}
+		}
 		b.res.Entities[id] = e
 		b.res.Stats.Entities++
 		o.whole, o.parts = nil, nil
@@ -245,7 +255,7 @@ func buildEntity(o *entityOut, lib *anim.Library, maxParts int, full bool) {
 	var rigBones int
 	if lib != nil && (len(d.scripts.Animate) > 0 || len(d.scripts.Scale) > 0) && len(g.bones) <= maxEntityAnimBones {
 		src := &anim.Source{Animations: d.animations, Animate: d.scripts.Animate, Initialize: d.scripts.Initialize,
-			PreAnimation: d.scripts.PreAnimation}
+			PreAnimation: d.scripts.PreAnimation, Effects: d.effects}
 		if s := strings.TrimSpace(string(d.scripts.Scale)); s != "" && s != "null" {
 			var str string
 			if json.Unmarshal(d.scripts.Scale, &str) == nil {
@@ -258,6 +268,24 @@ func buildEntity(o *entityOut, lib *anim.Library, maxParts int, full bool) {
 		for i := range g.bones {
 			bn := &g.bones[i]
 			src.Bones = append(src.Bones, anim.BoneDef{Name: bn.Name, Parent: bn.Parent, Pivot: bn.Pivot, Rotation: bn.Rotation})
+			var locs map[string]json.RawMessage
+			_ = json.Unmarshal(bn.Locators, &locs)
+			for n, raw := range locs {
+				l := anim.Locator{Bone: bn.Name}
+				if json.Unmarshal(raw, &l.At) != nil {
+					var o struct {
+						Offset [3]float64 `json:"offset"`
+					}
+					if json.Unmarshal(raw, &o) != nil {
+						continue
+					}
+					l.At = o.Offset
+				}
+				if src.Locators == nil {
+					src.Locators = map[string]anim.Locator{}
+				}
+				src.Locators[strings.ToLower(n)] = l
+			}
 			if bn.NeverRender {
 				continue
 			}

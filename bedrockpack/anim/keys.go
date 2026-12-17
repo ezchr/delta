@@ -185,6 +185,7 @@ func Gap(a, b PartPose) float64 {
 // Clone is a copy of the state that goes on by itself.
 func (s *State) Clone() *State {
 	c := *s
+	c.OnEffect = nil
 	c.times = append([]float64(nil), s.times...)
 	c.done = append([]bool(nil), s.done...)
 	c.ctrl = append([]ctrlState(nil), s.ctrl...)

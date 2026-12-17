@@ -133,6 +133,7 @@ func (p *Player) addModelActor(pk *packet.AddActor) {
 	}
 	me := &modelEntity{m: m, scale: 1, script: 1, w: 0.6, h: 1.8}
 	me.anim = p.newModelAnim(e, m.Anim)
+	p.animEffects(e, me)
 	p.packs.animRankNow = p.packs.animRankNow || me.anim != nil
 	readModelMeta(meta, &me.scale, &me.w, &me.h)
 	if p.packs.ents == nil {
@@ -249,6 +250,7 @@ func (p *Player) dropModelEntity(rid uint64) {
 		return
 	}
 	delete(p.packs.ents, rid)
+	p.fx.Stop(me, nil)
 	p.dropAnimParts(p.ents.shown[rid], me)
 	p.hideAimName(me)
 	if me.hitbox == 0 {

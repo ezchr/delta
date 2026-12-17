@@ -87,7 +87,14 @@ where the code is, and how to test it.
   comes with every swing, so the missed-swing input flag is set only when no dig, use or hit came in
   the same tick (`bridge/swingair.go`).
 - Particle tables are generated from Geyser's mappings (`tools/genparticles`); don't hand-edit
-  `internal/particles/particles_gen.go`.
+  `bedrockpack/particles/particles_gen.go`.
+- A pack's own effects (`particles/*.json`) are matched when the pack is converted
+  (`bedrockpack/particles/effect.go`): a coloured one is dust, or dust that changes colour, with the
+  tint (times the mean colour of its texture) and size its Molang gives over a particle's life; an
+  uncoloured one is the vanilla particle that shows the same picture, or that its name speaks of.
+  Java decides lifetimes itself, and its dust hardly moves, so dust is spread over where the
+  Bedrock particles fly. An effect costs at most 16 particles at once and 2 a tick, and a loop
+  nothing stops ends after 10 seconds.
 - On 26.2 there is no "quiet block break" event, and wax-on and potion splash play their own sound
   (sending ours too doubled it).
 - How BDS packs the data of crack, generic-spawn and dragon-egg events comes from the 1.21.3 dump,
@@ -369,8 +376,9 @@ query the bridge has no answer for is left out (that bone keeps still on that ch
 animation that is not in the packs (vanilla `animation.humanoid.*`, which add-on NPCs reuse) is
 skipped; a transition on such a condition never fires; an animation played on such a condition
 is not played. Script lines with unknown queries still run (the query is 0), or their variables
-would stay unset. `Rig.Notes` lists all of it (`animpreview` prints it). Not done: particle and
-sound effects of animations, `relative_to`, locators, loops and arrows in Molang, render
+would stay unset. `Rig.Notes` lists all of it (`animpreview` prints it). Particle effects of
+animations and controller states are played at their locator (`anim/effects.go`). Not done: sound
+effects of animations, `relative_to`, loops and arrows in Molang, render
 controllers that switch geometry or textures by variant (the first is used, as before),
 materials (emissive layers).
 

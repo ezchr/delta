@@ -28,6 +28,10 @@ type Source struct {
 	Initialize, PreAnimation []string
 	// Scale is scripts.scale ("" for none).
 	Scale string
+	// Effects is the client entity's "particle_effects": short name -> particle effect identifier.
+	Effects map[string]string
+	// Locators are the geometry's locators by lower-case name.
+	Locators map[string]Locator
 }
 
 // Limits of what one rig compiles (a pack is not trusted).
@@ -66,7 +70,9 @@ type Rig struct {
 	// controllers play and the ones only a server's AnimateEntity or nothing asks for.
 	byID map[string]*animation
 	// all are the same animations, in the order of their short names.
-	all []*animation
+	all      []*animation
+	effects  map[string]string
+	locators map[string]locator
 	// bones is the bone index by lower-case name; attack is the slot of v.attack_time.
 	bones  map[string]int
 	attack int
@@ -77,7 +83,7 @@ type Rig struct {
 func Compile(src *Source, lib *Library, need []int) *Rig {
 	r := &Rig{syms: molang.NewSymbols(), byID: map[string]*animation{}}
 	files := parsed{}
-	c := &compiler{syms: r.syms, notes: map[string]bool{}}
+	c := &compiler{syms: r.syms, notes: map[string]bool{}, fx: src.Effects}
 	byName := map[string]int{}
 	for i, b := range src.Bones {
 		if i >= maxBones {
@@ -112,6 +118,18 @@ func Compile(src *Source, lib *Library, need []int) *Rig {
 	if need == nil {
 		for i := range r.need {
 			r.need[i] = true
+		}
+	}
+	r.effects = src.Effects
+	if len(src.Effects) > 0 {
+		r.locators = map[string]locator{}
+		for n, l := range src.Locators {
+			if i, ok := byName[strings.ToLower(l.Bone)]; ok {
+				r.locators[n] = locator{i, [3]float64{-l.At[0], l.At[1], l.At[2]}}
+				if need != nil {
+					need = append(need[:len(need):len(need)], i)
+				}
+			}
 		}
 	}
 	for _, i := range need {
@@ -228,6 +246,9 @@ func Compile(src *Source, lib *Library, need []int) *Rig {
 				st.blend = min(lastKeyTime(b), 5)
 			}
 			st.entry, st.exit = c.statements(rs.OnEntry), c.statements(rs.OnExit)
+			if len(rs.Effects) > 0 {
+				st.fx = c.effects(rs.Effects, true)
+			}
 		}
 		return ct
 	}
@@ -282,7 +303,7 @@ func (r *Rig) animationFor(id string, lib *Library) *animation {
 	if !ok {
 		return nil
 	}
-	c := &compiler{syms: r.syms, notes: map[string]bool{}}
+	c := &compiler{syms: r.syms, notes: map[string]bool{}, fx: r.effects}
 	return c.animation(id, raw, r.bones, r.need)
 }
 
@@ -310,7 +331,11 @@ type Inputs struct {
 
 // State is one entity's running animation.
 type State struct {
-	In  Inputs
+	In Inputs
+	// OnEffect, if set, is told of the particle effects the animations start (on), and of those to
+	// stop: the Held ones, when the controller leaves the state that has them.
+	OnEffect func(fx *Effect, on bool)
+
 	rig *Rig
 	env *molang.Env
 
@@ -531,6 +556,7 @@ func (s *State) control(c *controller, w float64) {
 		for _, x := range c.states[cs.cur].entry {
 			x.Eval(s.env)
 		}
+		s.effects(c.states[cs.cur].fx, true)
 	}
 	for hops := 0; hops < 4; hops++ {
 		st := &c.states[cs.cur]
@@ -549,6 +575,7 @@ func (s *State) control(c *controller, w float64) {
 		for _, x := range st.exit {
 			x.Eval(s.env)
 		}
+		s.effects(st.fx, false)
 		cs.prev, cs.cur = cs.cur, next
 		cs.blendT, cs.blendDur = 0, st.blend
 		ns := &c.states[next]
@@ -560,6 +587,7 @@ func (s *State) control(c *controller, w float64) {
 		for _, x := range ns.entry {
 			x.Eval(s.env)
 		}
+		s.effects(ns.fx, true)
 	}
 	f := 1.0
 	if cs.blendDur > 0 {
@@ -587,6 +615,7 @@ func (s *State) apply(an *animation, slot int, w float64) {
 	if an.weight != nil {
 		w *= an.weight.Eval(s.env)
 	}
+	shown := w != 0 && !s.done[slot]
 	if w != 0 && !(s.done[slot] && an.loop == loopOnce) {
 		if s.used != nil {
 			s.used[an] = true
@@ -597,6 +626,9 @@ func (s *State) apply(an *animation, slot int, w float64) {
 		t = an.update.Eval(s.env)
 	} else {
 		t += s.dt
+	}
+	if shown {
+		s.timed(an, s.times[slot], t)
 	}
 	if an.length > 0 && t >= an.length {
 		if an.loop == loopLoop {
@@ -667,6 +699,9 @@ func (s *State) overlays() {
 			s.add(an, t, w)
 		}
 		if !o.frozen {
+			if !o.done {
+				s.timed(an, o.t, o.t+s.dt)
+			}
 			o.t += s.dt
 			over := an.length > 0 && o.t >= an.length
 			if o.stop != nil {

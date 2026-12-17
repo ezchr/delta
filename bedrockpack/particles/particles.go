@@ -1,10 +1,16 @@
-// Package particles holds the Bedrock -> Java 26.3 particle tables: Geyser's Java -> Bedrock
-// particle mappings reversed, plus hand-picked Java particles for the Bedrock ones Geyser does not
-// map (particles_gen.go; tools/genparticles regenerates it). Names are Java registry keys without
-// the minecraft: namespace.
+// Package particles turns Bedrock particle effects into Java ones: the vanilla effects by table, a
+// pack's own (particles/*.json) by what their file says (Parse), and Emitters plays both.
+//
+// The tables are Geyser's Java -> Bedrock particle mappings (MIT, LICENSE-Geyser) reversed, plus
+// hand-picked Java particles for the Bedrock ones Geyser does not map (particles_gen.go, written by
+// core/tools/genparticles; don't edit it). Names are Java 26.3 registry keys without the minecraft:
+// namespace.
 package particles
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 // Particle is a Java particle type with the options the table fixes.
 type Particle struct {
@@ -39,6 +45,22 @@ func Named(id string) (Particle, bool) {
 func LevelEvent(id int32) (Particle, bool) {
 	p, ok := levelEvents[id]
 	return p, ok
+}
+
+// Tables calls f for every entry of the tables, with what it is the Java particle of.
+func Tables(f func(what string, p Particle)) {
+	for id, p := range legacy {
+		f("particle type "+strconv.Itoa(int(id)), p)
+	}
+	for id, p := range named {
+		f(id, p)
+	}
+	for id, p := range levelEvents {
+		f("level event "+strconv.Itoa(int(id)), p)
+	}
+	for k, j := range cells {
+		f(k, Particle{Java: j})
+	}
 }
 
 // Burst reports whether a Bedrock particle effect is an emitter: a burst of particles at once,

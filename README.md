@@ -75,7 +75,8 @@ Delta includes [xuidforward](https://github.com/ezchr/xuidforward). If you use i
 
   Normal walking, sprinting, jumping, sneaking and flying match without corrections.
 - Bedrock's 3D armour shapes (horns, shoulder pads) show as flat armour on Java.
-- Add-on particles and a few Bedrock-only ones have no Java equivalent and are skipped.
+- Add-on particles are shown as the closest vanilla Java particle (coloured ones as dust), not with their
+  own texture; a few Bedrock-only ones are skipped.
 - Skin lookups for cracked players' names can hit Mojang's rate limit and fall back to Steve.
 - Tested on Endstone 0.11.17 with BDS 1.26.70.3 (earlier releases on 0.11.15 / 1.26.60.6 and
   0.11.16 / 1.26.65.1). A new BDS

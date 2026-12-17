@@ -1,15 +1,14 @@
-package particles
+package bridge
 
 import (
-	"strconv"
-	"strings"
 	"testing"
 
+	"github.com/ezchr/delta/bedrockpack/particles"
 	"github.com/ezchr/go-mcjava/latest"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
 
-func TestTables(t *testing.T) {
+func TestParticleTables(t *testing.T) {
 	for id, want := range map[int32]string{
 		packet.ParticleTypeHeart: "heart", packet.ParticleTypeVillagerHappy: "happy_villager",
 		packet.ParticleTypeVillagerAngry: "angry_villager", packet.ParticleTypeTerrain: "block",
@@ -17,17 +16,17 @@ func TestTables(t *testing.T) {
 		packet.ParticleTypeLargeExplode: "explosion", packet.ParticleTypeSnowballPoof: "item",
 		packet.ParticleTypeTotem: "totem_of_undying", packet.ParticleTypeMobSpell: "entity_effect",
 	} {
-		if got, ok := Legacy(id); !ok || got.Java != want {
+		if got, ok := particles.Legacy(id); !ok || got.Java != want {
 			t.Errorf("particle type %d: %+v, want %s", id, got, want)
 		}
 	}
-	if got, ok := Legacy(packet.ParticleTypeWolfArmourBreak); !ok || got.Java != "item" || got.Item != "wolf_armor" {
+	if got, ok := particles.Legacy(packet.ParticleTypeWolfArmourBreak); !ok || got.Java != "item" || got.Item != "wolf_armor" {
 		t.Errorf("wolf armour break: %+v", got)
 	}
-	if got, ok := Legacy(packet.ParticleTypeBlockForceField); !ok || got.Java != "block_marker" || got.Block != "barrier" {
+	if got, ok := particles.Legacy(packet.ParticleTypeBlockForceField); !ok || got.Java != "block_marker" || got.Block != "barrier" {
 		t.Errorf("block force field: %+v", got)
 	}
-	if _, ok := Legacy(packet.ParticleTypeCarrotBoost); ok {
+	if _, ok := particles.Legacy(packet.ParticleTypeCarrotBoost); ok {
 		t.Error("carrot boost has no Java particle")
 	}
 	for id, want := range map[string]string{
@@ -37,30 +36,30 @@ func TestTables(t *testing.T) {
 		"minecraft:redstone_wire_dust_particle": "dust", "minecraft:falling_dust_sand_particle": "falling_dust",
 		"minecraft:trial_spawner_detection": "trial_spawner_detection",
 	} {
-		if got, ok := Named(id); !ok || got.Java != want {
+		if got, ok := particles.Named(id); !ok || got.Java != want {
 			t.Errorf("%s: %+v, want %s", id, got, want)
 		}
 	}
-	if got, _ := Named("minecraft:redstone_wire_dust_particle"); got.Colour != 0xffff0000 {
+	if got, _ := particles.Named("minecraft:redstone_wire_dust_particle"); got.Colour != 0xffff0000 {
 		t.Errorf("redstone dust colour %#x", got.Colour)
 	}
-	if got, _ := Named("minecraft:falling_dust_sand_particle"); got.Block != "sand" {
+	if got, _ := particles.Named("minecraft:falling_dust_sand_particle"); got.Block != "sand" {
 		t.Errorf("sand dust block %q", got.Block)
 	}
-	if _, ok := Named("minecraft:vibration_signal"); ok {
+	if _, ok := particles.Named("minecraft:vibration_signal"); ok {
 		t.Error("vibration_signal is skipped")
 	}
-	if got, ok := LevelEvent(packet.LevelEventSculkCharge); !ok || got.Java != "sculk_charge" {
+	if got, ok := particles.LevelEvent(packet.LevelEventSculkCharge); !ok || got.Java != "sculk_charge" {
 		t.Errorf("sculk charge level event: %+v", got)
 	}
-	if !Burst("minecraft:critical_hit_emitter") || Burst("minecraft:heart_particle") {
+	if !particles.Burst("minecraft:critical_hit_emitter") || particles.Burst("minecraft:heart_particle") {
 		t.Error("burst")
 	}
 }
 
-// TestTablesValid: every Java particle, block and item the tables name exists in 26.3.
-func TestTablesValid(t *testing.T) {
-	check := func(what string, p Particle) {
+// TestParticleTablesValid: every Java particle, block and item the tables name exists in 26.3.
+func TestParticleTablesValid(t *testing.T) {
+	particles.Tables(func(what string, p particles.Particle) {
 		if _, ok := latest.Builtin["minecraft:particle_type"]["minecraft:"+p.Java]; !ok {
 			t.Errorf("%s: no Java particle %s", what, p.Java)
 		}
@@ -69,21 +68,9 @@ func TestTablesValid(t *testing.T) {
 				t.Errorf("%s: no Java item %s", what, p.Item)
 			}
 		}
-	}
-	for id, p := range legacy {
-		check("particle type "+strconv.Itoa(int(id)), p)
-	}
-	for id, p := range named {
-		if !strings.HasPrefix(id, "minecraft:") {
-			t.Errorf("named %s without namespace", id)
-		}
-		check(id, p)
-	}
-	for _, p := range levelEvents {
-		check("level event", p)
-	}
-	for _, s := range Skipped.Named {
-		if _, ok := named[s]; ok {
+	})
+	for _, s := range particles.Skipped.Named {
+		if _, ok := particles.Named(s); ok {
 			t.Errorf("%s both mapped and skipped", s)
 		}
 	}

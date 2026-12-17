@@ -3,6 +3,7 @@ package bridge
 import (
 	"context"
 	"github.com/ezchr/delta/bedrockpack/javapack"
+	"github.com/ezchr/delta/bedrockpack/particles"
 	"errors"
 	"fmt"
 	"github.com/google/uuid"
@@ -40,6 +41,11 @@ type Player struct {
 	hudPanel hudPanelState
 	// formScreens are the screens that pack draws for forms (javapack.Result.FormScreens).
 	formScreens []javapack.FormScreen
+
+	// packEffects are the packs' particle effects (javapack.Result.Particles, set when the server
+	// is dialled), fx the ones that run now (particles_pack.go).
+	packEffects particles.Set
+	fx          particles.Emitters
 
 	log     *slog.Logger
 	java    *JavaConn

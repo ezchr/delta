@@ -15,6 +15,7 @@ const (
 
 // legacyFallbacks are Bedrock particle types (gophertunnel names) with no Geyser mapping.
 var legacyFallbacks = map[string]entry{
+	"SnowballPoof":        {Java: "item", Item: "snowball"}, // 26.4 dropped item_snowball
 	"BubbleManual":        {Java: "bubble"},
 	"BlockForceField":     {Java: "block_marker", Block: "barrier"},
 	"RisingBorderDust":    {Java: "white_ash"},

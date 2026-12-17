@@ -43,7 +43,7 @@ func (m *Model) Rig() *Rig {
 				need = append(need, p.Bone)
 			}
 		}
-		if len(need) == 0 {
+		if len(need) == 0 && len(m.src.Effects) == 0 {
 			// Nothing moves: compile the scripts only (scripts.scale needs them).
 			src := *m.src
 			src.Animate = nil
@@ -67,6 +67,9 @@ func (m *Model) Moves() bool {
 	}
 	return false
 }
+
+// Emits reports whether the model's animations may start particle effects.
+func (m *Model) Emits() bool { return m != nil && len(m.src.Effects) > 0 }
 
 // FullRig compiles the model's rig for every bone (for tools and tests; not kept).
 func (m *Model) FullRig() *Rig { return Compile(m.src, m.lib, nil) }

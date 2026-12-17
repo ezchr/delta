@@ -30,10 +30,10 @@ func evalHeld(expr string, firstPerson, riding bool) (v float64, ok bool) {
 }
 
 type molang struct {
-	s  string
-	i  int
-	fp bool
-	ok bool
+	s      string
+	i      int
+	fp     bool
+	ok     bool
 	riding bool
 }
 

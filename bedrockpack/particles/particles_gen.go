@@ -17,7 +17,7 @@ var legacy = map[int32]Particle{
 	11:  {Java: "dust"},                                                           // RedDust, geyser
 	12:  {Java: "white_ash"},                                                      // RisingBorderDust, fallback
 	13:  {Java: "item"},                                                           // IconCrack, geyser
-	14:  {Java: "item", Item: "snowball"},                                         // SnowballPoof, geyser (26.4 dropped item_snowball)
+	14:  {Java: "item", Item: "snowball"},                                         // SnowballPoof, fallback
 	15:  {Java: "explosion"},                                                      // LargeExplode, fallback
 	16:  {Java: "explosion_emitter"},                                              // HugeExplosion, fallback
 	17:  {Java: "flame"},                                                          // MobFlame, fallback
@@ -300,6 +300,46 @@ var levelEvents = map[int32]Particle{
 	3610: {Java: "gust_emitter_small"}, // ParticlesBreezeWindExplosion, geyser
 	9814: {Java: "item_cobweb"},        // AnimationSpawnCobweb, geyser
 	9815: {Java: "dust_pillar"},        // ParticleSmashAttackGroundDust, geyser
+}
+
+// cells maps the pictures of the vanilla particle textures (Cell) to the Java particle of the
+// vanilla effects that show them.
+var cells = map[string]string{
+	"textures/particle/bubble_white@0.0000,0.0000":                 "sulfur_bubbles",
+	"textures/particle/gust@0.0000,0.0000":                         "gust",
+	"textures/particle/infested@0.0000,0.0000":                     "infested",
+	"textures/particle/noxious_gas@0.0000,0.0000":                  "noxious_gas",
+	"textures/particle/particles@0.0000,0.0000":                    "mycelium",
+	"textures/particle/particles@0.0000,0.1250":                    "bubble",
+	"textures/particle/particles@0.0000,0.1875":                    "small_flame",
+	"textures/particle/particles@0.0000,0.2500":                    "note",
+	"textures/particle/particles@0.0000,0.3125":                    "heart",
+	"textures/particle/particles@0.0000,0.5625":                    "crit",
+	"textures/particle/particles@0.0000,0.6250":                    "explosion",
+	"textures/particle/particles@0.0000,0.6875":                    "totem_of_undying",
+	"textures/particle/particles@0.0625,0.3125":                    "angry_villager",
+	"textures/particle/particles@0.0625,0.4375":                    "dripping_obsidian_tear",
+	"textures/particle/particles@0.0781,0.2031":                    "lava",
+	"textures/particle/particles@0.1250,0.1250":                    "bubble",
+	"textures/particle/particles@0.1250,0.1875":                    "soul_fire_flame",
+	"textures/particle/particles@0.1250,0.2500":                    "enchanted_hit",
+	"textures/particle/particles@0.1250,0.3125":                    "happy_villager",
+	"textures/particle/particles@0.1250,0.3750":                    "electric_spark",
+	"textures/particle/particles@0.2500,0.4375":                    "copper_fire_flame",
+	"textures/particle/particles@0.4375,0.0000":                    "poof",
+	"textures/particle/particles@0.4375,0.6875":                    "end_rod",
+	"textures/particle/particles@0.5000,0.5625":                    "white_ash",
+	"textures/particle/particles@0.5000,0.7500":                    "firework",
+	"textures/particle/raid_omen@0.0000,0.0000":                    "raid_omen",
+	"textures/particle/sculk_charge_pop@0.0000,0.0000":             "sculk_charge_pop",
+	"textures/particle/sculk_soul@0.0000,0.0000":                   "sculk_soul",
+	"textures/particle/small_gust@0.0000,0.0000":                   "small_gust",
+	"textures/particle/sonic_explosion@0.0000,0.0000":              "sonic_boom",
+	"textures/particle/soul@0.0000,0.0000":                         "soul",
+	"textures/particle/trial_omen@0.0000,0.0000":                   "trial_omen",
+	"textures/particle/vault_connection@0.0000,0.0000":             "vault_connection",
+	"textures/particles/trial_spawner_atlas@0.0000,0.0000":         "trial_spawner_detection",
+	"textures/particles/trial_spawner_ominous_atlas@0.0000,0.0000": "trial_spawner_detection_ominous",
 }
 
 // Skipped lists the Bedrock particles without a Java equal: particle types (id and name) and

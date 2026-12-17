@@ -18,10 +18,11 @@ import (
 	"time"
 
 	"github.com/ezchr/delta/bedrockpack/anim"
+	"github.com/ezchr/delta/bedrockpack/particles"
 )
 
 // Version changes when the converter's output changes (part of the conversion cache key).
-const Version = 12
+const Version = 13
 
 // The resource pack formats of Java 26.2 (88) to 26.4 (104), and of 1.21.4 (46), the oldest client
 // whose item definitions can do what the converted ones do (Input.OldClients).
@@ -113,12 +114,15 @@ type Result struct {
 	// HiddenRiding are the custom items their pack hides in the hand of a holder who rides: the
 	// converted item model does while the stack's custom model data has its first flag set.
 	HiddenRiding map[string]bool
-	ItemEquip  map[string]Equip  // wearable custom item id -> slot and equipment asset
-	Blocks     map[string]int    // custom block name -> index in Input.Slots
-	Entities   map[string]Entity // custom entity identifier -> model
+	ItemEquip    map[string]Equip  // wearable custom item id -> slot and equipment asset
+	Blocks       map[string]int    // custom block name -> index in Input.Slots
+	Entities     map[string]Entity // custom entity identifier -> model
 	// StandIns are the custom entities shown as a Java entity of their (vanilla) shape.
 	StandIns map[string]StandIn
 	Lang     map[string]string
+	// Particles are the packs' particle effects as Java can show them (particles.Emitters plays
+	// them); they need nothing in the pack.
+	Particles particles.Set
 	// HudMarkers are the texts a pack's own HUD (ui/*.json) looks for in the title, subtitle or
 	// action bar: a title holding one is data for that HUD, not text for the player.
 	HudMarkers []string
@@ -148,6 +152,7 @@ type Stats struct {
 	Equipment, Held                                     int // armour pieces with a layer, 3D held models
 	Animated, Parts                                     int // entities with animated parts, and their part models
 	FullParts                                           int // part models of the full-detail sets
+	Particles                                           int // particle effects
 	StandIns                                            int // entities shown as a Java entity of their vanilla shape
 	AnimBytes                                           int // animation files kept (compressed) for rigs compiled later
 	// The packs' textures with a glyph in the icon font, the glyphs (like pictures share one)
@@ -174,6 +179,8 @@ type builder struct {
 	in    *Input
 	files map[string][]byte
 	res   *Result
+	// unplaced are the particle effects without a match, reported after everything else.
+	unplaced []string
 	// shapes are the entity models written so far by their elements (entityModel).
 	shapes map[string]entityShape
 
@@ -221,6 +228,7 @@ func Convert(in *Input) (*Result, error) {
 			}
 		}
 	}
+	b.particles()
 	b.overrides()
 	b.readAttachables()
 	b.items()
@@ -234,6 +242,9 @@ func Convert(in *Input) (*Result, error) {
 		b.formIcons()
 	}
 	b.glyphSheets()
+	for _, m := range b.unplaced {
+		b.res.Stats.miss("%s", m)
+	}
 	if len(b.lang) > 0 {
 		b.json("assets/"+Namespace+"/lang/en_us.json", b.lang)
 		b.res.Stats.LangKeys = len(b.lang)

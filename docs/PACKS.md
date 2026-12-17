@@ -30,7 +30,7 @@ core").
 | `sounds/sound_definitions.json` with `.ogg` files | `sounds.json` events `<ns>:<bedrock event name>` + the `.ogg` files | `.fsb`/`.wav` are skipped (Java plays Ogg Vorbis only); `sounds.json` entity events of custom entities are listed in the mapping |
 | `texts/*.lang` (all languages) | `lang/<code>.json` (lower-case codes: `en_US` -> `en_us`) | every key, so `name_key` in the mapping can be sent as a translatable component |
 
-Not converted, listed in the report: JSON UI, particles, fogs, custom materials/shaders,
+Not converted, listed in the report: JSON UI, particles (the core matches them to vanilla Java ones), fogs, custom materials/shaders,
 animation controllers, animations (packconv's entities are static, the core's converter animates
 them: "Animated entities"; attachable animations are replaced by vanilla-like placement), render controller logic beyond the default texture/geometry, fonts and
 glyphs, biome colours, `poly_mesh` geometry, attachables of vanilla items.

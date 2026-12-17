@@ -20,6 +20,9 @@ Dragonfly is vendored under `core/third_party/dragonfly` and wired in with a `re
 |---|---|---|---|
 | `core/third_party/dragonfly` | `github.com/df-mc/dragonfly` | `server/world/chunk`, `server/block/cube`, `server/textcolour` | MIT |
 
+The particle tables in `bedrockpack/particles/particles_gen.go` are made from the mappings of
+[Geyser](https://github.com/GeyserMC/Geyser) (MIT): the licence is next to them, `LICENSE-Geyser`.
+
 ## Updating
 
 gophertunnel: point the `replace` at a newer commit of the fork (`go mod edit -replace

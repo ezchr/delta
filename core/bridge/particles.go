@@ -9,9 +9,9 @@ import (
 
 	"delta/core/internal/blocks"
 	"delta/core/internal/javamap"
-	"delta/core/internal/particles"
 
 	"github.com/df-mc/dragonfly/server/block/cube"
+	"github.com/ezchr/delta/bedrockpack/particles"
 	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/play"
 	"github.com/ezchr/go-mcjava/wire"
@@ -27,7 +27,7 @@ import (
 // else level_particles drawn the way the Java client's own level event code draws them. Java 26.2
 // lacks the 2014-2020 level events and plays sounds with a few others (wax on, potion splash), so it
 // gets the particles. LevelEvent 0x4000|type and ParticleGenericSpawn (Bedrock's particle types)
-// and SpawnParticleEffect (named particles) use internal/particles: Geyser's tables reversed plus
+// and SpawnParticleEffect (named particles) use bedrockpack/particles: Geyser's tables reversed plus
 // fallbacks. The player's own digging and breaking the Java client draws itself; others' cracking
 // particles come from the server's crack events. Entity effect particles come from entity data
 // (entities_props.go), hearts/taming/villager particles from entity events (entities_events.go).
@@ -642,9 +642,12 @@ func (p *Player) spawnParticleEffect(pk *packet.SpawnParticleEffect) {
 	}
 	jp, ok := particles.Named(pk.ParticleName)
 	if !ok {
+		if p.spawnPackEffect(pk) {
+			return
+		}
 		n := trimNS(pk.ParticleName)
 		if !strings.HasPrefix(pk.ParticleName, "minecraft:") || latest.BuiltinID("minecraft:particle_type", "minecraft:"+n) < 0 {
-			p.unknownSound("particle", pk.ParticleName) // add-on particles: no Java equal
+			p.unknownSound("particle", pk.ParticleName) // in no pack either
 			return
 		}
 		jp = particles.Particle{Java: n}

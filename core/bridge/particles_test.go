@@ -10,6 +10,7 @@ import (
 	"delta/core/internal/javamap"
 
 	"github.com/df-mc/dragonfly/server/block/cube"
+	"github.com/ezchr/delta/bedrockpack/particles"
 	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
@@ -316,7 +317,15 @@ func TestParticleNamed(t *testing.T) {
 		if pk := decodeAnyParticle(t, v, take()[0]); pk.name != "dust_color_transition" || uint32(pk.color) != 0xff39d6e0 || uint32(pk.to) != 0xffff0000 {
 			t.Errorf("%s: sculk redstone %+v", v.Name, pk)
 		}
-		// Add-on particles have no Java equal.
+		// An add-on's particles: the closest Java ones, nothing for a name no pack has.
+		p.packEffects = particles.Set{"myaddon:glitter": {ID: "myaddon:glitter", Size: 2, Burst: 3, Spread: [3]float64{1, 1, 1},
+			Particle: particles.Particle{Java: "dust", Colour: 0xff102030}}}
+		p.spawnParticleEffect(&packet.SpawnParticleEffect{ParticleName: "myaddon:glitter", EntityUniqueID: -1})
+		if out := take(); len(out) != 1 {
+			t.Errorf("%s: pack particle: %d packets", v.Name, len(out))
+		} else if pk := decodeAnyParticle(t, v, out[0]); pk.name != "dust" || uint32(pk.color) != 0xff102030 || pk.count != 3 {
+			t.Errorf("%s: pack particle %+v", v.Name, pk)
+		}
 		p.spawnParticleEffect(&packet.SpawnParticleEffect{ParticleName: "myaddon:sparkle", EntityUniqueID: -1})
 		if out := take(); len(out) != 0 {
 			t.Errorf("%s: add-on particle: %d packets", v.Name, len(out))

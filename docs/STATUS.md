@@ -91,7 +91,7 @@ One-shots: attack clips on actor properties (rendered: `animpreview ...=idle+cob
 animations the server plays (AnimateEntity; live with `/playanimation`), `v.attack_time` and
 `q.hurt_time` from actor events (unit test only). Mobs out of sight take no animation slot.
 
-Not done: animation sound and particle effects, a smaller pack (one item definition per
+Not done: animation sound effects, a smaller pack (one item definition per
 entity), AnimateEntity's next state and controller.
 
 ## What is stubbed / not done

@@ -10,6 +10,10 @@ animations. Delta uses it; any Go server can:
 - `anim`: an animated entity is drawn as a few item displays. `NewModel(...).Rig().NewState` runs its
   animations, and `Ahead` works out the fewest poses to send so that the client's own interpolation
   shows them.
+- `particles`: which Java particle shows a Bedrock particle effect. Vanilla effects come from a table made
+  from [Geyser](https://github.com/GeyserMC/Geyser)'s mappings (MIT, `particles/LICENSE-Geyser`), a pack's
+  own are matched by their colour, size, amount, motion and texture (`Result.Particles`). `Emitters` plays
+  them within a limit per effect; `State.Emit` connects the ones animations start.
 - `molang`: the expressions the animations use.
 
 Java pack files in `Input.Files` win over converted ones. Packs are for Java 26.2 to 26.4, or for

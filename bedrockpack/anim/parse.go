@@ -25,6 +25,7 @@ type animation struct {
 	weight   *molang.Expr
 	override bool
 	tracks   []track
+	fx       []timedEffect // by time
 }
 
 type track struct {
@@ -118,7 +119,8 @@ func (c *channel) sample(t float64, env *molang.Env) [3]float64 {
 // compiler compiles one rig's animations.
 type compiler struct {
 	syms  *molang.Symbols
-	notes map[string]bool // what could not be used, for the report
+	notes map[string]bool   // what could not be used, for the report
+	fx    map[string]string // the entity file's particle effects: short name -> identifier
 }
 
 func (c *compiler) note(s string) {
@@ -309,6 +311,7 @@ func (c *compiler) animation(id string, raw json.RawMessage, bones map[string]in
 			Pos   json.RawMessage `json:"position"`
 			Scale json.RawMessage `json:"scale"`
 		} `json:"bones"`
+		Effects json.RawMessage `json:"particle_effects"`
 	}
 	if json.Unmarshal(raw, &a) != nil {
 		c.note("animation " + id + " is not readable")
@@ -364,10 +367,51 @@ func (c *compiler) animation(id string, raw json.RawMessage, bones map[string]in
 			}
 		}
 	}
+	var timeline map[string]json.RawMessage
+	_ = json.Unmarshal(a.Effects, &timeline)
+	for ts, raw := range timeline {
+		t, err := strconv.ParseFloat(strings.TrimSpace(ts), 64)
+		if err != nil || !(t >= 0) || t > 1e6 {
+			continue
+		}
+		for _, fx := range c.effects(raw, false) {
+			an.fx = append(an.fx, timedEffect{t, fx})
+		}
+		last = max(last, t)
+	}
+	sort.SliceStable(an.fx, func(i, j int) bool { return an.fx[i].t < an.fx[j].t })
 	if an.length <= 0 {
 		an.length = last
 	}
 	return an
+}
+
+// effects reads a particle_effects entry: one effect or a list. Their names are the entity file's.
+func (c *compiler) effects(raw json.RawMessage, held bool) []*Effect {
+	type entry struct {
+		Effect  string `json:"effect"`
+		Locator string `json:"locator"`
+	}
+	var list []entry
+	if json.Unmarshal(raw, &list) != nil {
+		var one entry
+		if json.Unmarshal(raw, &one) != nil {
+			return nil
+		}
+		list = []entry{one}
+	}
+	var out []*Effect
+	for _, e := range list {
+		id, ok := c.fx[e.Effect]
+		if !ok {
+			if e.Effect != "" {
+				c.note("particle effect " + e.Effect + " is not in the entity file")
+			}
+			continue
+		}
+		out = append(out, &Effect{ID: id, Locator: strings.ToLower(e.Locator), Held: held})
+	}
+	return out
 }
 
 // lastKeyTime is the last keyframe time of a channel given as keyframes (0 otherwise).
@@ -403,6 +447,7 @@ type cstate struct {
 	trans       []transition
 	blend       float64 // seconds to blend into the next state
 	entry, exit []*molang.Expr
+	fx          []*Effect
 }
 
 type transition struct {
@@ -453,6 +498,7 @@ type rawController struct {
 		Blend       json.RawMessage   `json:"blend_transition"`
 		OnEntry     []string          `json:"on_entry"`
 		OnExit      []string          `json:"on_exit"`
+		Effects     json.RawMessage   `json:"particle_effects"`
 	} `json:"states"`
 }
 
