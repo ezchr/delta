@@ -36,6 +36,9 @@ type uiLib struct {
 	textures map[string]*uiTexture
 	// root is the control a form of type "form" is shown with.
 	root string
+	// game names the controls of the game's own server_form.json (uiGameServerForm) that no
+	// pack changed.
+	game map[string]bool
 }
 
 type uiTexture struct {
@@ -46,10 +49,23 @@ type uiTexture struct {
 	base   [2]int // base_size, 0 when not given
 }
 
-func loadUILib(packs []*Source) *uiLib {
+func loadUILib(packs []*Source) *uiLib { return loadUILibOn(nil, packs) }
+
+// loadUILibOn reads the packs over game, the game's own resource pack (its ui/ and textures/
+// folders; nil when not given): the game's controls are what packs build on and change.
+func loadUILibOn(game *Source, packs []*Source) *uiLib {
 	lib := &uiLib{defs: map[string]map[string]any{}, keys: map[string]string{}, ns: map[string]string{},
-		textures: map[string]*uiTexture{}}
-	for _, s := range packs { // later packs are on top: their definitions win
+		textures: map[string]*uiTexture{}, game: map[string]bool{}}
+	for name, def := range uiGameServerForm {
+		full := "server_form." + name
+		lib.defs[full], lib.keys[full], lib.ns[full], lib.game[full] = def, name, "server_form", true
+	}
+	all := packs
+	if game != nil {
+		all = append([]*Source{game}, packs...)
+	}
+	for _, s := range all { // later packs are on top: their definitions win
+		isGame := s == game
 		for _, n := range s.Files("ui/") {
 			if !strings.HasSuffix(n, ".json") || strings.HasSuffix(n, "_ui_defs.json") || strings.HasSuffix(n, "_global_variables.json") {
 				continue
@@ -79,18 +95,22 @@ func loadUILib(packs []*Source) *uiLib {
 					name = key[:at]
 				}
 				full := ns + "." + name
-				if old, ok := lib.defs[full]; ok && lib.keys[full] == key {
-					// A pack that changes a control of another: its keys over the old ones.
-					merged := make(map[string]any, len(old)+len(m))
-					for k, v := range old {
-						merged[k] = v
+				if old, ok := lib.defs[full]; ok {
+					// A pack that changes a control of another: its keys over the old ones and
+					// its modifications applied, the old base kept when it names none.
+					m = uiModify(old, m)
+					if !strings.Contains(key, "@") {
+						key = lib.keys[full]
 					}
-					for k, v := range m {
-						merged[k] = v
-					}
-					m = merged
+				} else if _, ok := m["modifications"]; ok {
+					m = uiModify(nil, m) // a game control the packs do not have: its additions
 				}
 				lib.defs[full], lib.keys[full], lib.ns[full] = m, key, ns
+				if isGame {
+					lib.game[full] = true
+				} else {
+					delete(lib.game, full)
+				}
 			}
 		}
 		for _, n := range s.Files("textures/") {
@@ -147,8 +167,10 @@ func loadUILib(packs []*Source) *uiLib {
 	}
 	// The form's screen, found as the client finds it: the screen for server forms is
 	// server_form.third_party_server_screen, whose $screen_content (main_screen_content unless a
-	// pack names another control) is drawn; when that control has a factory, what it makes of a
-	// "long_form" is the form, else the control itself is. Last, server_form.long_form.
+	// pack names another) is drawn. When that content is only the factory that makes the form's
+	// control by its type (the game's own shape), the control the factory makes of a
+	// "long_form" is the screen, drawn only when a pack has it; else the content is, the game's
+	// form inside it left out where the pack draws over it.
 	content := "server_form.main_screen_content"
 	if tps, _ := lib.resolved("server_form.third_party_server_screen", 0); tps != nil {
 		if sc, ok := tps["$screen_content"].(string); ok && sc != "" {
@@ -156,46 +178,67 @@ func loadUILib(packs []*Source) *uiLib {
 		}
 	}
 	if msc, _ := lib.resolved(content, 0); msc != nil {
-		var find func(v any) string
-		find = func(v any) string {
-			switch t := v.(type) {
-			case map[string]any:
-				f, ok := t["factory"].(map[string]any)
-				if !ok {
-					f = t // a control of type "factory"
-				}
-				if ids, ok := f["control_ids"].(map[string]any); ok {
-					if s, ok := ids["long_form"].(string); ok {
-						return strings.TrimPrefix(s, "@")
-					}
-				}
-				for _, c := range t {
-					if r := find(c); r != "" {
-						return r
-					}
-				}
-			case []any:
-				for _, c := range t {
-					if r := find(c); r != "" {
-						return r
-					}
-				}
+		if ref, only := uiOnlyFactory(msc, "long_form"); only {
+			if ref != "" && !lib.isGame(lib.fullName("server_form", ref)) {
+				lib.root = ref
 			}
-			return ""
-		}
-		lib.root = find(msc)
-		if lib.root == "" && content != "server_form.main_screen_content" {
-			lib.root = content // a pack's own screen content, drawn as it is
+		} else {
+			lib.root = content
 		}
 	}
-	if lib.root == "" || lib.defs[lib.fullName("server_form", lib.root)] == nil {
-		lib.root = "server_form.long_form"
+	if lib.root == "" {
+		return lib
 	}
 	lib.root = lib.fullName("server_form", lib.root)
 	if lib.defs[lib.root] == nil {
 		lib.root = ""
 	}
 	return lib
+}
+
+// uiOnlyFactory reports whether a control's children are only a factory with control_ids,
+// and the control it makes for kind.
+func uiOnlyFactory(d map[string]any, kind string) (string, bool) {
+	controls, _ := d["controls"].([]any)
+	if len(controls) != 1 {
+		return "", false
+	}
+	cm, _ := controls[0].(map[string]any)
+	if len(cm) != 1 {
+		return "", false
+	}
+	for _, v := range cm {
+		body, _ := v.(map[string]any)
+		f := body
+		if fm, ok := body["factory"].(map[string]any); ok {
+			f = fm
+		}
+		ids, ok := f["control_ids"].(map[string]any)
+		if !ok {
+			return "", false
+		}
+		ref, _ := ids[kind].(string)
+		return strings.TrimPrefix(ref, "@"), true
+	}
+	return "", false
+}
+
+// isGame reports whether full is a control of the game's own form screen that no pack has:
+// its long_form or custom_form, or a part of uiGameServerForm no pack changed.
+func (lib *uiLib) isGame(full string) bool {
+	full = lib.norm(full)
+	if lib.game[full] {
+		return true
+	}
+	_, ok := lib.defs[full]
+	return !ok && (full == "server_form.long_form" || full == "server_form.custom_form")
+}
+
+// isGameForm reports whether full is the game's own long_form or custom_form, which no pack
+// changed: the form drawn the game's way, a plain dialog on Java.
+func (lib *uiLib) isGameForm(full string) bool {
+	full = lib.norm(full)
+	return (full == "server_form.long_form" || full == "server_form.custom_form") && lib.isGame(full)
 }
 
 // norm gives a reference without a namespace the namespace of the first file that has it.
@@ -345,6 +388,9 @@ type uiBuild struct {
 	globals map[string]string
 	toggles map[string]*uiInst // toggle name -> instance (for source_control_name)
 	scale   float64
+	// gameForm: the game's own form control shows in the screen; it is left out, so the
+	// screen is drawn only when the pack's own parts cover it.
+	gameForm bool
 }
 
 // LayoutForm lays out the screen the packs show for an action form with this data. ok is false
@@ -430,8 +476,24 @@ func (lib *uiLib) layoutAt(d *DrawData, scale float64) (dl *DrawList, ok bool) {
 	if len(out.Images) == 0 {
 		return out, false
 	}
+	if b.gameForm && !uiCovers(out) {
+		// The game's form shows and the pack only adds to it: a plain dialog.
+		out.Missing = append(out.Missing, "game control server_form.long_form")
+		return out, false
+	}
 	out.finish()
 	return out, true
+}
+
+// uiCovers reports whether a screen's own pictures are a screen of their own: at least a
+// quarter of the canvas, where the game's form behind them is not missed.
+func uiCovers(dl *DrawList) bool {
+	x0, y0, x1, y1 := math.MaxInt, math.MaxInt, math.MinInt, math.MinInt
+	for _, im := range dl.Images {
+		x0, y0 = min(x0, im.X), min(y0, im.Y)
+		x1, y1 = max(x1, im.X+im.W), max(y1, im.Y+im.H)
+	}
+	return x1 > x0 && (x1-x0)*(y1-y0) >= uiCanvasW*uiCanvasH/4
 }
 
 // inst builds the control and, when it shows, its children.
@@ -540,7 +602,7 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 			n.kids = append(n.kids, c)
 		}
 		return n
-	case "panel", "stack_panel", "collection_panel", "grid", "button", "input_panel", "screen", "":
+	case "panel", "stack_panel", "collection_panel", "grid", "button", "input_panel", "screen", "factory", "":
 	default:
 		b.miss("control type " + n.typ)
 		return n
@@ -558,7 +620,11 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 		return n
 	}
 	// A factory makes its control #collection_length times (or once per form button).
-	if f, ok := b.val(n, "factory").(map[string]any); ok {
+	f, ok := b.val(n, "factory").(map[string]any)
+	if !ok && n.typ == "factory" {
+		f, ok = subst(n.d, n.vars, 0).(map[string]any), true // a control of type factory
+	}
+	if ok {
 		ref, _ := f["control_name"].(string)
 		if ref == "" {
 			if ids, ok := f["control_ids"].(map[string]any); ok {
@@ -571,6 +637,13 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 			count, _ = strconv.Atoi(strings.TrimSpace(s))
 		} else if cn, _ := b.val(n, "collection_name").(string); cn == "form_buttons" {
 			count = len(b.data.Buttons)
+		} else if f["control_name"] == nil && ref != "" {
+			// The factory of the form's control by its type: it makes the one control.
+			if b.lib.isGameForm(b.lib.fullName("server_form", ref)) {
+				b.gameForm = true
+				ref = ""
+			}
+			count = 1
 		}
 		if ref != "" && count > 0 {
 			cd, miss := b.lib.resolved(b.lib.fullName("", ref), 0)
@@ -635,7 +708,31 @@ func (b *uiBuild) kids(n *uiInst, depth int, skip map[string]bool) {
 			if at := strings.IndexByte(key, '@'); at >= 0 {
 				name = key[:at]
 				ref := key[at+1:]
-				base, _ := b.lib.resolved(ref, 0)
+				if strings.HasPrefix(ref, "$") {
+					// A base named by a variable ("name@$var"): the variable's value here.
+					for i := 0; i < 8 && strings.HasPrefix(ref, "$"); i++ {
+						v, ok := body[ref]
+						if !ok {
+							v = n.vars[ref]
+						}
+						s, _ := v.(string)
+						ref = strings.TrimPrefix(s, "@")
+					}
+					if ref == "" {
+						continue
+					}
+				}
+				if b.lib.isGameForm(ref) {
+					// The game's form: left out, the screen drawn only when the pack covers it.
+					if b.shows(n, body) {
+						b.gameForm = true
+					}
+					continue
+				}
+				var base map[string]any
+				if ref != "common.scrolling_panel" && ref != "common.toggle" {
+					base, _ = b.lib.resolved(ref, 0) // the game's own two are drawn by name
+				}
 				if base == nil {
 					// The game's own control: only its toggle and scrolling panel are known.
 					switch ref {
@@ -645,7 +742,10 @@ func (b *uiBuild) kids(n *uiInst, depth int, skip map[string]bool) {
 						def = mergeDef(map[string]any{"type": "jk_toggle"}, body)
 					default:
 						def = nil
-						if b.shows(n, body) {
+						if !b.shows(n, body) {
+						} else if b.lib.isGame(ref) {
+							b.gameForm = true // the game's form: left out (layoutAt)
+						} else {
 							b.miss("game control " + ref)
 						}
 					}
