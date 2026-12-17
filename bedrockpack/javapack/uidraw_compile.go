@@ -24,7 +24,8 @@ type DrawRun struct {
 	Color  uint32
 	Bold   bool
 	Italic bool
-	Click  int // index into the compiled screen's Hits, -1 for none
+	Shadow bool // a label's shadow (the sidebar's lines only)
+	Click  int  // index into the compiled screen's Hits, -1 for none
 }
 
 // Compiled is a screen as the body of a dialog.
@@ -45,6 +46,7 @@ type uiEmit struct {
 	color              uint32
 	bold, italic       bool
 	isText             bool
+	shadow             bool
 	small              int // text size: textSmall is a font delta:us*, textLarge delta:ul*
 	minDY              int
 	// font: a glyph of a font of its own (a game icon), drawn where its font puts it.
@@ -89,11 +91,32 @@ func spaces(n int) string {
 // Compile turns a laid-out screen into dialog lines.
 func (a *DrawAtlas) Compile(dl *DrawList) *Compiled {
 	c := &Compiled{Width: dl.W, Hits: dl.Hits}
-	var all []*uiEmit
 	lines := (dl.H + uiRow - 1) / uiRow
 	if lines < 1 {
 		lines = 1
 	}
+	all := a.emits(dl, c)
+	for _, e := range all {
+		lines = max(lines, e.bottom+1)
+	}
+	resolveLines(all, lines, uiMaxDY)
+	byLine := make([][]*uiEmit, lines)
+	for _, e := range all {
+		if e.line >= 0 && e.line < lines {
+			byLine[e.line] = append(byLine[e.line], e)
+		}
+	}
+	for row := 0; row < lines; row++ {
+		es := byLine[row]
+		sort.SliceStable(es, func(i, j int) bool { return es[i].order < es[j].order })
+		c.Lines = append(c.Lines, a.line(row, dl.W, es, dl.Hits))
+	}
+	return c
+}
+
+// emits are the glyphs of everything a screen draws; pictures without any go to c.Missing.
+func (a *DrawAtlas) emits(dl *DrawList, c *Compiled) []*uiEmit {
+	var all []*uiEmit
 	missing := map[string]bool{}
 	for order, op := range dl.Ops {
 		if op >= 0 {
@@ -122,22 +145,7 @@ func (a *DrawAtlas) Compile(dl *DrawList) *Compiled {
 		t := dl.Texts[-1-op]
 		all = append(all, textEmits(t, order)...)
 	}
-	for _, e := range all {
-		lines = max(lines, e.bottom+1)
-	}
-	resolveLines(all, lines)
-	byLine := make([][]*uiEmit, lines)
-	for _, e := range all {
-		if e.line >= 0 && e.line < lines {
-			byLine[e.line] = append(byLine[e.line], e)
-		}
-	}
-	for row := 0; row < lines; row++ {
-		es := byLine[row]
-		sort.SliceStable(es, func(i, j int) bool { return es[i].order < es[j].order })
-		c.Lines = append(c.Lines, a.line(row, dl.W, es, dl.Hits))
-	}
-	return c
+	return all
 }
 
 func (a *DrawAtlas) nineEmits(ni *nineInfo, im DrawImage, order int) []*uiEmit {
@@ -250,6 +258,9 @@ func textEmits(t DrawText, order int) []*uiEmit {
 	base := uint32(t.Color[0]*255+0.5)<<16 | uint32(t.Color[1]*255+0.5)<<8 | uint32(t.Color[2]*255+0.5)
 	var runs []TextRun
 	for _, run := range textRuns(t.Text, base) {
+		if t.HUD && run.Color == bedrockColour['7'] {
+			run.Color = hudGray
+		}
 		// Symbols of the unifont are runs of their own: that font cannot be shifted.
 		var sb strings.Builder
 		uni := false
@@ -295,7 +306,7 @@ func textEmits(t DrawText, order int) []*uiEmit {
 	var out []*uiEmit
 	for _, r := range runs {
 		e := &uiEmit{x: x, row: t.Y / uiRow, dy: t.Y % uiRow, bottom: (t.Y + 7) / uiRow, order: order,
-			text: r.Text, advance: r.Width, color: r.Color, bold: r.Bold, italic: r.Italic, isText: true, minDY: -1, small: t.Size}
+			text: r.Text, advance: r.Width, color: r.Color, bold: r.Bold, italic: r.Italic, isText: true, minDY: -1, small: t.Size, shadow: t.Shadow}
 		if r.Uni { // on the nearest line, where the unifont puts it
 			e.row = (t.Y + uiRow/2) / uiRow
 			e.dy, e.bottom, e.font = 0, e.row, UIFont(0)
@@ -336,8 +347,8 @@ func (a *DrawAtlas) iconEmit(im DrawImage, order int) *uiEmit {
 }
 
 // resolveLines moves earlier glyphs up to the line of later ones they are under, so the later
-// one is drawn over them.
-func resolveLines(all []*uiEmit, lines int) {
+// one is drawn over them; maxDY is the lowest a font's glyphs stand below their line.
+func resolveLines(all []*uiEmit, lines, maxDY int) {
 	byRow := make([][]*uiEmit, lines)
 	for _, e := range all {
 		e.line = e.row
@@ -358,7 +369,7 @@ func resolveLines(all []*uiEmit, lines int) {
 					if earlier.font != "" || earlier.order >= later.order || earlier.line <= later.line || !earlier.overlapsX(later) {
 						continue
 					}
-					if earlier.dy+uiRow*(earlier.row-later.line) > uiMaxDY {
+					if earlier.dy+uiRow*(earlier.row-later.line) > maxDY {
 						continue
 					}
 					earlier.line = later.line

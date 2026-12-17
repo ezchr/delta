@@ -912,3 +912,23 @@ rotation check) is ClientPredictedVehicle: riding only.
   SPRINTING_BOOST modifier (no ground check), so what drops the stop is earlier in the input
   handling: not found yet. Straight sprint-jumping on flat ground and hopping up stairs: 0
   corrections.
+
+## The sidebar a pack draws (2026-12-17)
+
+* A pack that changes the scoreboard's sidebar (controls of `ui/hud_screen.json` that read the
+  objective, or changes to `ui/scoreboards.json`) has it drawn on Java: `javapack/uidraw_side.go`
+  lays the controls out with the live title and lines, `bridge/sidebar.go` sends them.
+* It is drawn inside Java's own sidebar, not in the action bar with the HUD overlay's shader. Java
+  (1.21.4 and 26.4 alike) puts the title at `height/2 - 6n - 9` and the lines 9 apart from
+  `width - w - 3`, its background from 2 left of that to `width - 1`: with every line -4 wide
+  (negative spaces) the background is 0 wide and the place is known at any GUI scale. The action
+  bar stays the server's, nothing is sent again to keep it up, no shader is replaced, and a changed
+  line is one packet.
+* Java's sidebar is always at the right middle: one a pack has elsewhere is drawn there.
+* Plain sidebar, without the pack's markers: when the pack leaves that title the game's sidebar,
+  when something in it cannot be drawn (a texture not in the pack, `uv`, a stretched picture at a
+  size not seen at conversion, higher than fifteen lines reach; the log says which), when the client
+  does not have the pack, and while a panel made of titles shares the sidebar.
+* Packs that only change `ui/scoreboards.json` build on the game's controls: they need `game_ui`.
+* Measured on a real Bedrock client: `§7` is AAAAAA in the sidebar, and letters stand a pixel lower
+  in their line than Java's.

@@ -174,9 +174,12 @@ func newFontSim(t *testing.T, files map[string][]byte) *fontSim {
 		imgs[key] = n
 		return n
 	}
-	for i := 0; i <= 3*uiMaxDY+2; i++ {
+	for i := 0; i <= 3*uiMaxDY+2+sideMaxDY+1; i++ {
 		dy, name, file := i, UIFont(i), "ui"
-		if i > 2*uiMaxDY+1 {
+		if i > 3*uiMaxDY+2 {
+			dy = i - 3*uiMaxDY - 3
+			name, file = SideFont(dy), "sb"
+		} else if i > 2*uiMaxDY+1 {
 			dy = i - 2*uiMaxDY - 2
 			name, file = LargeFont(dy), "ul"
 		} else if i > uiMaxDY {

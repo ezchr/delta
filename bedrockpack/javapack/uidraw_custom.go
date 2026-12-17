@@ -175,6 +175,9 @@ func (b *uiBuild) elemToggle(n *uiInst) (bool, bool) {
 // customCollection is what the custom form's collections give a control: the element's values
 // (custom_form), its dropdown's or multiselect's options; nil for another collection.
 func (b *uiBuild) customCollection(name string, n *uiInst) map[string]string {
+	if b.data.Side != nil {
+		return b.data.Side.collection(name, n.coll)
+	}
 	e := b.element()
 	if e == nil {
 		return nil

@@ -2,10 +2,10 @@ package bridge
 
 import (
 	"context"
-	"github.com/ezchr/delta/bedrockpack/javapack"
-	"github.com/ezchr/delta/bedrockpack/particles"
 	"errors"
 	"fmt"
+	"github.com/ezchr/delta/bedrockpack/javapack"
+	"github.com/ezchr/delta/bedrockpack/particles"
 	"github.com/google/uuid"
 	"log/slog"
 	"runtime/debug"
@@ -15,8 +15,8 @@ import (
 	"time"
 
 	jchunk "github.com/ezchr/go-mcjava/chunk"
-	jserver "github.com/ezchr/go-mcjava/server"
 	"github.com/ezchr/go-mcjava/latest"
+	jserver "github.com/ezchr/go-mcjava/server"
 	"github.com/ezchr/go-mcjava/wire"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -51,6 +51,10 @@ type Player struct {
 	hudSlots javapack.HudSlots
 	hudPanel hudPanelState
 	hudOv    hudOverlayState
+	// sideDraw is the sidebar a pack draws (sidebar.go), sideMarkers the texts its controls cut
+	// out of the sidebar's title and lines.
+	sideDraw    sidebarState
+	sideMarkers []string
 	// formScreens are the screens that pack draws for forms (javapack.Result.FormScreens).
 	formScreens []javapack.FormScreen
 	// drawn is the form screen drawn in the dialog now (forms_drawn.go).

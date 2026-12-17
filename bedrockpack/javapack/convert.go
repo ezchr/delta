@@ -22,7 +22,7 @@ import (
 )
 
 // Version changes when the converter's output changes (part of the conversion cache key).
-const Version = 18
+const Version = 19
 
 // The resource pack formats of Java 26.2 (88) to 26.4 (104), and of 1.21.4 (46), the oldest client
 // whose item definitions can do what the converted ones do (Input.OldClients).
@@ -152,6 +152,11 @@ type Result struct {
 	// Draw draws the packs' own screens for forms (uidraw_*.go), nil when Input.DrawScreens is
 	// off or the packs have none.
 	Draw *DrawAtlas
+	// Side draws the packs' own scoreboard sidebar (uidraw_side.go), nil when Input.DrawScreens
+	// is off or the packs leave the game's. SideMarkers are the texts the packs cut out of the
+	// sidebar's title and lines: markers, not for showing.
+	Side        *SideAtlas
+	SideMarkers []string
 
 	Stats Stats
 }
@@ -192,6 +197,7 @@ type builder struct {
 	in    *Input
 	files map[string][]byte
 	res   *Result
+	uiLib *uiLib // the packs' ui files, read by lib()
 	// hudOverlayDirs are the pack overlays of the HUD overlay's shaders (hudshader.go).
 	hudOverlayDirs []any
 	// unplaced are the particle effects without a match, reported after everything else.
@@ -259,6 +265,7 @@ func Convert(in *Input) (*Result, error) {
 	b.glyphSheets()
 	if in.DrawScreens {
 		b.drawScreens()
+		b.drawSidebar()
 	}
 	b.hudOverlay()
 	for _, m := range b.unplaced {

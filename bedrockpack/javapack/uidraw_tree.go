@@ -47,6 +47,8 @@ type uiLib struct {
 	game map[string]bool
 	// vars are the packs' global variables (ui/_global_variables.json), under every screen's.
 	vars map[string]any
+	// side are the controls that show the scoreboard's sidebar (uidraw_side.go).
+	side []any
 }
 
 type uiTexture struct {
@@ -109,6 +111,7 @@ func loadUILibOn(game *Source, packs []*Source) *uiLib {
 			if ns == "" {
 				continue
 			}
+			slash := map[string]map[string]any{}
 			for key, raw := range file {
 				if key == "namespace" {
 					continue
@@ -122,6 +125,10 @@ func loadUILibOn(game *Source, packs []*Source) *uiLib {
 					name = key[:at]
 				}
 				full := ns + "." + name
+				if strings.Contains(name, "/") && (ns == "hud" || ns == "scoreboard") {
+					slash[full] = m // a control inside another: applied once the file is read
+					continue
+				}
 				if old, ok := lib.defs[full]; ok {
 					// A pack that changes a control of another: its keys over the old ones and
 					// its modifications applied, the old base kept when it names none.
@@ -139,6 +146,7 @@ func loadUILibOn(game *Source, packs []*Source) *uiLib {
 					delete(lib.game, full)
 				}
 			}
+			lib.modifyInner(slash, isGame)
 		}
 		for _, n := range s.Files("textures/") {
 			ext := path.Ext(n)
@@ -201,6 +209,7 @@ func loadUILibOn(game *Source, packs []*Source) *uiLib {
 	// form inside it left out where the pack draws over it.
 	lib.npc = npcScreen(lib)
 	lib.root, lib.croot = lib.formRoot("long_form"), lib.formRoot("custom_form")
+	lib.side = lib.sideControls()
 	return lib
 }
 
@@ -402,12 +411,21 @@ type DrawData struct {
 	Open   int
 	// seenAll draws what scrolling panels hide too (finding the pictures a screen draws).
 	seenAll bool
+	// Side lays out the packs' sidebar (uidraw_side.go) with the scoreboard's title and lines;
+	// showAll builds its hidden controls too (finding the pictures it may draw).
+	Side    *SideData
+	showAll bool
 }
+
+// engine reports whether the layout follows the engine in what long forms are still laid out
+// without (nearest defaults, min_size and max_size, labels wrapped in their parent's width).
+func (d *DrawData) engine() bool { return d.Custom != nil || d.Side != nil }
 
 // DrawList is a screen laid out: what to draw, back to front, and where clicks go. Coordinates
 // are GUI pixels from the top left of the screen's drawn part.
 type DrawList struct {
 	W, H   int
+	X0, Y0 int // where the drawn part was on the canvas
 	Images []DrawImage
 	Texts  []DrawText
 	Hits   []DrawHit
@@ -428,8 +446,9 @@ type DrawText struct {
 	Text    string // with § codes
 	Color   [3]float64
 	Shadow  bool
-	Align   int // 0 left, 1 center, 2 right
-	Size    int // text size: textNormal, textSmall (delta:us*) or textLarge (delta:ul*)
+	Align   int  // 0 left, 1 center, 2 right
+	Size    int  // text size: textNormal, textSmall (delta:us*) or textLarge (delta:ul*)
+	HUD     bool // on the HUD, where §7 is another gray (hudGray)
 }
 
 // DrawHit is a click area: Button is the form's button number, or one of the Hit* actions.
@@ -735,7 +754,7 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 	for k, v := range d {
 		if strings.HasPrefix(k, "$") && strings.HasSuffix(k, "|default") {
 			k = strings.TrimSuffix(k, "|default")
-			if _, ok := vars[k]; !ok || (weak[k] && b.data.Custom != nil) {
+			if _, ok := vars[k]; !ok || (weak[k] && b.data.engine()) {
 				vars[k] = outer(v)
 				weak[k] = true
 			}
@@ -814,6 +833,9 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 	b.bind(n)
 	if v, ok := n.props["#visible"]; ok {
 		n.visible = v == "true" || (v != "false" && v != "" && v != "0")
+	}
+	if b.data.showAll {
+		n.visible = true
 	}
 	if !n.visible {
 		return n
@@ -1187,6 +1209,9 @@ func subst(v any, vars map[string]any, depth int) any {
 // bind runs the control's bindings into its properties.
 func (b *uiBuild) bind(n *uiInst) {
 	list, _ := b.val(n, "bindings").([]any)
+	if b.data.Side != nil {
+		list = viewsLast(list)
+	}
 	for _, raw := range list {
 		m, _ := raw.(map[string]any)
 		if m == nil {
@@ -1206,7 +1231,7 @@ func (b *uiBuild) bind(n *uiInst) {
 		case "", "global", "none":
 			if v, ok := b.globals[name]; ok {
 				n.props[override] = v
-			} else if b.data.Custom != nil && strings.HasPrefix(strings.TrimSpace(name), "(") {
+			} else if b.data.engine() && strings.HasPrefix(strings.TrimSpace(name), "(") {
 				if v, err := evalUI(name, b.globals); err == nil {
 					n.props[override] = v.str()
 				}
@@ -1380,8 +1405,8 @@ func (b *uiBuild) size(n *uiInst, pw, ph float64) {
 	if n.typ == "label" {
 		tw, th = labelSize(b.labelText(n), -1, b.small())
 	}
-	kidsW := func() float64 { return b.extent(n, 0, pw, ph) }
-	kidsH := func() float64 { return b.extent(n, 1, pw, ph) }
+	kidsW := func() float64 { return b.sideExtent(n, 0, sx, pw, ph) }
+	kidsH := func() float64 { return b.sideExtent(n, 1, sy, pw, ph) }
 	defW, defH := pw, ph
 	if n.typ == "label" {
 		defW, defH = tw, th
@@ -1392,7 +1417,7 @@ func (b *uiBuild) size(n *uiInst, pw, ph float64) {
 	if !okw {
 		w = pw
 	}
-	if ms, ok := b.val(n, "max_size").([]any); ok && len(ms) == 2 && b.data.Custom != nil {
+	if ms, ok := b.val(n, "max_size").([]any); ok && len(ms) == 2 && b.data.engine() {
 		// The widest the control is (a label wraps there).
 		if mw, ok := dimS(ms[0], pw, kidsW, w, b.scale); ok && mw < w {
 			w = mw
@@ -1410,7 +1435,7 @@ func (b *uiBuild) size(n *uiInst, pw, ph float64) {
 		h = ph
 	}
 	n.h = h
-	if ms, ok := b.val(n, "min_size").([]any); ok && len(ms) == 2 && b.data.Custom != nil {
+	if ms, ok := b.val(n, "min_size").([]any); ok && len(ms) == 2 && b.data.engine() {
 		// The smallest the control is (a one-line option's row, a text box's text).
 		if mw, ok := dimS(ms[0], pw, kidsW, 0, b.scale); ok && mw > n.w {
 			n.w = mw
@@ -1434,7 +1459,7 @@ func (b *uiBuild) extent(n *uiInst, axis int, pw, ph float64) float64 {
 	total := 0.0
 	for _, k := range b.shown(n.kids) {
 		save := *k
-		if axis == 1 && b.data.Custom != nil {
+		if axis == 1 && b.data.engine() {
 			b.size(k, n.w, 0) // the width the children have (n's, set before its height): labels wrap in it
 		} else {
 			b.size(k, 0, 0)
@@ -1569,6 +1594,7 @@ func (b *uiBuild) layoutKids(n *uiInst) {
 			fill = rest / float64(fills)
 		}
 		cur := 0.0
+		start := b.stackStart(n)
 		for _, k := range kids {
 			if vertical {
 				b.size(k, n.w, fill)
@@ -1585,11 +1611,17 @@ func (b *uiBuild) layoutKids(n *uiInst) {
 			if vertical {
 				fx, _ := anchorPoint(b.anchor(k, "anchor_from"), n.w, 0)
 				tx, _ := anchorPoint(b.anchor(k, "anchor_to"), k.w, 0)
+				if start {
+					fx, tx = 0, 0
+				}
 				k.x, k.y = n.x+fx-tx+ox, n.y+cur+oy
 				cur += k.h
 			} else {
 				_, fy := anchorPoint(b.anchor(k, "anchor_from"), 0, n.h)
 				_, ty := anchorPoint(b.anchor(k, "anchor_to"), 0, k.h)
+				if start {
+					fy, ty = 0, 0
+				}
 				k.x, k.y = n.x+cur+ox, n.y+fy-ty+oy
 				cur += k.w
 			}
@@ -1600,6 +1632,7 @@ func (b *uiBuild) layoutKids(n *uiInst) {
 	}
 	for _, k := range kids {
 		b.size(k, n.w, n.h)
+		b.siblingWidth(k, kids, n)
 		fx, fy := anchorPoint(b.anchor(k, "anchor_from"), n.w, n.h)
 		tx, ty := anchorPoint(b.anchor(k, "anchor_to"), k.w, k.h)
 		ox, oy := b.offset(k, n.w, n.h)
@@ -1719,6 +1752,11 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 					tint = 0x010101 // black: 0 means none
 				}
 			}
+			if b.data.Side != nil {
+				if tex = b.sideTexture(n, tex, out); tex == "" {
+					return
+				}
+			}
 			out.Images = append(out.Images, DrawImage{Tex: tex, X: round(n.x), Y: round(n.y), W: round(n.w), H: round(n.h), Tint: tint})
 			*acc = append(*acc, uiDraw{layer, len(*acc), len(out.Images) - 1})
 			return
@@ -1745,12 +1783,15 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 			}
 			lines := wrapText(t, n.w, b.small())
 			lh := float64(sizedLineHeight(b.small()))
+			if b.data.Side != nil {
+				lines = b.sideLines(n, lines)
+			}
 			for i, line := range lines {
 				y := n.y + float64(i)*lh
 				if !inClip(y, 8) {
 					continue
 				}
-				out.Texts = append(out.Texts, DrawText{X: round(n.x), Y: round(y), W: round(n.w), Text: line, Color: col, Shadow: shadow, Align: align, Size: b.small()})
+				out.Texts = append(out.Texts, DrawText{X: round(n.x), Y: round(y), W: round(n.w), Text: line, Color: col, Shadow: shadow, Align: align, Size: b.small(), HUD: b.data.Side != nil})
 				*acc = append(*acc, uiDraw{layer, len(*acc), -len(out.Texts)})
 			}
 			return
@@ -1872,4 +1913,5 @@ func (dl *DrawList) finish() {
 		dl.Hits[i].Y -= minY
 	}
 	dl.W, dl.H = maxX-minX, maxY-minY
+	dl.X0, dl.Y0 = minX, minY
 }

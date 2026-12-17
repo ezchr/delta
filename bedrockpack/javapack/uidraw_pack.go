@@ -167,7 +167,7 @@ func (ab *atlasBuilder) add(img *image.NRGBA) (glyphRef, bool) {
 
 // drawScreens builds the atlas and its fonts when a pack has screens for forms.
 func (b *builder) drawScreens() {
-	lib := loadUILibOn(b.in.GameUI, b.in.Packs)
+	lib := b.lib()
 	if (lib.root == "" || !hasOwnScreens(lib)) && lib.npc == nil && lib.croot == "" {
 		return
 	}
@@ -184,21 +184,6 @@ func (b *builder) drawScreens() {
 		}
 	}
 	alphaSet := map[uint8]bool{255: true}
-	decode := func(t *uiTexture) *image.NRGBA {
-		var img image.Image
-		var err error
-		if t.tga {
-			img, err = decodeTGA(t.data)
-		} else {
-			img, err = png.Decode(bytes.NewReader(t.data))
-		}
-		if err != nil || img.Bounds().Dx() > 2048 || img.Bounds().Dy() > 2048 {
-			return nil
-		}
-		n := image.NewNRGBA(image.Rect(0, 0, img.Bounds().Dx(), img.Bounds().Dy()))
-		draw.Draw(n, n.Bounds(), img, img.Bounds().Min, draw.Src)
-		return n
-	}
 	keys := make([]string, 0, len(lib.textures))
 	for k := range lib.textures {
 		keys = append(keys, k)
@@ -213,7 +198,7 @@ func (b *builder) drawScreens() {
 		if !used && !t.isNine && !(len(dynamic) > 0 && dynamicTexture(key)) {
 			continue
 		}
-		img := decode(t)
+		img := t.decode()
 		if img == nil {
 			continue
 		}
@@ -274,6 +259,39 @@ func (b *builder) drawScreens() {
 	if len(at.alphas) > 6 {
 		at.alphas = at.alphas[len(at.alphas)-6:]
 	}
+	ab.bars(at)
+	at.icons = b.in.FormIcons
+	b.writeUIFonts(ab, at)
+	b.res.Draw = at
+}
+
+// lib is the packs' ui files over the game's, read once.
+func (b *builder) lib() *uiLib {
+	if b.uiLib == nil {
+		b.uiLib = loadUILibOn(b.in.GameUI, b.in.Packs)
+	}
+	return b.uiLib
+}
+
+// decode is the texture's picture, nil when it cannot be read or is too big.
+func (t *uiTexture) decode() *image.NRGBA {
+	var img image.Image
+	var err error
+	if t.tga {
+		img, err = decodeTGA(t.data)
+	} else {
+		img, err = png.Decode(bytes.NewReader(t.data))
+	}
+	if err != nil || img.Bounds().Dx() > 2048 || img.Bounds().Dy() > 2048 {
+		return nil
+	}
+	n := image.NewNRGBA(image.Rect(0, 0, img.Bounds().Dx(), img.Bounds().Dy()))
+	draw.Draw(n, n.Bounds(), img, img.Bounds().Min, draw.Src)
+	return n
+}
+
+// bars makes the white bars of every alpha in at.alphas.
+func (ab *atlasBuilder) bars(at *DrawAtlas) {
 	for _, a := range at.alphas {
 		for off := 0; off < uiRow; off++ {
 			for n := 1; off+n <= uiRow; n++ {
@@ -292,9 +310,6 @@ func (b *builder) drawScreens() {
 			}
 		}
 	}
-	at.icons = b.in.FormIcons
-	b.writeUIFonts(ab, at)
-	b.res.Draw = at
 }
 
 // hasOwnScreens reports whether the packs change how forms look (not only the game's own files).
@@ -567,22 +582,15 @@ func scaledDim(v int, f float64) int {
 	return max(1, round(float64(v)*f))
 }
 
-// writeUIFonts writes the sheets and the fonts delta:ui0 .. delta:ui17.
-func (b *builder) writeUIFonts(ab *atlasBuilder, at *DrawAtlas) {
-	type provider struct {
-		Type     string             `json:"type"`
-		File     string             `json:"file,omitempty"`
-		Height   int                `json:"height,omitempty"`
-		Ascent   *int               `json:"ascent,omitempty"`
-		Chars    []string           `json:"chars,omitempty"`
-		Advances map[string]float64 `json:"advances,omitempty"`
-		ID       string             `json:"id,omitempty"`
-	}
-	type sheetDef struct {
-		file   string
-		height int // drawn height of a cell
-		chars  []string
-	}
+// sheetDef is a sheet of glyphs as a font's provider names it.
+type sheetDef struct {
+	file   string
+	height int // drawn height of a cell
+	chars  []string
+}
+
+// writeSheets writes the atlas's glyphs as sheets, textures/<prefix><n>.png.
+func (b *builder) writeSheets(ab *atlasBuilder, at *DrawAtlas, prefix string) []sheetDef {
 	var sheets []sheetDef
 	const maxSheet = 1024
 	writeSheet := func(cw, ch, drawH int, gl []*uiGlyph) {
@@ -610,7 +618,7 @@ func (b *builder) writeUIFonts(ab *atlasBuilder, at *DrawAtlas) {
 			if enc.Encode(&buf, img) != nil {
 				continue
 			}
-			name := "ui/sheet" + strconv.Itoa(len(sheets))
+			name := prefix + strconv.Itoa(len(sheets))
 			b.files["assets/"+Namespace+"/textures/"+name+".png"] = buf.Bytes()
 			at.Bytes += buf.Len()
 			sheets = append(sheets, sheetDef{Namespace + ":" + name + ".png", drawH, chars})
@@ -621,12 +629,28 @@ func (b *builder) writeUIFonts(ab *atlasBuilder, at *DrawAtlas) {
 	for k := range ab.glyphs {
 		sizes = append(sizes, k)
 	}
-	sort.Slice(sizes, func(i, j int) bool { return sizes[i][0] < sizes[j][0] })
+	sort.Slice(sizes, func(i, j int) bool {
+		return sizes[i][0] < sizes[j][0] || sizes[i][0] == sizes[j][0] && sizes[i][1] < sizes[j][1]
+	})
 	for _, k := range sizes {
 		writeSheet(k[0], k[1], uiRow, ab.glyphs[k])
 	}
 	at.Sheets = len(sheets)
+	return sheets
+}
 
+// writeUIFonts writes the sheets and the fonts delta:ui0 .. delta:ui17.
+func (b *builder) writeUIFonts(ab *atlasBuilder, at *DrawAtlas) {
+	type provider struct {
+		Type     string             `json:"type"`
+		File     string             `json:"file,omitempty"`
+		Height   int                `json:"height,omitempty"`
+		Ascent   *int               `json:"ascent,omitempty"`
+		Chars    []string           `json:"chars,omitempty"`
+		Advances map[string]float64 `json:"advances,omitempty"`
+		ID       string             `json:"id,omitempty"`
+	}
+	sheets := b.writeSheets(ab, at, "ui/sheet")
 	adv := map[string]float64{" ": 4}
 	for i := 0; i < 10; i++ {
 		adv[string(rune(spaceBase+i))] = float64(int(1) << i)

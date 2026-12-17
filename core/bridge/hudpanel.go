@@ -187,6 +187,10 @@ func (p *Player) drawHudPanel() {
 // sidebarChanged is called when the server's own sidebar changed: display, another objective or
 // none in the sidebar slot (the client was told to show that); else a line of it.
 func (p *Player) sidebarChanged(display bool) {
+	if p.sidebarHeld() {
+		p.sideDraw.mark(display)
+		return
+	}
 	if len(p.hudPanel.panels) == 0 && !p.hudPanel.on {
 		return
 	}
@@ -197,6 +201,23 @@ func (p *Player) sidebarChanged(display bool) {
 // bottom: by score (descending, or ascending for an objective sorted so), equal scores by
 // holder as the client orders them. A text line (a fake player) has no number.
 func (sb *scoreboard) serverLines(name string, ascending bool) []hudLine {
+	es := sb.ordered(name, ascending)
+	lines := make([]hudLine, 0, len(es))
+	for _, se := range es {
+		l := hudLine{text: se.shown}
+		if se.holder == "" {
+			l.text = se.e.DisplayName // not sent yet
+		}
+		if se.e.IdentityType != protocol.ScoreboardIdentityFakePlayer {
+			l.num = strconv.Itoa(int(se.e.Score))
+		}
+		lines = append(lines, l)
+	}
+	return lines
+}
+
+// ordered are the entries of the server's objective name in the order its lines are shown.
+func (sb *scoreboard) ordered(name string, ascending bool) []*scoreEntry {
 	var es []*scoreEntry
 	for _, se := range sb.entries {
 		if se.e.ObjectiveName == name {
@@ -213,18 +234,7 @@ func (sb *scoreboard) serverLines(name string, ascending bool) []hudLine {
 		}
 		return a.e.EntryID < b.e.EntryID
 	})
-	lines := make([]hudLine, 0, len(es))
-	for _, se := range es {
-		l := hudLine{text: se.shown}
-		if se.holder == "" {
-			l.text = se.e.DisplayName // not sent yet
-		}
-		if se.e.IdentityType != protocol.ScoreboardIdentityFakePlayer {
-			l.num = strconv.Itoa(int(se.e.Score))
-		}
-		lines = append(lines, l)
-	}
-	return lines
+	return es
 }
 
 // mergeSidebar is the server's lines with a panel's below them: the server's first (the first
@@ -253,7 +263,11 @@ func (p *Player) hudSidebar() (title string, lines []hudLine, ok bool) {
 		return "", nil, false
 	}
 	if name, o := p.serverSidebar(); o != nil {
-		return o.title, mergeSidebar(p.sb.serverLines(name, o.ascending), board), true
+		server := p.sb.serverLines(name, o.ascending)
+		for i := range server {
+			server[i].text = p.sidebarPlain(server[i].text)
+		}
+		return p.sidebarPlain(o.title), mergeSidebar(server, board), true
 	}
 	for _, l := range board[1:min(len(board), 1+hudMaxLines)] {
 		lines = append(lines, hudLine{text: l})
@@ -264,6 +278,14 @@ func (p *Player) hudSidebar() (title string, lines []hudLine, ok bool) {
 // drawHudSidebar sends the sidebar as the side panels and the server's sidebar have it now.
 // display: the client was just told what the sidebar slot shows, so it is told again.
 func (p *Player) drawHudSidebar(display bool) {
+	if p.sidebarHeld() {
+		p.sideDraw.mark(display)
+		return
+	}
+	p.drawHudSidebarNow(display)
+}
+
+func (p *Player) drawHudSidebarNow(display bool) {
 	st := &p.hudPanel
 	title, lines, ok := p.hudSidebar()
 	if !ok {

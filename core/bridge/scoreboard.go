@@ -90,7 +90,9 @@ func (p *Player) setDisplayObjective(pk *packet.SetDisplayObjective) {
 		}
 	}
 	if pk.ObjectiveName == "" {
-		p.sendDisplayObjective(slot, "") // the slot is cleared
+		if slot != 1 || !p.sidebarHeld() {
+			p.sendDisplayObjective(slot, "") // the slot is cleared
+		}
 		if slot == 1 {
 			p.sidebarChanged(true) // a panel made of titles has the sidebar to itself
 		}
@@ -111,12 +113,14 @@ func (p *Player) setDisplayObjective(pk *packet.SetDisplayObjective) {
 	w := p.pk()
 	w.String(pk.ObjectiveName)
 	w.Byte(mode)
-	writeText(w, oneLine(pk.DisplayName))
+	writeText(w, p.sidebarPlain(oneLine(pk.DisplayName)))
 	w.VarInt(0)   // integer render type
 	w.Bool(false) // default number format (styled per slot; scores may set their own)
 	p.send(latest.ClientboundPlaySetObjective, w)
 	o.slots[slot] = true
-	p.sendDisplayObjective(slot, pk.ObjectiveName)
+	if slot != 1 || !p.sidebarHeld() { // else the next tick says what the sidebar shows (sidebar.go)
+		p.sendDisplayObjective(slot, pk.ObjectiveName)
+	}
 	if mode == 2 && o.negated() != was {
 		p.resendScores(pk.ObjectiveName)
 	}
@@ -202,7 +206,7 @@ func (p *Player) sendScore(se *scoreEntry) {
 	w.String(e.ObjectiveName)
 	w.VarInt(value)
 	w.Bool(true)
-	writeText(w, oneLine(shown))
+	writeText(w, p.sidebarPlain(oneLine(shown)))
 	switch {
 	case e.IdentityType == protocol.ScoreboardIdentityFakePlayer:
 		w.Bool(true)

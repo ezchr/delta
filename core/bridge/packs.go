@@ -348,6 +348,9 @@ func (p *Player) javaPackFor(conn *minecraft.Conn, gd minecraft.GameData, pal *b
 			}
 			p.log.Info("the pack's HUD is drawn on Java", "elements", len(ov.Elems))
 		}
+		if res.Side != nil {
+			p.log.Info("the pack's sidebar is drawn on Java")
+		}
 		res.FormScreens = javapack.FormScreensOf(in.Packs)
 		if len(res.FormScreens) > 0 {
 			p.log.Info("forms the pack draws as its own screens are shown as text", "screens", len(res.FormScreens))
@@ -387,6 +390,7 @@ func (p *Player) javaPackFor(conn *minecraft.Conn, gd minecraft.GameData, pal *b
 	}
 	p.hudMarkers, p.hudPanels, p.hudPlaces = b.res.HudMarkers, b.res.HudPanels, b.res.HudPlaces
 	p.hudSlots = b.res.HudSlots
+	p.sideMarkers = b.res.SideMarkers
 	p.formScreens = b.res.FormScreens
 	p.packEffects = b.res.Particles
 	if b.res.Empty() {

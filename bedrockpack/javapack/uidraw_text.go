@@ -192,6 +192,9 @@ var bedrockColour = map[rune]uint32{
 	's': 0x2CBAA8, 't': 0x21497B, 'u': 0x9A5CC6, 'v': 0xEB7114,
 }
 
+// hudGray is §7 in the sidebar, as a real client (1.26.60) draws it there.
+const hudGray = 0xAAAAAA
+
 // textRuns cuts a text with § codes into runs; base is the label's colour.
 func textRuns(s string, base uint32) []TextRun {
 	var out []TextRun
