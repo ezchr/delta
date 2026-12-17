@@ -145,9 +145,17 @@ func loadUILib(packs []*Source) *uiLib {
 			delete(lib.textures, k)
 		}
 	}
-	// The form's screen: what main_screen_content's factory makes of a "long_form", else the
-	// pack's own server_form.long_form.
-	if msc := lib.defs["server_form.main_screen_content"]; msc != nil {
+	// The form's screen, found as the client finds it: the screen for server forms is
+	// server_form.third_party_server_screen, whose $screen_content (main_screen_content unless a
+	// pack names another control) is drawn; when that control has a factory, what it makes of a
+	// "long_form" is the form, else the control itself is. Last, server_form.long_form.
+	content := "server_form.main_screen_content"
+	if tps, _ := lib.resolved("server_form.third_party_server_screen", 0); tps != nil {
+		if sc, ok := tps["$screen_content"].(string); ok && sc != "" {
+			content = lib.fullName("server_form", strings.TrimPrefix(sc, "@"))
+		}
+	}
+	if msc, _ := lib.resolved(content, 0); msc != nil {
 		var find func(v any) string
 		find = func(v any) string {
 			switch t := v.(type) {
@@ -176,6 +184,9 @@ func loadUILib(packs []*Source) *uiLib {
 			return ""
 		}
 		lib.root = find(msc)
+		if lib.root == "" && content != "server_form.main_screen_content" {
+			lib.root = content // a pack's own screen content, drawn as it is
+		}
 	}
 	if lib.root == "" || lib.defs[lib.fullName("server_form", lib.root)] == nil {
 		lib.root = "server_form.long_form"
