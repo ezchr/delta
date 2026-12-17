@@ -269,7 +269,7 @@ func Convert(in *Input) (*Result, error) {
 			"supported_formats": map[string]int{"min_inclusive": oldFormat, "max_inclusive": minFormat}}
 	}
 	pack := map[string]any{"pack": meta}
-	if len(b.hudOverlayDirs) > 0 && !in.OldClients {
+	if len(b.hudOverlayDirs) > 0 {
 		pack["overlays"] = map[string]any{"entries": b.hudOverlayDirs}
 	}
 	b.json("pack.mcmeta", pack)

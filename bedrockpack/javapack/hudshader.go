@@ -10,19 +10,34 @@ import (
 // has it (hudshaders/, Java 26.2, 26.3 and 26.4: their uniforms and defines differ), with one
 // step before the vertex is projected: a GUI glyph far below the screen is an overlay element's,
 // k*hudRegion pixels under the action bar's line for element k, and is moved to the element's
-// place. The base pack has 26.2's shader, an overlay directory per later version its own.
+// place. The base pack has the oldest version's shader, an overlay directory per later version
+// its own. The pack for older clients (Input.OldClients, 1.21.4 to 26.1) replaces
+// rendertype_text.vsh, which those versions name the shader, in four forms: 1.21.4 (uniforms),
+// 1.21.6 (uniform blocks), 1.21.9 (GLSL 330) and 26.1 (another lightmap); its overlay entries
+// also carry "formats", the key clients before 1.21.9 read.
 
 //go:embed hudshaders/*.vsh
 var hudShaderFiles embed.FS
 
 // hudShaderOverlays are the pack overlays with a shader of their own, by directory.
-var hudShaderOverlays = []struct {
+type hudShaderOverlay struct {
 	dir, file string
 	min, max  int
-}{
+}
+
+var hudShaderOverlays = []hudShaderOverlay{
 	{"", "text_26_2.vsh", minFormat, 96},
 	{"delta_hud_26_3", "text_26_3.vsh", 97, 103},
 	{"delta_hud_26_4", "text_26_4.vsh", 104, maxFormat},
+}
+
+// hudOldShaderOverlays are the same for the pack for older clients (formats 46 to 88).
+var hudOldShaderOverlays = []hudShaderOverlay{
+	{"", "rendertype_text_1_21_4.vsh", oldFormat, 55},
+	{"delta_hud_1_21_6", "rendertype_text_1_21_6.vsh", 56, 68},
+	{"delta_hud_1_21_9", "rendertype_text_1_21_9.vsh", 69, 83},
+	{"delta_hud_26_1", "rendertype_text_26_1.vsh", 84, 87},
+	{"delta_hud_26_2", "text_26_2.vsh", minFormat, minFormat},
 }
 
 // hudActionBarY is the action bar's line in GUI pixels from the screen's bottom: Java draws the
@@ -71,7 +86,11 @@ void deltaHud(inout vec3 pos, inout float alpha) {
 // hudShaders writes the text shaders that place the overlay's elements, lays[k] element k's.
 func (b *builder) hudShaders(lays []hudLayout) {
 	fn := hudShaderFunc(lays)
-	for _, o := range hudShaderOverlays {
+	list := hudShaderOverlays
+	if b.in.OldClients {
+		list = hudOldShaderOverlays
+	}
+	for _, o := range list {
 		src, err := hudShaderFiles.ReadFile("hudshaders/" + o.file)
 		if err != nil {
 			continue
@@ -82,9 +101,16 @@ func (b *builder) hudShaders(lays []hudLayout) {
 			"vec3 deltaPos = Position;\n    float deltaAlpha = 1.0;\n    deltaHud(deltaPos, deltaAlpha);\n    gl_Position = ProjMat * ModelViewMat * vec4(deltaPos, 1.0);", 1)
 		s = strings.Replace(s, "    texCoord0 = UV0;", "    vertexColor.a *= deltaAlpha;\n    texCoord0 = UV0;", 1)
 		name := "assets/minecraft/shaders/core/text.vsh"
+		if strings.HasPrefix(o.file, "rendertype_text") {
+			name = "assets/minecraft/shaders/core/rendertype_text.vsh"
+		}
 		if o.dir != "" {
 			name = o.dir + "/" + name
-			b.hudOverlayDirs = append(b.hudOverlayDirs, map[string]any{"directory": o.dir, "min_format": o.min, "max_format": o.max})
+			e := map[string]any{"directory": o.dir, "min_format": o.min, "max_format": o.max}
+			if b.in.OldClients {
+				e["formats"] = []int{o.min, o.max}
+			}
+			b.hudOverlayDirs = append(b.hudOverlayDirs, e)
 		}
 		b.files[name] = []byte(s)
 	}

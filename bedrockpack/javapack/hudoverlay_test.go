@@ -90,3 +90,35 @@ func TestHudSpace(t *testing.T) {
 		t.Errorf("bold width %d", w)
 	}
 }
+
+func TestHudOverlayOldClients(t *testing.T) {
+	src, err := ReadDir("testdata/hudpack")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := Convert(&Input{Packs: []*Source{src}, OldClients: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.HudOverlay == nil || len(res.HudOverlay.Elems) != 6 {
+		t.Fatal("no overlay for old clients")
+	}
+	zr, _ := zip.NewReader(bytes.NewReader(res.Zip), int64(len(res.Zip)))
+	got := map[string]string{}
+	for _, f := range zr.File {
+		rc, _ := f.Open()
+		b, _ := io.ReadAll(rc)
+		rc.Close()
+		got[f.Name] = string(b)
+	}
+	for _, n := range []string{"assets/minecraft/shaders/core/rendertype_text.vsh", "delta_hud_1_21_6/assets/minecraft/shaders/core/rendertype_text.vsh",
+		"delta_hud_1_21_9/assets/minecraft/shaders/core/rendertype_text.vsh", "delta_hud_26_1/assets/minecraft/shaders/core/rendertype_text.vsh",
+		"delta_hud_26_2/assets/minecraft/shaders/core/text.vsh"} {
+		if !strings.Contains(got[n], "deltaHud(deltaPos, deltaAlpha)") {
+			t.Errorf("%s not patched", n)
+		}
+	}
+	if !strings.Contains(got["pack.mcmeta"], `"formats":[56,68]`) {
+		t.Errorf("pack.mcmeta %s", got["pack.mcmeta"])
+	}
+}

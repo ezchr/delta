@@ -356,10 +356,6 @@ func (b *builder) hudOverlay() {
 	if hud == nil {
 		return
 	}
-	if b.in.OldClients {
-		b.res.HudOverlay = &HudOverlay{Report: []string{"hud overlay: not for clients older than 26.2"}}
-		return
-	}
 	screen := hudRect{w: lin{1, 0}, h: lin{1, 0}}
 	keys := hudKeys(hud)
 	for _, key := range keys {
