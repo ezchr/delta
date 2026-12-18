@@ -143,18 +143,14 @@ func init() {
 		}
 		side := cube.Pos{x, y, z}.Side(cube.Face(face))
 		if hand != 0 {
-			// Bedrock has no off-hand use: a server refuses an item used from the off hand (the
-			// block a Java player places from it came back). So the off-hand item goes to the main
-			// hand for the click and back after, as the player could do by hand.
-			o := p.win.auth[slotKey{protocol.ContainerOffhand, 0}]
-			if o.Stack.Count == 0 {
+			// The off hand: a Bedrock client marks the use with its hand and names the off-hand
+			// item and slot (1.26.70's use-item transaction has a hand field).
+			if p.win.auth[slotKey{protocol.ContainerOffhand, 0}].Stack.Count == 0 {
 				p.awaitAck(seq)
 				return nil
 			}
 			p.win.closeStrayInventory()
-			p.playerAction(swapHands, pos, int32(face))
-			p.useItemOn(pos, int32(face), mgl32.Vec3{cx, cy, cz})
-			p.playerAction(swapHands, pos, int32(face))
+			p.useItemOnHand(pos, int32(face), mgl32.Vec3{cx, cy, cz}, true)
 			p.awaitAck(seq, pos, protocol.BlockPos{int32(side[0]), int32(side[1]), int32(side[2])})
 			return nil
 		}
@@ -402,9 +398,21 @@ func interactiveBlock(n string) bool {
 // arm swing, the click transaction (with the held slot's predicted change when a block is
 // placed), then StopItemUseOn after the next input.
 func (p *Player) useItemOn(pos protocol.BlockPos, face int32, click mgl32.Vec3) {
+	p.useItemOnHand(pos, face, click, false)
+}
+
+// useItemOnHand is useItemOn with the hand: off, the off-hand item and slot are named.
+func (p *Player) useItemOnHand(pos protocol.BlockPos, face int32, click mgl32.Vec3, off bool) {
 	w := p.win
 	slot := w.held
 	hk := slotKey{protocol.ContainerHotBar, byte(slot)}
+	winID, invSlot, legacyC := int8(0), uint32(slot), byte(protocol.ContainerHotBar)
+	hand := byte(protocol.HandSlotMainHand)
+	if off {
+		hk = slotKey{protocol.ContainerOffhand, 0}
+		winID, invSlot, legacyC = int8(protocol.WindowIDOffHand), 0, byte(protocol.ContainerOffhand)
+		hand = protocol.HandSlotOffHand
+	}
 	held := w.auth[hk]
 	cpos := cube.Pos{int(pos[0]), int(pos[1]), int(pos[2])}
 	dst := cpos.Side(cube.Face(face))
@@ -432,12 +440,13 @@ func (p *Player) useItemOn(pos protocol.BlockPos, face int32, click mgl32.Vec3) 
 		ClickedPosition:  click,
 		BlockRuntimeID:   rid,
 		ClientPrediction: protocol.ClientPredictionSuccess,
+		Hand:             hand,
 	}
 	sneaking := p.mv.keys&keyShift != 0
-	if held.Stack.Count > 0 {
+	if held.Stack.Count > 0 && !off {
 		// Ask for the held slot back: the server's answer corrects whatever the client predicted.
 		tr.LegacyRequestID = w.nextLegacyRequest()
-		tr.LegacySetItemSlots = []protocol.LegacySetItemSlot{{ContainerID: protocol.ContainerHotBar, Slots: []byte{byte(slot)}}}
+		tr.LegacySetItemSlots = []protocol.LegacySetItemSlot{{ContainerID: legacyC, Slots: []byte{byte(invSlot)}}}
 	}
 	if held.Stack.BlockRuntimeID != 0 && held.Stack.Count > 0 && (sneaking || !interactiveBlock(name)) && p.self.mode != GameCreative {
 		after := held
@@ -445,15 +454,22 @@ func (p *Player) useItemOn(pos protocol.BlockPos, face int32, click mgl32.Vec3) 
 		if after.Stack.Count == 0 {
 			after = protocol.ItemInstance{}
 		}
+		if off {
+			// A Bedrock client's off-hand use names no inventory actions and asks for no slots
+			// (seen from a 1.26.70 client): the server answers with the off hand's content.
+			w.auth[hk] = after
+			goto send
+		}
 		data.Actions = []protocol.InventoryAction{{
 			SourceType:    protocol.InventoryActionSourceContainer,
-			WindowID:      protocol.Option[int8](0),
-			InventorySlot: uint32(slot),
+			WindowID:      protocol.Option[int8](winID),
+			InventorySlot: invSlot,
 			OldItem:       held,
 			NewItem:       after,
 		}}
 		w.auth[hk] = after
 	}
+send:
 	tr.TransactionData = data
 	p.Write(tr)
 	p.AfterInput(&packet.PlayerAction{EntityRuntimeID: er, ActionType: protocol.PlayerActionStopItemUseOn, BlockPosition: pos, ResultPosition: dp, BlockFace: face})
