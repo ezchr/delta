@@ -53,8 +53,10 @@ type DrawAtlas struct {
 	variants    []iconVariant
 	have        map[int]map[iconVariant]bool // the variants each game texture has (iconHave)
 	wantMu      sync.Mutex
-	wants       map[string]bool // variants drawn screens wanted and did not have (Wants)
-	picWants    map[string]bool // the packs' pictures likewise (PicWants)
+	wants       map[string]bool     // variants drawn screens wanted and did not have (Wants)
+	picWants    map[string]bool     // the packs' pictures likewise (PicWants)
+	bound       map[string]boundRef // pictures bindings pick from folders (uidraw_bound.go)
+	boundGroups []boundGroup
 	formIcons   map[string]rune
 	formIconAdv map[string]uint8
 	nine        map[string]*nineInfo
@@ -306,8 +308,7 @@ func (b *builder) drawScreens() {
 		// A folder a binding picks from (Cobblemon's 1,000 Pokémon icons) is not made up front:
 		// at the dozens of sizes its controls have, 230,000 glyphs. Those pictures come on
 		// request (PicWants).
-		for dir, szs := range map[string]map[[2]int]bool{} {
-			_ = boundDirs
+		for dir, szs := range map[string]map[[2]int]bool{} { // bound folders: uidraw_bound.go
 			// The folder's own pictures, not its subfolders' (a binding into
 			// 'textures/ui/x/' + name picks a name, not a path).
 			if textureDir2(key) == dir && !t.isNine {
@@ -446,6 +447,7 @@ func (b *builder) drawScreens() {
 	ab.bars(at)
 	at.icons = b.in.FormIcons
 	at.variants, at.have = b.iconVariants(), b.iconHave()
+	b.boundPictures(lib, boundDirs, at)
 	at.formIcons, at.formIconAdv = b.res.FormIcons, b.iconAdv
 	b.writeUIFonts(ab, at)
 	b.res.Draw = at

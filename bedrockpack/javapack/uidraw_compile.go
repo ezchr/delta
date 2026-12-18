@@ -152,6 +152,8 @@ func (a *DrawAtlas) emits(dl *DrawList, c *Compiled) []*uiEmit {
 					}
 				}
 				all = append(all, es...)
+			} else if e := a.boundEmit(im, order); e != nil {
+				all = append(all, e)
 			} else if e := a.iconEmit(im, order); e != nil {
 				all = append(all, e)
 			} else if e := a.packIconEmit(im, order); e != nil {

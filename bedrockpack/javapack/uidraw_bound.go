@@ -1,0 +1,188 @@
+package javapack
+
+import (
+	"bytes"
+	"encoding/json"
+	"image"
+	"image/draw"
+	"image/png"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// Pictures a binding picks from a folder ('textures/ui/x/' + a name: Cobblemon's 1,000 Pokémon
+// icons) are drawn at the sizes the folder's controls have. Cutting each into line bands at each
+// size was 230,000 glyphs; instead each is one glyph of the folder's biggest size, and fonts of
+// the smaller sizes draw the same sheets with a smaller height (the client scales a bitmap
+// glyph to its provider's height), so the sizes cost font providers, not pictures.
+
+// boundRef is a picture's glyph in its folder's fonts.
+type boundRef struct {
+	Group int  // the folder group (boundFont)
+	R     rune // its glyph
+	Adv   int  // its advance at the group's size, GUI pixels
+}
+
+// boundGroup is a folder's pictures: their glyph size and the sizes they are drawn at.
+type boundGroup struct {
+	Size  int   // the glyphs' size (the biggest drawn)
+	Sizes []int // the sizes drawn, each a set of fonts (one per lift)
+}
+
+// boundFont is the font of group g at size s and lift k.
+func boundFont(g, s, k int) string {
+	return Namespace + ":bound" + strconv.Itoa(g) + "s" + strconv.Itoa(s) + "k" + strconv.Itoa(k)
+}
+
+// boundPictures makes the glyphs and fonts of the pictures bindings pick from folders.
+func (b *builder) boundPictures(lib *uiLib, dirs map[string]map[[2]int]bool, at *DrawAtlas) {
+	type provider struct {
+		Type   string   `json:"type"`
+		File   string   `json:"file"`
+		Height int      `json:"height"`
+		Ascent int      `json:"ascent"`
+		Chars  []string `json:"chars"`
+	}
+	names := make([]string, 0, len(dirs))
+	for d := range dirs {
+		names = append(names, d)
+	}
+	sort.Strings(names)
+	keys := make([]string, 0, len(lib.textures))
+	for k := range lib.textures {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, dir := range names {
+		sizes := map[int]bool{}
+		big := 0
+		for sz := range dirs[dir] {
+			s := sz[1]
+			if sz[0] > 0 {
+				s = min(sz[0], sz[1])
+			}
+			if s >= 4 && s <= 64 {
+				sizes[s] = true
+				big = max(big, s)
+			}
+		}
+		if big == 0 {
+			continue
+		}
+		g := len(at.boundGroups)
+		group := boundGroup{Size: big}
+		for s := range sizes {
+			group.Sizes = append(group.Sizes, s)
+		}
+		sort.Ints(group.Sizes)
+		var sheets []provider
+		var sheet *image.NRGBA
+		var rows [][]rune
+		next := rune(0xE000)
+		flush := func() {
+			if sheet == nil {
+				return
+			}
+			used := sheet.SubImage(image.Rect(0, 0, sheetCols*big, len(rows)*big))
+			var buf bytes.Buffer
+			if (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&buf, used) == nil {
+				name := "font/bound" + strconv.Itoa(g) + "_" + strconv.Itoa(len(sheets))
+				b.files["assets/"+Namespace+"/textures/"+name+".png"] = buf.Bytes()
+				p := provider{Type: "bitmap", File: Namespace + ":" + name + ".png"}
+				for _, r := range rows {
+					for len(r) < sheetCols {
+						r = append(r, 0)
+					}
+					p.Chars = append(p.Chars, string(r))
+				}
+				sheets = append(sheets, p)
+			}
+			sheet, rows = nil, nil
+		}
+		for _, key := range keys {
+			t := lib.textures[key]
+			if textureDir2(key) != dir || t.isNine || t.game {
+				continue
+			}
+			img := t.decode()
+			if img == nil {
+				continue
+			}
+			// Fitted into a big x big cell, its bottom on the cell's bottom, centred across.
+			w, h := img.Bounds().Dx(), img.Bounds().Dy()
+			if w > h {
+				w, h = big, max(1, big*h/w)
+			} else {
+				w, h = max(1, big*w/h), big
+			}
+			cell := resize(img, w, h)
+			if sheet == nil {
+				sheet = image.NewNRGBA(image.Rect(0, 0, sheetCols*big, sheetRows*big))
+			}
+			if len(rows) == 0 || len(rows[len(rows)-1]) == sheetCols {
+				rows = append(rows, nil)
+			}
+			row := len(rows) - 1
+			at0 := image.Pt(len(rows[row])*big+(big-w)/2, row*big+big-h)
+			draw.Draw(sheet, image.Rectangle{Min: at0, Max: at0.Add(image.Pt(w, h))}, cell, image.Point{}, draw.Src)
+			rows[row] = append(rows[row], next)
+			if at.bound == nil {
+				at.bound = map[string]boundRef{}
+			}
+			at.bound[key] = boundRef{Group: g, R: next, Adv: (big-w)/2 + opaqueWidth(cell) + 1}
+			next++
+			if next == 0xF900 {
+				break // a font's private use area is full
+			}
+			if len(rows) == sheetRows && len(rows[row]) == sheetCols {
+				flush()
+			}
+		}
+		flush()
+		if len(sheets) == 0 {
+			continue
+		}
+		at.boundGroups = append(at.boundGroups, group)
+		for _, s := range group.Sizes {
+			for _, k := range iconLifts {
+				ps := make([]provider, len(sheets))
+				for i, p := range sheets {
+					p.Height, p.Ascent = s, s-iconCell+iconAscent+k
+					ps[i] = p
+				}
+				data, _ := json.Marshal(map[string]any{"providers": ps})
+				b.files["assets/"+Namespace+"/font/"+strings.TrimPrefix(boundFont(g, s, k), Namespace+":")+".json"] = data
+			}
+		}
+	}
+}
+
+// boundEmit draws a picture of a bound folder with its glyph at the size of its box (the
+// group's nearest), placed as iconEmit places the game's own.
+func (a *DrawAtlas) boundEmit(im DrawImage, order int) *uiEmit {
+	ref, ok := a.bound[im.Tex]
+	if !ok || ref.Group >= len(a.boundGroups) {
+		return nil
+	}
+	gr := a.boundGroups[ref.Group]
+	fit := min(im.W, im.H)
+	size := gr.Sizes[0]
+	for _, s := range gr.Sizes {
+		if abs(s-fit) < abs(size-fit) {
+			size = s
+		}
+	}
+	// The lift whose glyph top lands nearest the one that centres it.
+	top2 := 2*im.Y + im.H - size
+	best, lift, line := 1<<30, iconLifts[0], 0
+	for _, k := range iconLifts {
+		l := max(0, (top2+2*(size+k-11)+uiRow)/(2*uiRow))
+		if e := abs(2*(l*uiRow+11-size-k) - top2); e < best {
+			best, lift, line = e, k, l
+		}
+	}
+	adv := int(0.5+float64(ref.Adv-1)*float64(size)/float64(gr.Size)) + 1
+	return &uiEmit{x: im.X + (im.W-size)/2, row: line, bottom: line + 1, line: line, dy: -(size + lift - 11), h: size, order: order,
+		text: string(ref.R), advance: adv, color: 0xFFFFFF, font: boundFont(ref.Group, size, lift)}
+}
