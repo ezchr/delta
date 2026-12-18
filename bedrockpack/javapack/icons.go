@@ -71,8 +71,11 @@ var iconVariants = func() (out []iconVariant) {
 	return out
 }()
 
-// iconLifts are the ascent lifts a variant height comes with: three a line's 9 pixels apart.
-var iconLifts = []int{0, 3, 6}
+// iconLifts are the ascent lifts a variant height comes with, three pixels apart so some lift
+// lands within 1.5 pixels anywhere on a 9-pixel line. A glyph's ascent may not pass its height
+// (the client drops the whole font for one such glyph), so the lifts go both ways: ascent is
+// height - 4 + lift.
+var iconLifts = []int{-3, 0, 3}
 
 // iconLadder are the heights a variant takes: a box gets the biggest that fits it, so a pack
 // has few variants whatever its boxes.
