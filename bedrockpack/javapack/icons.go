@@ -226,6 +226,16 @@ func vanillaIcon(key string) (string, rune, bool) {
 		}
 	}
 	if file == "" {
+		// A block Java draws as a model (a chest's front): its flat stand-in.
+		rel := strings.TrimSuffix(path.Base(strings.TrimSuffix(key, ".png")), ".png")
+		for _, suf := range []string{"_front", "_side", "_top", ""} {
+			if alt := flatStandIn(strings.TrimSuffix(rel, suf)); alt != nil && strings.HasPrefix(key, "textures/") {
+				file = alt[0]
+				break
+			}
+		}
+	}
+	if file == "" {
 		return "", 0, false
 	}
 	n, ok := vanillaIconIndex()[file]
