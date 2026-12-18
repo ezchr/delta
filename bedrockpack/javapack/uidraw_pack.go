@@ -137,6 +137,10 @@ func (ab *atlasBuilder) rune() rune {
 		ab.next = 0x4E00
 	case 0xA000:
 		ab.next = 0xAC00
+	case 0xD7A4:
+		// Past the Hangul syllables come the surrogates and the spaces' private use area: a big
+		// pack's screens (Cobblemon's, 400k glyphs) go on in the planes above.
+		ab.next = 0x10000
 	}
 	return r
 }
