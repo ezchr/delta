@@ -201,6 +201,7 @@ func (b *builder) drawScreens() {
 	ab := &atlasBuilder{next: spaceBase + 32, glyphs: map[[2]int][]*uiGlyph{}, byHash: map[string]glyphRef{}}
 	at := &DrawAtlas{lib: lib, nine: map[string]*nineInfo{}, plain: map[string]*plainInfo{}, bars: map[barKey]glyphRef{}}
 	sizes, dynamic := staticImageSizes(lib)
+	picDirs := screenPictureDirs(lib)
 	seen := b.seenSizes()
 	for k, hs := range seen {
 		if sizes[k] == nil {
@@ -233,7 +234,8 @@ func (b *builder) drawScreens() {
 		}
 		// A picture a button may be given (a form's button image: the game's items and blocks,
 		// and the packs' own pictures, which servers name too).
-		buttonPic := len(seen[seenPic]) > 0 && (dynamicTexture(key) || !t.game && !t.isNine) || len(dynamic) > 0 && dynamicTexture(key)
+		buttonPic := len(seen[seenPic]) > 0 && (dynamicTexture(key) || !t.game && !t.isNine && picDirs[textureDir(key)]) ||
+			len(dynamic) > 0 && dynamicTexture(key)
 		if !used && !t.isNine && !buttonPic {
 			return nil
 		}
@@ -906,4 +908,33 @@ func shrink(img *image.NRGBA, w, h int) *image.NRGBA {
 type bandPiece struct {
 	band, x int
 	g       glyphRef
+}
+
+// textureDir is a texture's folder two deep ("textures/ui", "textures/jsonui_kit").
+func textureDir(key string) string {
+	parts := strings.SplitN(key, "/", 3)
+	if len(parts) < 3 {
+		return key
+	}
+	return parts[0] + "/" + parts[1]
+}
+
+var textureRef = regexp.MustCompile(`textures/[A-Za-z0-9_.-]+/`)
+
+// screenPictureDirs are the folders of the packs' own pictures a form's button may name and a
+// drawn screen show: textures/ui and every folder the packs' screens name a picture in. A
+// pack's other pictures (its mobs', blocks', items' textures) are never a drawn screen's, so no
+// glyphs are made of them.
+func screenPictureDirs(lib *uiLib) map[string]bool {
+	dirs := map[string]bool{"textures/ui": true}
+	for full, d := range lib.defs {
+		if lib.game[full] {
+			continue
+		}
+		raw, _ := json.Marshal(d)
+		for _, m := range textureRef.FindAllString(string(raw), -1) {
+			dirs[strings.TrimSuffix(m, "/")] = true
+		}
+	}
+	return dirs
 }
