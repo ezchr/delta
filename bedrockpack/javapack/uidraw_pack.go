@@ -3,7 +3,7 @@ package javapack
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
+	"hash/maphash"
 	"image"
 	"image/color"
 	"image/draw"
@@ -114,9 +114,11 @@ type uiGlyph struct {
 }
 
 type atlasBuilder struct {
-	next   rune
-	glyphs map[[2]int][]*uiGlyph // cell size -> glyphs
-	byHash map[string]glyphRef
+	next    rune
+	glyphs  map[[2]int][]*uiGlyph // cell size -> glyphs
+	byHash  map[string]glyphRef
+	cells   map[uint64][]cellRef // add's glyphs by a hash of their pixels
+	scratch *image.NRGBA
 }
 
 func (ab *atlasBuilder) rune() rune {
@@ -151,19 +153,42 @@ func (ab *atlasBuilder) add(img *image.NRGBA) (glyphRef, bool) {
 	if w == 0 {
 		return glyphRef{}, false
 	}
-	cell := image.NewNRGBA(image.Rect(0, 0, img.Bounds().Dx(), uiRow))
-	draw.Draw(cell, img.Bounds().Sub(img.Bounds().Min), img, img.Bounds().Min, draw.Src)
-	h := string(cell.Pix) + fmt.Sprint(cell.Bounds().Dx())
-	if g, ok := ab.byHash[h]; ok {
-		return g, true
+	// The cell is drawn into a scratch picture and only kept when it is new; the same pixels are
+	// found by a hash of them and then compared, not by a key of all the pixels.
+	dx := img.Bounds().Dx()
+	if ab.scratch == nil || ab.scratch.Bounds().Dx() != dx {
+		ab.scratch = image.NewNRGBA(image.Rect(0, 0, dx, uiRow))
+	} else {
+		clear(ab.scratch.Pix)
 	}
+	cell := ab.scratch
+	draw.Draw(cell, img.Bounds().Sub(img.Bounds().Min), img, img.Bounds().Min, draw.Src)
+	h := maphash.Bytes(cellSeed, cell.Pix) ^ uint64(dx)*0x9e3779b97f4a7c15
+	for _, c := range ab.cells[h] {
+		if c.w == dx && bytes.Equal(c.pix, cell.Pix) {
+			return c.ref, true
+		}
+	}
+	ab.scratch = nil
 	g := &uiGlyph{img: cell, r: ab.rune()}
-	k := [2]int{cell.Bounds().Dx(), uiRow}
+	k := [2]int{dx, uiRow}
 	ab.glyphs[k] = append(ab.glyphs[k], g)
 	ref := glyphRef{g.r, w + 1}
-	ab.byHash[h] = ref
+	if ab.cells == nil {
+		ab.cells = map[uint64][]cellRef{}
+	}
+	ab.cells[h] = append(ab.cells[h], cellRef{dx, cell.Pix, ref})
 	return ref, true
 }
+
+// cellRef is a glyph add made: its cell's width and pixels.
+type cellRef struct {
+	w   int
+	pix []byte
+	ref glyphRef
+}
+
+var cellSeed = maphash.MakeSeed()
 
 // drawScreens builds the atlas and its fonts when a pack has screens for forms.
 func (b *builder) drawScreens() {
@@ -189,24 +214,91 @@ func (b *builder) drawScreens() {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	for _, key := range keys {
+	// Each picture is read and scaled on the workers, then cut into glyphs here in key order
+	// (the glyphs' characters follow that order), at most a few pictures ahead.
+	type prepared struct {
+		t     *uiTexture
+		img   *image.NRGBA
+		nine  bool
+		sizes [][2]int
+		imgs  []*image.NRGBA
+	}
+	prepare := func(key string) *prepared {
 		t := lib.textures[key]
 		hs, used := sizes[key]
 		if t.game && seen[key] == nil {
-			continue // a picture of the game's no screen was seen to draw
+			return nil // a picture of the game's no screen was seen to draw
 		}
 		// A picture a button may be given (a form's button image: the game's items and blocks,
 		// and the packs' own pictures, which servers name too).
 		buttonPic := len(seen[seenPic]) > 0 && (dynamicTexture(key) || !t.game && !t.isNine) || len(dynamic) > 0 && dynamicTexture(key)
 		if !used && !t.isNine && !buttonPic {
-			continue
+			return nil
 		}
 		img := t.decode()
 		if img == nil {
-			continue
+			return nil
 		}
 		if t.isNine || uniform(img) {
-			if ni := ab.nine(img, t); ni != nil {
+			return &prepared{t: t, img: img, nine: true}
+		}
+		all := map[[2]int]bool{}
+		for sz := range hs {
+			all[sz] = true
+		}
+		if dynamicTexture(key) {
+			for sz := range dynamic {
+				all[sz] = true
+			}
+		}
+		if buttonPic {
+			for sz := range seen[seenPic] {
+				all[sz] = true
+			}
+		}
+		p := &prepared{t: t, img: img}
+		sw, sh := img.Bounds().Dx(), img.Bounds().Dy()
+		// The sizes a screen was seen to draw it at come first, so a cap never drops them; at
+		// most 8 sizes, or as many as were seen (up to 32).
+		var order, guessed [][2]int
+		for sz := range all {
+			if seen[key][sz] || buttonPic && seen[seenPic][sz] {
+				order = append(order, sz)
+			} else {
+				guessed = append(guessed, sz)
+			}
+		}
+		bySize := func(l [][2]int) {
+			sort.Slice(l, func(i, j int) bool { return l[i][1] < l[j][1] || l[i][1] == l[j][1] && l[i][0] < l[j][0] })
+		}
+		bySize(order)
+		bySize(guessed) // in a fixed order too, so the same packs make the same glyphs
+		order = append(order, guessed...)
+		most := min(32, max(8, len(order)))
+		made := map[[2]int]*image.NRGBA{}
+		for _, sz := range order {
+			w, h := sz[0], sz[1]
+			if w <= 0 {
+				w = max(1, int(0.5+float64(sw)*float64(h)/float64(sh)))
+			}
+			if h < 1 || h > 512 || w > 1024 || len(made) >= most {
+				continue
+			}
+			k := [2]int{w, h}
+			if made[k] == nil {
+				made[k] = resize(img, w, h)
+			}
+			p.sizes, p.imgs = append(p.sizes, k), append(p.imgs, made[k])
+		}
+		return p
+	}
+	ordered(b, len(keys), func(i int) *prepared { return prepare(keys[i]) }, func(i int, p *prepared) {
+		key := keys[i]
+		if p == nil {
+			return
+		}
+		if p.nine {
+			if ni := ab.nine(p.img, p.t); ni != nil {
 				at.nine[key] = ni
 				for _, c := range ni.mid {
 					if c.A != 0 {
@@ -214,51 +306,16 @@ func (b *builder) drawScreens() {
 					}
 				}
 			}
-			continue
+			return
 		}
-		if !used {
-			hs = map[[2]int]bool{}
-		}
-		if dynamicTexture(key) {
-			for sz := range dynamic {
-				hs[sz] = true
-			}
-		}
-		if buttonPic {
-			for sz := range seen[seenPic] {
-				hs[sz] = true
-			}
-		}
-		pi := &plainInfo{sw: img.Bounds().Dx(), sh: img.Bounds().Dy(), sizes: map[[2]int][]bandPiece{}}
-		// The sizes a screen was seen to draw it at come first, so a cap never drops them; at
-		// most 8 sizes, or as many as were seen (up to 32).
-		var order, guessed [][2]int
-		for sz := range hs {
-			if seen[key][sz] || buttonPic && seen[seenPic][sz] {
-				order = append(order, sz)
-			} else {
-				guessed = append(guessed, sz)
-			}
-		}
-		sort.Slice(order, func(i, j int) bool {
-			return order[i][1] < order[j][1] || order[i][1] == order[j][1] && order[i][0] < order[j][0]
-		})
-		order = append(order, guessed...)
-		most := min(32, max(8, len(order)))
-		for _, sz := range order {
-			w, h := sz[0], sz[1]
-			if w <= 0 {
-				w = max(1, int(0.5+float64(pi.sw)*float64(h)/float64(pi.sh)))
-			}
-			if h < 1 || h > 512 || w > 1024 || len(pi.sizes) >= most {
-				continue
-			}
-			pi.sizes[[2]int{w, h}] = ab.bands(resize(img, w, h))
+		pi := &plainInfo{sw: p.img.Bounds().Dx(), sh: p.img.Bounds().Dy(), sizes: map[[2]int][]bandPiece{}}
+		for j, sz := range p.sizes {
+			pi.sizes[sz] = ab.bands(p.imgs[j])
 		}
 		if len(pi.sizes) > 0 {
 			at.plain[key] = pi
 		}
-	}
+	})
 	// White bars for the middles of nine-slices, one set per alpha.
 	for a := range alphaSet {
 		at.alphas = append(at.alphas, a)
@@ -642,38 +699,12 @@ type sheetDef struct {
 func (b *builder) writeSheets(ab *atlasBuilder, at *DrawAtlas, prefix string) []sheetDef {
 	var sheets []sheetDef
 	const maxSheet = 1024
-	writeSheet := func(cw, ch, drawH int, gl []*uiGlyph) {
-		cols := max(1, maxSheet/cw)
-		perSheet := cols * max(1, maxSheet/ch)
-		for start := 0; start < len(gl); start += perSheet {
-			part := gl[start:min(len(gl), start+perSheet)]
-			ncols := min(cols, len(part))
-			nrows := (len(part) + ncols - 1) / ncols
-			img := image.NewNRGBA(image.Rect(0, 0, ncols*cw, nrows*ch))
-			chars := make([]string, nrows)
-			for i, g := range part {
-				x, y := (i%ncols)*cw, (i/ncols)*ch
-				draw.Draw(img, image.Rect(x, y, x+cw, y+ch), g.img, g.img.Bounds().Min, draw.Src)
-				chars[i/ncols] += string(g.r)
-			}
-			// A row shorter than the others is padded with \u0000 (no glyph).
-			for i := range chars {
-				for len([]rune(chars[i])) < ncols {
-					chars[i] += "\u0000"
-				}
-			}
-			var buf bytes.Buffer
-			enc := png.Encoder{CompressionLevel: png.BestCompression}
-			if enc.Encode(&buf, img) != nil {
-				continue
-			}
-			name := prefix + strconv.Itoa(len(sheets))
-			b.files["assets/"+Namespace+"/textures/"+name+".png"] = buf.Bytes()
-			at.Bytes += buf.Len()
-			sheets = append(sheets, sheetDef{Namespace + ":" + name + ".png", drawH, chars})
-			at.Glyphs += len(part)
-		}
+	// The sheets are laid out here, drawn and encoded on the workers, and named in order.
+	type sheetJob struct {
+		cw, ch, drawH, ncols int
+		part                 []*uiGlyph
 	}
+	var jobs []sheetJob
 	sizes := make([][2]int, 0, len(ab.glyphs))
 	for k := range ab.glyphs {
 		sizes = append(sizes, k)
@@ -682,8 +713,50 @@ func (b *builder) writeSheets(ab *atlasBuilder, at *DrawAtlas, prefix string) []
 		return sizes[i][0] < sizes[j][0] || sizes[i][0] == sizes[j][0] && sizes[i][1] < sizes[j][1]
 	})
 	for _, k := range sizes {
-		writeSheet(k[0], k[1], uiRow, ab.glyphs[k])
+		cw, ch, gl := k[0], k[1], ab.glyphs[k]
+		cols := max(1, maxSheet/cw)
+		perSheet := cols * max(1, maxSheet/ch)
+		for start := 0; start < len(gl); start += perSheet {
+			part := gl[start:min(len(gl), start+perSheet)]
+			jobs = append(jobs, sheetJob{cw, ch, uiRow, min(cols, len(part)), part})
+		}
 	}
+	type sheet struct {
+		png   []byte
+		chars []string
+	}
+	ordered(b, len(jobs), func(i int) *sheet {
+		j := jobs[i]
+		nrows := (len(j.part) + j.ncols - 1) / j.ncols
+		img := image.NewNRGBA(image.Rect(0, 0, j.ncols*j.cw, nrows*j.ch))
+		chars := make([]string, nrows)
+		for i, g := range j.part {
+			x, y := (i%j.ncols)*j.cw, (i/j.ncols)*j.ch
+			draw.Draw(img, image.Rect(x, y, x+j.cw, y+j.ch), g.img, g.img.Bounds().Min, draw.Src)
+			chars[i/j.ncols] += string(g.r)
+		}
+		// A row shorter than the others is padded with \u0000 (no glyph).
+		for i := range chars {
+			for len([]rune(chars[i])) < j.ncols {
+				chars[i] += "\u0000"
+			}
+		}
+		var buf bytes.Buffer
+		enc := png.Encoder{CompressionLevel: png.BestCompression}
+		if enc.Encode(&buf, img) != nil {
+			return nil
+		}
+		return &sheet{buf.Bytes(), chars}
+	}, func(i int, s *sheet) {
+		if s == nil {
+			return
+		}
+		name := prefix + strconv.Itoa(len(sheets))
+		b.files["assets/"+Namespace+"/textures/"+name+".png"] = s.png
+		at.Bytes += len(s.png)
+		sheets = append(sheets, sheetDef{Namespace + ":" + name + ".png", jobs[i].drawH, s.chars})
+		at.Glyphs += len(jobs[i].part)
+	})
 	at.Sheets = len(sheets)
 	return sheets
 }

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/ezchr/delta/bedrockpack/anim"
+	"github.com/ezchr/delta/bedrockpack/javapack"
 
 	jserver "github.com/ezchr/go-mcjava/server"
 	v776 "github.com/ezchr/go-mcjava/v776"
@@ -124,6 +125,14 @@ func Run(c Config, l *jserver.Listener) {
 	}
 	formIconsOn = !strings.EqualFold(strings.TrimSpace(option("form_icons", "on")), "off")
 	formDrawOn = !strings.EqualFold(strings.TrimSpace(option("form_draw", "on")), "off")
+	javapack.Workers = 0
+	if v := strings.TrimSpace(option("pack_convert_threads", "")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 1 {
+			javapack.Workers = n
+		} else {
+			cfg.Log.Warn("pack_convert_threads is a number of 1 or more", "value", v)
+		}
+	}
 	gameDir := strings.TrimSpace(option("game_ui", ""))
 	if gameDir == "" && cfg.DataDir != "" {
 		// The game's pack in the data folder's game_ui, when one is there.

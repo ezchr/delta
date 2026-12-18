@@ -212,6 +212,7 @@ type builder struct {
 	geos        map[string]*geometry
 	texDone     map[string]texInfo // source path + kind -> Java texture
 	usedSafe    map[string]bool
+	small       map[string][]byte            // files smallPNG makes smaller when packed (smallLater)
 	blockStates map[string]map[string]string // Java block -> state key -> model
 
 	attMain   map[string]*attachable   // item -> its attachable
@@ -293,6 +294,7 @@ func Convert(in *Input) (*Result, error) {
 	b.json("pack.mcmeta", pack)
 	for n, data := range in.Files {
 		b.files[n] = data
+		delete(b.small, n)
 	}
 	z, err := b.zip()
 	if err != nil {
@@ -301,6 +303,32 @@ func Convert(in *Input) (*Result, error) {
 	sum := sha1.Sum(z)
 	b.res.Zip, b.res.SHA1 = z, hex.EncodeToString(sum[:])
 	return b.res, nil
+}
+
+// smallLater adds a PNG that smallPNG makes smaller when the zip is packed (on the workers).
+func (b *builder) smallLater(name string, png []byte) {
+	b.files[name] = png
+	if b.small == nil {
+		b.small = map[string][]byte{}
+	}
+	b.small[name] = png
+}
+
+// file is a file added so far, as the zip will have it.
+func (b *builder) file(name string) ([]byte, bool) {
+	data, ok := b.files[name]
+	if raw, later := b.small[name]; later && sameBytes(raw, data) {
+		data = smallPNG(data)
+		b.files[name] = data
+		delete(b.small, name)
+	}
+	return data, ok
+}
+
+// sameBytes says whether a and b are the same slice (not just equal bytes): a file smallLater
+// added that nothing has replaced since.
+func sameBytes(a, b []byte) bool {
+	return len(a) == len(b) && (len(a) == 0 || &a[0] == &b[0])
 }
 
 func (b *builder) json(name string, v any) {
@@ -318,38 +346,54 @@ func (b *builder) zip() ([]byte, error) {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	const date = (2026-1980)<<9 | 1<<5 | 1 // 1 January 2026, in MS-DOS form
-	var packed bytes.Buffer
-	fw, err := flate.NewWriter(&packed, flate.BestCompression)
-	if err != nil {
-		return nil, err
+	// Files are packed on the workers and written here in name order.
+	type packed struct {
+		data, body []byte
+		err        error
 	}
-	for _, n := range names {
-		data := b.files[n]
-		packed.Reset()
-		fw.Reset(&packed)
-		if _, err := fw.Write(data); err != nil {
-			return nil, err
+	var failed error
+	ordered(b, len(names), func(i int) packed {
+		data := b.files[names[i]]
+		if raw, ok := b.small[names[i]]; ok && sameBytes(raw, data) {
+			data = smallPNG(data)
 		}
-		if err := fw.Close(); err != nil {
-			return nil, err
+		var out bytes.Buffer
+		fw, err := flate.NewWriter(&out, flate.BestCompression)
+		if err != nil {
+			return packed{err: err}
 		}
+		_, err = fw.Write(data)
+		if cerr := fw.Close(); err == nil {
+			err = cerr
+		}
+		return packed{data: data, body: out.Bytes(), err: err}
+	}, func(i int, p packed) {
+		if failed != nil {
+			return
+		}
+		if p.err != nil {
+			failed = p.err
+			return
+		}
+		data := p.data
 		// Sizes in the header: no data descriptor after each file, and no second time field, 34
 		// bytes a file that a pack of many small models would pay for nothing.
-		h := &zip.FileHeader{Name: n, Method: zip.Deflate, CRC32: crc32.ChecksumIEEE(data),
+		h := &zip.FileHeader{Name: names[i], Method: zip.Deflate, CRC32: crc32.ChecksumIEEE(data),
 			UncompressedSize64: uint64(len(data))}
 		h.ModifiedDate, h.ModifiedTime = date, 0
-		body := packed.Bytes()
+		body := p.body
 		if len(body) >= len(data) {
 			h.Method, body = zip.Store, data
 		}
 		h.CompressedSize64 = uint64(len(body))
 		w, err := zw.CreateRaw(h)
-		if err != nil {
-			return nil, err
+		if err == nil {
+			_, err = w.Write(body)
 		}
-		if _, err := w.Write(body); err != nil {
-			return nil, err
-		}
+		failed = err
+	})
+	if failed != nil {
+		return nil, failed
 	}
 	if err := zw.Close(); err != nil {
 		return nil, err
@@ -494,7 +538,7 @@ func (b *builder) textureAt(dir, root, p string) (texInfo, bool) {
 	}
 	name := strings.TrimPrefix(strings.ToLower(p), "textures/")
 	safe := b.safeName("tex/"+dir, name)
-	b.files["assets/"+Namespace+"/textures/"+dir+"/"+safe+".png"] = smallPNG(png)
+	b.smallLater("assets/"+Namespace+"/textures/"+dir+"/"+safe+".png", png)
 	t := texInfo{id: Namespace + ":" + dir + "/" + safe, size: size}
 	b.texDone[key] = t
 	return t, true

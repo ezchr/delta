@@ -7,7 +7,6 @@ import (
 	"image/draw"
 	"image/png"
 	"path"
-	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -312,7 +311,7 @@ func (b *builder) formIcons() {
 	cells := make([]*image.NRGBA, len(keys))
 	var wg sync.WaitGroup
 	next := make(chan int)
-	for w := 0; w < max(1, runtime.GOMAXPROCS(0)); w++ {
+	for range b.workers() {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()

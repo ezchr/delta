@@ -9,7 +9,6 @@ import (
 	"image/color"
 	"image/png"
 	"math"
-	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -150,7 +149,7 @@ func (b *builder) entities() {
 	if maxParts <= 0 {
 		maxParts = anim.MaxParts
 	}
-	workers := max(1, min(4, runtime.GOMAXPROCS(0)))
+	workers := b.workers()
 	var wg sync.WaitGroup
 	next := make(chan *entityOut)
 	for i := 0; i < workers; i++ {
@@ -576,7 +575,8 @@ func (b *builder) hurtTexture(tex string) string {
 	if _, ok := b.files[file+"_hurt.png"]; ok {
 		return tex + "_hurt"
 	}
-	img, err := png.Decode(bytes.NewReader(b.files[file+".png"]))
+	data, _ := b.file(file + ".png")
+	img, err := png.Decode(bytes.NewReader(data))
 	if err != nil {
 		return ""
 	}
@@ -592,7 +592,7 @@ func (b *builder) hurtTexture(tex string) string {
 	if (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&w, out) != nil {
 		return ""
 	}
-	b.files[file+"_hurt.png"] = smallPNG(w.Bytes())
+	b.smallLater(file+"_hurt.png", w.Bytes())
 	return tex + "_hurt"
 }
 
