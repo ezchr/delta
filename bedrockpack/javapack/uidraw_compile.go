@@ -157,7 +157,7 @@ func (a *DrawAtlas) emits(dl *DrawList, c *Compiled) []*uiEmit {
 			} else if e := a.packIconEmit(im, order); e != nil {
 				a.wantPic(im)
 				all = append(all, e) // a picture the screens were not seen to draw: its form icon
-			} else if !missing[im.Tex] {
+			} else if a.wantPic(im); !missing[im.Tex] {
 				missing[im.Tex] = true
 				c.Missing = append(c.Missing, im.Tex)
 			}

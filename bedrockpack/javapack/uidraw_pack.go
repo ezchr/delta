@@ -3,12 +3,14 @@ package javapack
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"hash/maphash"
 	"image"
 	"image/color"
 	"image/draw"
 	"image/png"
 	"math"
+	"os"
 	"regexp"
 	"sort"
 	"strconv"
@@ -245,7 +247,12 @@ func (b *builder) drawScreens() {
 	ab := &atlasBuilder{next: spaceBase + 32, glyphs: map[[2]int][]*uiGlyph{}, byHash: map[string]glyphRef{}}
 	at := &DrawAtlas{lib: lib, nine: map[string]*nineInfo{}, plain: map[string]*plainInfo{}, bars: map[barKey]glyphRef{}}
 	seen := b.seenSizes()
-	sizes, dynamic := staticImageSizes(lib, seenScales(seen))
+	sizes, dynamic, boundDirs := staticImageSizesDirs(lib, seenScales(seen))
+	scaleList := seenScales(seen)
+	staticDirs := map[string]bool{} // the folders the screens' own pictures are in
+	for k := range sizes {
+		staticDirs[textureDir2(k)] = true
+	}
 	picWants := b.picWants()
 	for k, hs := range seen {
 		// A picture the screens were laid out with is made at the sizes it was seen at: the
@@ -269,6 +276,7 @@ func (b *builder) drawScreens() {
 	// Each picture is read and scaled on the workers, then cut into glyphs here in key order
 	// (the glyphs' characters follow that order), at most a few pictures ahead.
 	type prepared struct {
+		why   string
 		t     *uiTexture
 		img   *image.NRGBA
 		nine  bool
@@ -283,15 +291,31 @@ func (b *builder) drawScreens() {
 		}
 		// A picture a button may be given (a form's button image: the game's items and blocks,
 		// and the packs' own pictures, which servers name too).
-		// The packs' own pictures servers named on forms (Input.PicWants): at the sizes asked for.
-		// The rest of a big pack's pictures (Cobblemon's 10,000) are not made ahead: one a form
-		// names is drawn with its form icon until the next conversion makes it.
 		// The packs' own pictures a binding may show (any of a big pack's 10,000: Cobblemon's
-		// 427k glyphs) are not made at every size a binding has: only those the screens were laid
-		// out with and those forms asked for. The game's own are made as before.
+		// 427k glyphs) are not made at every size a binding has. Made up front: the ones the
+		// screens were laid out with, the ones a binding picks from a folder ('textures/x/' + ...)
+		// at that control's sizes, and a picture in a folder the screens' own pictures are in at
+		// the bound sizes of its own shape (a form button's picture drawn at its size). Sizes
+		// nobody could tell are asked for by forms (Input.PicWants) and made the next time.
 		pickable := dynamicTexture(key) && t.game
 		buttonPic := len(seen[seenPic]) > 0 && pickable || len(dynamic) > 0 && pickable
-		wanted := picWants[key]
+		wanted := map[[2]int]bool{}
+		for sz := range picWants[key] {
+			wanted[sz] = true
+		}
+		// A folder a binding picks from (Cobblemon's 1,000 Pokémon icons) is not made up front:
+		// at the dozens of sizes its controls have, 230,000 glyphs. Those pictures come on
+		// request (PicWants).
+		for dir, szs := range map[string]map[[2]int]bool{} {
+			_ = boundDirs
+			// The folder's own pictures, not its subfolders' (a binding into
+			// 'textures/ui/x/' + name picks a name, not a path).
+			if textureDir2(key) == dir && !t.isNine {
+				for sz := range szs {
+					wanted[sz] = true
+				}
+			}
+		}
 		if len(wanted) > 0 {
 			if hs == nil {
 				hs = map[[2]int]bool{}
@@ -301,12 +325,33 @@ func (b *builder) drawScreens() {
 			}
 			used = true
 		}
-		if !used && !t.isNine && !buttonPic {
+		shaped := !used && !t.isNine && !t.game && len(dynamic) > 0 && staticDirs[textureDir2(key)]
+		if !used && !t.isNine && !buttonPic && !shaped {
 			return nil
 		}
 		img := t.decode()
 		if img == nil {
 			return nil
+		}
+		if shaped {
+			// A bound size the picture's own size is (a button picture drawn as it is), and that
+			// size at the scales screens are shown at.
+			sw, sh := img.Bounds().Dx(), img.Bounds().Dy()
+			if dynamic[[2]int{sw, sh}] {
+				for _, f := range append([]float64{1}, scaleList...) {
+					sz := [2]int{scaledDim(sw, f), scaledDim(sh, f)}
+					{
+						if hs == nil {
+							hs = map[[2]int]bool{}
+						}
+						hs[sz] = true
+						used = true
+					}
+				}
+			}
+			if !used {
+				return nil
+			}
 		}
 		if t.isNine || uniform(img) {
 			return &prepared{t: t, img: img, nine: true}
@@ -325,7 +370,8 @@ func (b *builder) drawScreens() {
 				all[sz] = true
 			}
 		}
-		p := &prepared{t: t, img: img}
+		why := fmt.Sprintf("static=%d seen=%d wanted=%d shaped=%v button=%v", len(sizes[key]), len(seen[key]), len(wanted), shaped, buttonPic)
+		p := &prepared{t: t, img: img, why: why}
 		sw, sh := img.Bounds().Dx(), img.Bounds().Dy()
 		// The sizes a screen was seen to draw it at come first, so a cap never drops them; at
 		// most 8 sizes, or as many as were seen (up to 32).
@@ -378,8 +424,12 @@ func (b *builder) drawScreens() {
 			return
 		}
 		pi := &plainInfo{sw: p.img.Bounds().Dx(), sh: p.img.Bounds().Dy(), sizes: map[[2]int][]bandPiece{}}
+		before := ab.next
 		for j, sz := range p.sizes {
 			pi.sizes[sz] = ab.bands(p.imgs[j])
+		}
+		if atlasDebug {
+			debugCounts = append(debugCounts, debugCount{key, int(ab.next - before), len(p.sizes), p.why})
 		}
 		if len(pi.sizes) > 0 {
 			at.plain[key] = pi
@@ -399,7 +449,30 @@ func (b *builder) drawScreens() {
 	at.formIcons, at.formIconAdv = b.res.FormIcons, b.iconAdv
 	b.writeUIFonts(ab, at)
 	b.res.Draw = at
+	if atlasDebug {
+		sort.Slice(debugCounts, func(i, j int) bool { return debugCounts[i].n > debugCounts[j].n })
+		byWhy := map[string]int{}
+		for _, d := range debugCounts {
+			byWhy[strings.Split(d.why, " ")[0][:6]+fmt.Sprint(strings.Contains(d.why, "shaped=true"), strings.Contains(d.why, "wanted=0"))] += d.n
+		}
+		fmt.Fprintln(os.Stderr, "ATLAS by reason", byWhy)
+		for i, d := range debugCounts {
+			if i < 25 {
+				fmt.Fprintf(os.Stderr, "ATLAS %s glyphs=%d sizes=%d %s\n", d.key, d.n, d.sizes, d.why)
+			}
+		}
+	}
 }
+
+var atlasDebug = os.Getenv("DELTA_ATLAS_DEBUG") != ""
+
+type debugCount struct {
+	key      string
+	n, sizes int
+	why      string
+}
+
+var debugCounts []debugCount
 
 // lib is the packs' ui files over the game's, read once.
 func (b *builder) lib() *uiLib {
@@ -742,7 +815,18 @@ func seenScales(seen map[string]map[[2]int]bool) []float64 {
 	return out
 }
 
+// boundDirRe finds the folder a binding builds a picture's path in ('textures/ui/x/' + ...).
+var boundDirRe = regexp.MustCompile(`'(textures/[A-Za-z0-9_./-]*/)'`)
+
+// staticImageSizes is the sizes the packs' controls name for their pictures; boundDirs those of
+// the pictures bindings pick from a folder, by folder.
 func staticImageSizes(lib *uiLib, scales []float64) (map[string]map[[2]int]bool, map[[2]int]bool) {
+	sizes, dynamic, _ := staticImageSizesDirs(lib, scales)
+	return sizes, dynamic
+}
+
+func staticImageSizesDirs(lib *uiLib, scales []float64) (map[string]map[[2]int]bool, map[[2]int]bool, map[string]map[[2]int]bool) {
+	boundDirs := map[string]map[[2]int]bool{}
 	sizes := map[string]map[[2]int]bool{}
 	dynamic := map[[2]int]bool{}
 	var walk func(d map[string]any, pw, ph float64, depth int)
@@ -774,6 +858,18 @@ func staticImageSizes(lib *uiLib, scales []float64) (map[string]map[[2]int]bool,
 				sz[0] = round(w)
 			}
 			if bound {
+				// A binding that builds the path from a folder ('textures/ui/x/' + ...): that
+				// folder's pictures at this control's sizes (made up front, so a first join shows
+				// them whole).
+				if raw, err := json.Marshal(d["bindings"]); err == nil {
+					for _, m := range boundDirRe.FindAllStringSubmatch(string(raw), -1) {
+						dir := strings.ToLower(m[1])
+						if boundDirs[dir] == nil {
+							boundDirs[dir] = map[[2]int]bool{}
+						}
+						boundDirs[dir][sz] = true // at its own size only: a folder may hold a thousand
+					}
+				}
 				dynamic[sz] = true
 				for _, f := range scales {
 					dynamic[[2]int{scaledDim(sz[0], f), scaledDim(sz[1], f)}] = true
@@ -810,7 +906,7 @@ func staticImageSizes(lib *uiLib, scales []float64) (map[string]map[[2]int]bool,
 		d, _ := lib.resolved(full, 0)
 		walk(d, -1, -1, 0)
 	}
-	return sizes, dynamic
+	return sizes, dynamic, boundDirs
 }
 
 func scaledDim(v int, f float64) int {
@@ -1037,4 +1133,12 @@ func screenPictureDirs(lib *uiLib) map[string]bool {
 		}
 	}
 	return dirs
+}
+
+// textureDir2 is the folder a texture is in.
+func textureDir2(key string) string {
+	if i := strings.LastIndexByte(key, '/'); i >= 0 {
+		return key[:i+1]
+	}
+	return ""
 }
