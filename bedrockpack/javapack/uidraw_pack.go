@@ -56,7 +56,7 @@ type DrawAtlas struct {
 	wants       map[string]bool     // variants drawn screens wanted and did not have (Wants)
 	picWants    map[string]bool     // the packs' pictures likewise (PicWants)
 	bound       map[string]boundRef // pictures bindings pick from folders (uidraw_bound.go)
-	fine        bool                // pictures at every pixel (not Input.CoarseOffsets)
+	fine        bool                // pictures at every pixel (Input.FineOffsets)
 	boundGroups []boundGroup
 	formIcons   map[string]rune
 	formIconAdv map[string]uint8
@@ -449,7 +449,7 @@ func (b *builder) drawScreens() {
 	at.icons = b.in.FormIcons
 	at.variants, at.have = b.iconVariants(), b.iconHave()
 	b.boundPictures(lib, boundDirs, at)
-	at.fine = !b.in.CoarseOffsets
+	at.fine = b.in.FineOffsets
 	at.formIcons, at.formIconAdv = b.res.FormIcons, b.iconAdv
 	b.writeUIFonts(ab, at)
 	b.res.Draw = at
