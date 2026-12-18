@@ -366,6 +366,11 @@ func (b *builder) zip() ([]byte, error) {
 		if raw, ok := b.small[names[i]]; ok && sameBytes(raw, data) {
 			data = smallPNG(data)
 		}
+		if n := names[i]; strings.HasSuffix(n, ".png") || strings.HasSuffix(n, ".ogg") {
+			// Compressed already: deflating them again gains next to nothing and cost Cobblemon's
+			// conversion a fifth of its time.
+			return packed{data: data, body: data}
+		}
 		var out bytes.Buffer
 		fw, _ := flateWriters.Get().(*flate.Writer)
 		if fw == nil {
