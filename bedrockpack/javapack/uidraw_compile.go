@@ -138,9 +138,14 @@ func (a *DrawAtlas) emits(dl *DrawList, c *Compiled) []*uiEmit {
 			im := dl.Images[op]
 			var es []*uiEmit
 			if ni := a.nine[im.Tex]; ni != nil {
+				if !a.fine && (im.Y%uiRow)%2 == 1 {
+					// Its first band on an even offset; the others start at a line's top. The
+					// whole picture moves up a pixel, so its pieces stay together.
+					im.Y--
+				}
 				es = a.nineEmits(ni, im, order)
 			} else if pi := a.plain[im.Tex]; pi != nil {
-				es = plainEmits(pi, im, order)
+				es = plainEmits(pi, im, order, a.fine)
 				if _, exact := pi.sizes[[2]int{im.W, im.H}]; !exact {
 					a.wantPic(im) // drawn at the nearest size it has: made at this one next time
 				}
@@ -238,7 +243,7 @@ func (a *DrawAtlas) nearestAlpha(v uint8) uint8 {
 	return best
 }
 
-func plainEmits(pi *plainInfo, im DrawImage, order int) []*uiEmit {
+func plainEmits(pi *plainInfo, im DrawImage, order int, fine bool) []*uiEmit {
 	gs, ok := pi.sizes[[2]int{im.W, im.H}]
 	w, h := im.W, im.H
 	if !ok {
@@ -256,6 +261,9 @@ func plainEmits(pi *plainInfo, im DrawImage, order int) []*uiEmit {
 	}
 	x := im.X + (im.W-w)/2
 	y := im.Y + (im.H-h)/2
+	if !fine && (y%uiRow)%2 == 1 {
+		y-- // every band on the same even offset: the picture moves up a pixel, whole
+	}
 	if y < 0 {
 		return nil
 	}
