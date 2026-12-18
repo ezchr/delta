@@ -1979,10 +1979,27 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 			if s, ok := b.val(n, "$pressed_button_name").(string); ok {
 				pressed = s
 			}
+			if pressed == "" {
+				// A button that names its action in its own mappings (button_mappings: a
+				// "pressed" mapping to button.form_button_click), as packs' own buttons do.
+				if ms, ok := b.val(n, "button_mappings").([]any); ok {
+					for _, m := range ms {
+						if mm, ok := m.(map[string]any); ok {
+							if to, _ := mm["to_button_id"].(string); to != "" && (mm["mapping_type"] == "pressed" || pressed == "") {
+								pressed = to
+							}
+						}
+					}
+				}
+			}
+			coll := n.coll
+			if ci, ok := b.val(n, "collection_index").(float64); ok && ci >= 0 {
+				coll = int(ci) // a button placed for one entry of the collection by hand
+			}
 			h := DrawHit{X: round(n.x), Y: round(hy), W: round(n.w), H: round(hh), Button: -1}
 			switch {
-			case (pressed == "button.form_button_click" || pressed == "button.student_button") && n.coll >= 0:
-				h.Button = n.coll
+			case (pressed == "button.form_button_click" || pressed == "button.student_button") && coll >= 0:
+				h.Button = coll
 			case pressed == "button.submit_custom_form" && b.data.Custom != nil:
 				h.Button = HitSubmit
 			case pressed == "button.menu_exit" || pressed == "button.menu_cancel" || pressed == "button.menu_close":

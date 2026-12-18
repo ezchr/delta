@@ -63,6 +63,11 @@ type Input struct {
 	// PicWants are the packs' own pictures servers' forms named and sizes they were drawn at with
 	// no glyphs of their own ("texture|w|h", DrawAtlas.PicWants): made at those sizes.
 	PicWants []string
+	// CoarseOffsets puts the screens' pictures on every 2nd pixel of a line (one may sit a pixel
+	// higher than on Bedrock) so that half the fonts hold the picture sheets (the client keeps a
+	// copy of a sheet for every font that lists it). Not ready: pieces of some pictures go
+	// missing with it.
+	CoarseOffsets bool
 	// DrawScreens adds the fonts that draw the packs' own form screens (uidraw_pack.go).
 	DrawScreens bool
 	// GameUI is the game's own resource pack (its ui/ and textures/ui/ folders), which packs'

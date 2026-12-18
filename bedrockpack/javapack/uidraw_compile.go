@@ -136,6 +136,11 @@ func (a *DrawAtlas) emits(dl *DrawList, c *Compiled) []*uiEmit {
 	for order, op := range dl.Ops {
 		if op >= 0 {
 			im := dl.Images[op]
+			if !a.fine && im.Y > 0 && (im.Y%uiRow)%2 == 1 && (a.nine[im.Tex] != nil || a.plain[im.Tex] != nil) {
+				// On every 2nd pixel of its line (the sheets are in those fonts only): the whole
+				// picture moves, so its pieces stay together.
+				im.Y--
+			}
 			var es []*uiEmit
 			if ni := a.nine[im.Tex]; ni != nil {
 				es = a.nineEmits(ni, im, order)

@@ -475,7 +475,7 @@ func (b *builder) drawSidebar() {
 		return
 	}
 	b.res.SideMarkers = lib.sideMarkers()
-	sa := &SideAtlas{lib: lib, at: &DrawAtlas{lib: lib, nine: map[string]*nineInfo{}, plain: map[string]*plainInfo{}, bars: map[barKey]glyphRef{}}}
+	sa := &SideAtlas{lib: lib, at: &DrawAtlas{lib: lib, nine: map[string]*nineInfo{}, plain: map[string]*plainInfo{}, bars: map[barKey]glyphRef{}, fine: true}}
 	if b.in.GameUI != nil {
 		// The game's own sidebar, to leave the client's where a pack does not change it.
 		sa.game = gameSideLib(b.in.GameUI)

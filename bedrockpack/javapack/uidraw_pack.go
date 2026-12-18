@@ -56,6 +56,7 @@ type DrawAtlas struct {
 	wants       map[string]bool     // variants drawn screens wanted and did not have (Wants)
 	picWants    map[string]bool     // the packs' pictures likewise (PicWants)
 	bound       map[string]boundRef // pictures bindings pick from folders (uidraw_bound.go)
+	fine        bool                // pictures at every pixel (not Input.CoarseOffsets)
 	boundGroups []boundGroup
 	formIcons   map[string]rune
 	formIconAdv map[string]uint8
@@ -448,6 +449,7 @@ func (b *builder) drawScreens() {
 	at.icons = b.in.FormIcons
 	at.variants, at.have = b.iconVariants(), b.iconHave()
 	b.boundPictures(lib, boundDirs, at)
+	at.fine = !b.in.CoarseOffsets
 	at.formIcons, at.formIconAdv = b.res.FormIcons, b.iconAdv
 	b.writeUIFonts(ab, at)
 	b.res.Draw = at
@@ -645,7 +647,7 @@ func bandsOf(ni *nineInfo, h, phase int) []uiBand {
 // or text, at each size, and gives the sizes each picture was drawn at.
 func seenImageSizes(lib *uiLib) map[string]map[[2]int]bool {
 	seen := map[string]map[[2]int]bool{}
-	if len(lib.game) <= len(uiGameServerForm) {
+	if lib.gameSrc == nil && len(lib.game) <= len(uiGameServerForm) {
 		return seen // no game pack: the packs' own pictures are all made
 	}
 	add := func(dl *DrawList) {
@@ -1015,6 +1017,9 @@ func (b *builder) writeUIFonts(ab *atlasBuilder, at *DrawAtlas) {
 			ps = append(ps, provider{Type: "bitmap", File: f, Height: 8, Ascent: ascent(7 - dy), Chars: uiFontRows[i]})
 		}
 		for _, s := range sheets {
+			if !at.fine && (dy%uiRow)%2 == 1 {
+				break // no picture is drawn at this offset (DrawAtlas.fine)
+			}
 			if 7-dy > s.height {
 				continue // the client refuses an ascent over the height
 			}

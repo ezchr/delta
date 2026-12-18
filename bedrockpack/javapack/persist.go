@@ -48,6 +48,7 @@ type savedAtlas struct {
 	Variants              [][2]int
 	Have                  map[int][][2]int
 	Bound                 map[string]boundRef
+	Fine                  bool
 	BoundGroups           []boundGroup
 	FormIcons             map[string]rune
 	FormIconAdv           map[string]uint8
@@ -79,7 +80,7 @@ func saveAtlas(a *DrawAtlas) *savedAtlas {
 	for _, v := range a.variants {
 		s.Variants = append(s.Variants, [2]int{v.size, v.lift})
 	}
-	s.Bound, s.BoundGroups = a.bound, a.boundGroups
+	s.Bound, s.BoundGroups, s.Fine = a.bound, a.boundGroups, a.fine
 	if a.have != nil {
 		s.Have = map[int][][2]int{}
 		for i, vs := range a.have {
@@ -126,7 +127,7 @@ func loadAtlas(s *savedAtlas, libFn func() *uiLib) *DrawAtlas {
 	for _, v := range s.Variants {
 		a.variants = append(a.variants, iconVariant{v[0], v[1]})
 	}
-	a.bound, a.boundGroups = s.Bound, s.BoundGroups
+	a.bound, a.boundGroups, a.fine = s.Bound, s.BoundGroups, s.Fine
 	if s.Have != nil {
 		a.have = map[int]map[iconVariant]bool{}
 		for i, vs := range s.Have {

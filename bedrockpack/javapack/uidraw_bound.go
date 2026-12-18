@@ -63,6 +63,9 @@ func (b *builder) boundPictures(lib *uiLib, dirs map[string]map[[2]int]bool, at 
 				s = min(sz[0], sz[1])
 			}
 			if s >= 4 && s <= 64 {
+				// A short list of sizes: each one is a set of fonts, and every font holds its own
+				// copy of the sheets in the client's memory.
+				s = boundLadder(s)
 				sizes[s] = true
 				big = max(big, s)
 			}
@@ -169,8 +172,8 @@ func (a *DrawAtlas) boundEmit(im DrawImage, order int) *uiEmit {
 	fit := min(im.W, im.H)
 	size := gr.Sizes[0]
 	for _, s := range gr.Sizes {
-		if abs(s-fit) < abs(size-fit) {
-			size = s
+		if s <= fit || s == gr.Sizes[0] {
+			size = s // the biggest that fits the box
 		}
 	}
 	// The lift whose glyph top lands nearest the one that centres it.
@@ -185,4 +188,17 @@ func (a *DrawAtlas) boundEmit(im DrawImage, order int) *uiEmit {
 	adv := int(0.5+float64(ref.Adv-1)*float64(size)/float64(gr.Size)) + 1
 	return &uiEmit{x: im.X + (im.W-size)/2, row: line, bottom: line + 1, line: line, dy: -(size + lift - 11), h: size, order: order,
 		text: string(ref.R), advance: adv, color: 0xFFFFFF, font: boundFont(ref.Group, size, lift)}
+}
+
+// boundSizes are the sizes bound folder pictures are drawn at: a box gets the biggest that fits.
+var boundSizes = []int{12, 16, 24, 32, 48, 64}
+
+func boundLadder(s int) int {
+	out := boundSizes[0]
+	for _, l := range boundSizes {
+		if l <= s {
+			out = l
+		}
+	}
+	return out
 }
