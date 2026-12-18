@@ -585,7 +585,7 @@ const seenPic = "\x00button picture"
 const iconBoxKey = "\x00icon boxes"
 
 func addIconBoxes(seen map[string]map[[2]int]bool, dl *DrawList) {
-	scales := []float64{1, SmallScale(dl.W)}
+	scales := []float64{1, smallScaleFor(dl)}
 	for _, sc := range originalScales {
 		if fitsOriginal(dl, sc) || sc == originalScales[len(originalScales)-1] {
 			scales = append(scales, sc)

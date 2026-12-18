@@ -582,25 +582,29 @@ func (lib *uiLib) LayoutForm(d *DrawData) (dl *DrawList, ok bool) {
 		}
 		return dl, ok
 	}
-	if !ok || !d.Small || dl.W <= SmallWidth {
+	if !ok || !d.Small || dl.W <= SmallWidth && dl.H <= SmallHeight {
 		return dl, ok
 	}
-	if sdl, sok := lib.layoutAt(d, SmallScale(dl.W)); sok {
+	if sdl, sok := lib.layoutAt(d, smallScaleFor(dl)); sok {
 		return sdl, true
 	}
 	return dl, ok
 }
 
-// SmallWidth is how wide the small layout makes a screen: it fits a Java window at GUI scale 2
-// on a usual window, where a wider screen's lines wrap and tear.
-const SmallWidth = 400
-
-// OriginalWidth and OriginalHeight are what the original size fits, in GUI pixels: a 1920 x
-// 1080 Java window at GUI scale 3 is 640 x 360, and a dialog's title, margins and button take
-// about 100 of the height. Players at Java's automatic scale (4) use the small size.
+// SmallWidth and SmallHeight are what the small layout fits, in GUI pixels: the dialog's room in
+// the smallest usual Java window, a 2560 x 1440 one at the automatic GUI scale (6, 426 x 240), less
+// the dialog's title above and button below (about 105).
 const (
-	OriginalWidth  = 625
-	OriginalHeight = 250
+	SmallWidth  = 410
+	SmallHeight = 135
+)
+
+// OriginalWidth and OriginalHeight are what the original size fits, in GUI pixels: the dialog's
+// room in a 1920 x 1080 Java window at GUI scale 3 (640 x 360, less the title above and the
+// button below, about 105). Smaller windows or bigger GUI scales use the small size.
+const (
+	OriginalWidth  = 630
+	OriginalHeight = 255
 )
 
 // fitsOriginal reports whether a screen laid out at scale 1 fits the original size at sc.
@@ -622,6 +626,17 @@ var bigScales = []float64{1.5, 1.25}
 var smallScales = []float64{0.5, 0.6, 0.7, 0.8, 0.9}
 
 // SmallScale is the biggest step that brings a screen w wide to SmallWidth or under.
+// smallScaleFor is the biggest step that brings a screen laid out at scale 1 inside SmallWidth x
+// SmallHeight.
+func smallScaleFor(dl *DrawList) float64 {
+	for i := len(smallScales) - 1; i >= 0; i-- {
+		if float64(dl.W)*smallScales[i] <= SmallWidth && float64(dl.H)*smallScales[i] <= SmallHeight {
+			return smallScales[i]
+		}
+	}
+	return smallScales[0]
+}
+
 func SmallScale(w int) float64 {
 	for i := len(smallScales) - 1; i >= 0; i-- {
 		if float64(w)*smallScales[i] <= SmallWidth {
