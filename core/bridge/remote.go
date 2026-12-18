@@ -76,6 +76,9 @@ func (p *Player) dialRemote(target string) (*Remote, error) {
 			case <-ctx.Done():
 				return
 			case now := <-t.C:
+				if packReads.Load() > 0 {
+					last.Store(now.UnixNano()) // reading the server's packs from disk is progress
+				}
 				if now.UnixNano()-last.Load() > int64(dialTimeout) {
 					cancel()
 					return

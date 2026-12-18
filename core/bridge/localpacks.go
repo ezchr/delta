@@ -198,8 +198,9 @@ func prewarmPacks() {
 		var n atomic.Int32
 		var wg sync.WaitGroup
 		sem := make(chan struct{}, 4) // a few at a time: the server is starting too
+		used := worldPackIDs(c.root)
 		for k, p := range c.paths {
-			if !strings.HasPrefix(p, worlds) {
+			if !strings.HasPrefix(p, worlds) && !used[k] {
 				continue
 			}
 			id, ver, _ := strings.Cut(k, "_")
@@ -239,6 +240,8 @@ func (c *localPackCache) Load(ctx context.Context, key minecraft.ResourcePackCac
 	}
 	c.mu.Unlock()
 	if !reading {
+		packReads.Add(1)
+		defer packReads.Add(-1)
 		l.pk, l.err = resource.ReadPath(p)
 		if l.err != nil {
 			if st, serr := os.Stat(p); serr == nil && st.IsDir() {
@@ -263,4 +266,34 @@ func (c *localPackCache) Load(ctx context.Context, key minecraft.ResourcePackCac
 
 func (c *localPackCache) Store(ctx context.Context, key minecraft.ResourcePackCacheKey, pack *resource.Pack) error {
 	return c.dir.Store(ctx, key, pack)
+}
+
+// packReads is how many server packs are being read from disk: a join waiting on one is not
+// idle (remote.go's time limit).
+var packReads atomic.Int32
+
+// worldPackIDs are the resource packs the server's worlds use (worlds/*/world_resource_packs.json),
+// as "uuid_version": the packs in the server's resource_packs folder that its clients are sent.
+func worldPackIDs(root string) map[string]bool {
+	used := map[string]bool{}
+	worlds, _ := os.ReadDir(filepath.Join(root, "worlds"))
+	for _, w := range worlds {
+		b, err := os.ReadFile(filepath.Join(root, "worlds", w.Name(), "world_resource_packs.json"))
+		if err != nil {
+			continue
+		}
+		var list []struct {
+			ID      string `json:"pack_id"`
+			Version []int  `json:"version"`
+		}
+		if json.Unmarshal(stripJSONComments(b), &list) != nil {
+			continue
+		}
+		for _, e := range list {
+			if len(e.Version) == 3 {
+				used[strings.ToLower(e.ID)+"_"+itoa(e.Version[0])+"."+itoa(e.Version[1])+"."+itoa(e.Version[2])] = true
+			}
+		}
+	}
+	return used
 }
