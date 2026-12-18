@@ -534,11 +534,12 @@ func seenImageSizes(lib *uiLib) map[string]map[[2]int]bool {
 			return
 		}
 		addIconBoxes(seen, dl)
+		scales := shownScales(dl)
 		for _, im := range dl.Images {
 			if seen[im.Tex] == nil {
 				seen[im.Tex] = map[[2]int]bool{}
 			}
-			for _, f := range append(append([]float64{1}, smallScales...), bigScales...) {
+			for _, f := range scales {
 				seen[im.Tex][[2]int{scaledDim(im.W, f), scaledDim(im.H, f)}] = true
 			}
 		}
@@ -608,7 +609,9 @@ const seenPic = "\x00button picture"
 // blocks, a button's picture) are drawn in at the scales the menu sizes take for that screen.
 const iconBoxKey = "\x00icon boxes"
 
-func addIconBoxes(seen map[string]map[[2]int]bool, dl *DrawList) {
+// shownScales are the scales a screen laid out as dl is shown at: 1, the small size's and the
+// original size's (a screen's pictures are made at those, not at every scale there is).
+func shownScales(dl *DrawList) []float64 {
 	scales := []float64{1, smallScaleFor(dl)}
 	for _, sc := range originalScales {
 		if fitsOriginal(dl, sc) || sc == originalScales[len(originalScales)-1] {
@@ -616,6 +619,11 @@ func addIconBoxes(seen map[string]map[[2]int]bool, dl *DrawList) {
 			break
 		}
 	}
+	return scales
+}
+
+func addIconBoxes(seen map[string]map[[2]int]bool, dl *DrawList) {
+	scales := shownScales(dl)
 	for _, im := range dl.Images {
 		if im.Tex != seenPic && !dynamicTexture(im.Tex) {
 			continue

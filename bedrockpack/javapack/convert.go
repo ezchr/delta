@@ -212,6 +212,7 @@ type builder struct {
 	seen     map[string]map[[2]int]bool
 	rcs      map[string]json.RawMessage   // render controllers by name (vanillashapes.go)
 	have     map[int]map[iconVariant]bool // iconHave
+	texSame  map[string]texInfo           // textureAt's pictures by their bytes
 	iconAdv  map[string]uint8             // advances of the icon font's glyphs, by texture
 	in       *Input
 	files    map[string][]byte
@@ -571,11 +572,22 @@ func (b *builder) textureAt(dir, root, p string) (texInfo, bool) {
 	if err != nil {
 		return texInfo{}, false
 	}
+	// The same picture under another name is that one: one copy in the client's atlas.
+	sum := sha1.Sum(png)
+	same := dir + "|" + string(sum[:])
+	if t, ok := b.texSame[same]; ok {
+		b.texDone[key] = t
+		return t, true
+	}
 	name := strings.TrimPrefix(strings.ToLower(p), "textures/")
 	safe := b.safeName("tex/"+dir, name)
 	b.smallLater("assets/"+Namespace+"/textures/"+dir+"/"+safe+".png", png)
 	t := texInfo{id: Namespace + ":" + dir + "/" + safe, size: size}
 	b.texDone[key] = t
+	if b.texSame == nil {
+		b.texSame = map[string]texInfo{}
+	}
+	b.texSame[same] = t
 	return t, true
 }
 

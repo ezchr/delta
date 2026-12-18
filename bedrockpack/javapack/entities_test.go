@@ -313,7 +313,7 @@ func hurtPack(t *testing.T) *Source {
 		"animations/t.json": []byte(`{"animations":{"animation.t.spin":{"loop":true,"bones":{"body":{
 			"rotation":[0,"query.life_time*90",0]}}}}}`),
 		"textures/entity/red.png":  pngOf(t, 16, 16),
-		"textures/entity/blue.png": pngOf(t, 16, 16),
+		"textures/entity/blue.png": pngLit(t, 16, 16), // another picture: the same one would be shared
 	})
 	src, err := ReadSource(bytes.NewReader(z), int64(len(z)), "a", "1.0.0", "")
 	if err != nil {
@@ -357,4 +357,15 @@ func TestHandmadeFilesWin(t *testing.T) {
 	if !bytes.Equal(files[item], own) || files["assets/pack/models/own.json"] == nil {
 		t.Fatalf("the converted file won: %s", files[item])
 	}
+}
+
+// pngLit is a w x h PNG with its first pixel opaque (another picture than pngOf's).
+func pngLit(t *testing.T, w, h int) []byte {
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	img.Pix[3] = 255
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
 }

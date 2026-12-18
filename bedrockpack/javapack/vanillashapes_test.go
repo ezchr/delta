@@ -12,6 +12,10 @@ import (
 func TestVanillaShapes(t *testing.T) {
 	var tex bytes.Buffer
 	_ = png.Encode(&tex, image.NewNRGBA(image.Rect(0, 0, 64, 64)))
+	var otherTex bytes.Buffer // another picture: the same one would be shared
+	other := image.NewNRGBA(image.Rect(0, 0, 64, 64))
+	other.Pix[3] = 255
+	_ = png.Encode(&otherTex, other)
 	entity := func(id, geo, textures, rc string) []byte {
 		return []byte(`{"format_version": "1.10.0", "minecraft:client_entity": {"description": {"identifier": "` + id + `",
 			"textures": {` + textures + `}, "geometry": {"default": "` + geo + `"}, "render_controllers": [` + rc + `]}}}`)
@@ -19,7 +23,7 @@ func TestVanillaShapes(t *testing.T) {
 	res, files := convertFiles(t, map[string][]byte{
 		"manifest.json":               []byte(`{"header": {"name": "Shapes", "uuid": "a"}}`),
 		"textures/entity/skins/a.png": tex.Bytes(),
-		"textures/entity/skins/b.png": tex.Bytes(),
+		"textures/entity/skins/b.png": otherTex.Bytes(),
 		"textures/entity/guild.png":   tex.Bytes(),
 		"entity/nurse.entity.json":    entity("t:nurse", "geometry.villager_v2", `"default": "textures/entity/villager2/villager"`, `"controller.render.default"`),
 		"entity/guild.entity.json":    entity("t:guild", "geometry.villager.v1.8", `"default": "textures/entity/guild"`, `"controller.render.default"`),
