@@ -49,6 +49,9 @@ import (
 // no geometry data (the client takes the named vanilla geometry from its own resources), the
 // game version as the geometry engine version. ClientData.TrustedSkin is ignored by BDS.
 
+// skinGeometryNull is JSON null, base64: skin geometry data that BDS reads as none.
+var skinGeometryNull = base64.StdEncoding.EncodeToString([]byte("null"))
+
 //go:embed skinassets
 var skinAssets embed.FS
 
@@ -88,7 +91,10 @@ func (s *bedrockSkin) apply(cd *login.ClientData) {
 	cd.SkinData = base64.StdEncoding.EncodeToString(s.rgba)
 	cd.SkinImageWidth, cd.SkinImageHeight = 64, 64
 	cd.SkinResourcePatch = base64.StdEncoding.EncodeToString([]byte(`{"geometry":{"default":"` + geo + `"}}`))
-	cd.SkinGeometry = "" // no geometry data: BDS trusts the skin (see above)
+	// No geometry data, so BDS trusts the skin (see above). It is sent as JSON null: an empty
+	// field is filled by the dialer with gophertunnel's own geometry JSON, which BDS does not
+	// trust, and Bedrock players then saw a default skin in place of the Java player's.
+	cd.SkinGeometry = skinGeometryNull
 	cd.SkinGeometryVersion = base64.StdEncoding.EncodeToString([]byte(protocol.CurrentVersion))
 	cd.SkinColour = s.colour
 	cd.TrustedSkin = true

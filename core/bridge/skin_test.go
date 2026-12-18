@@ -166,7 +166,7 @@ func checkTrustedSkin(t *testing.T, cd login.ClientData, geo, arms string) {
 	if err := cd.Validate(); err != nil {
 		t.Errorf("client data not valid: %v", err)
 	}
-	if !cd.PremiumSkin || cd.PersonaSkin || cd.SkinGeometry != "" {
+	if !cd.PremiumSkin || cd.PersonaSkin || cd.SkinGeometry != skinGeometryNull {
 		t.Errorf("premium %v persona %v geometry %q: BDS would not trust the skin", cd.PremiumSkin, cd.PersonaSkin, cd.SkinGeometry)
 	}
 	patch, _ := base64.StdEncoding.DecodeString(cd.SkinResourcePatch)
