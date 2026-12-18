@@ -8,14 +8,18 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"delta/core/internal/blocks"
+
+	"github.com/ezchr/go-mcjava/latest"
 
 	"github.com/sandertv/gophertunnel/minecraft"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -49,18 +53,46 @@ type Remote struct {
 	offhandSent bool
 }
 
-// dialTimeout is how long connecting to the server may take. A server with big add-ons (Cobblemon)
-// sends tens of MB of item, block and recipe data during the login; over NetherNet on Windows BDS
-// that alone has taken close to 25s, so the limit leaves plenty of room.
+// dialTimeout is how long a join may go without a packet from the server. A join that keeps
+// receiving data (a big pack downloading) is not cut off, however long it takes.
 const dialTimeout = 90 * time.Second
 
 // dialRemote connects to target (host:port, tcp:host:port) and spawns. It does not touch the
 // player's state and must be called without p.mu.
 func (p *Player) dialRemote(target string) (*Remote, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), dialTimeout)
+	// The limit is for a server that stops answering: while data flows (a big pack downloading)
+	// it keeps moving, so a join takes as long as the server's data needs.
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	start := time.Now()
-	conn, err := p.dial(ctx, target)
+	var last, got atomic.Int64
+	last.Store(start.UnixNano())
+	go func() {
+		t := time.NewTicker(time.Second)
+		defer t.Stop()
+		shown := int64(0)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case now := <-t.C:
+				if now.UnixNano()-last.Load() > int64(dialTimeout) {
+					cancel()
+					return
+				}
+				if mb := got.Load() >> 20; mb >= 8 && mb != shown && now.Sub(start) > 5*time.Second {
+					shown = mb
+					w := p.pk()
+					writeText(w, fmt.Sprintf("§7Loading the server's data: %d MB", mb))
+					p.send(latest.ClientboundPlaySetActionBarText, w)
+				}
+			}
+		}
+	}()
+	conn, err := p.dialWatched(ctx, target, func(n int) {
+		last.Store(time.Now().UnixNano())
+		got.Add(int64(n))
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -76,6 +108,11 @@ func (p *Player) dialRemote(target string) (*Remote, error) {
 	}
 	r := &Remote{p: p, conn: conn, log: p.log.With("target", target), target: target, gd: gd, pal: pal,
 		done: make(chan struct{}), ended: make(chan struct{})}
+	if len(conn.ResourcePacks()) > 0 {
+		w := p.pk()
+		writeText(w, "§7Converting the server's packs for Java...")
+		p.send(latest.ClientboundPlaySetActionBarText, w)
+	}
 	r.jpack = p.javaPackFor(conn, gd, pal) // packs.go: before the palette is used
 	if pal.Custom > 0 || pal.Unmapped > 0 {
 		r.log.Info("blocks without a Java equivalent", "custom", pal.Custom, "customShownAs", blocks.CustomStandIn,
@@ -88,6 +125,11 @@ func (p *Player) dialRemote(target string) (*Remote, error) {
 
 // dial makes the Bedrock connection: logged in with the identity provider's login, spawned.
 func (p *Player) dial(ctx context.Context, target string) (*minecraft.Conn, error) {
+	return p.dialWatched(ctx, target, nil)
+}
+
+// dialWatched is dial with seen called with the size of every packet of the login.
+func (p *Player) dialWatched(ctx context.Context, target string, seen func(int)) (*minecraft.Conn, error) {
 	d := minecraft.Dialer{
 		ErrorLog: p.log.With("conn", target),
 		// Resource packs are converted for the Java client (packs.go; off by default).
@@ -95,6 +137,9 @@ func (p *Player) dial(ctx context.Context, target string) (*minecraft.Conn, erro
 		ResourcePackCache:    packCache(),
 		// Vanilla BDS sends batches of more than the 16 MB default (crafting data, creative items).
 		MaxDecompressedLen: 256 << 20,
+	}
+	if seen != nil {
+		d.PacketFunc = func(_ packet.Header, payload []byte, _, _ net.Addr) { seen(len(payload)) }
 	}
 	lg := p.login
 	if lg == nil {

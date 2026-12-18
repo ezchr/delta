@@ -39,6 +39,7 @@ var (
 	bedrock  = flag.String("bedrock", "127.0.0.1:19140", "the Bedrock server's address")
 	javaAddr = flag.String("java", "127.0.0.1:25570", "Delta's Java listener")
 	dataDir  = flag.String("data", "formlab-data", "Delta's data folder")
+	srvDir   = flag.String("server-dir", "", "with -target: the server's folder, whose packs are read from disk instead of downloaded")
 	target   = flag.String("target", "", "an existing Bedrock server (host:port) to put Delta in front of, instead of formlab's own")
 )
 
@@ -82,6 +83,9 @@ func main() {
 	os.MkdirAll(*dataDir, 0o755)
 	cfg := service.Config{Mode: "bridge", Listen: *javaAddr, DataDir: *dataDir, MOTD: "formlab",
 		Options: map[string]string{"account_mode": "offline"}}
+	if *srvDir != "" {
+		cfg.Options["bds_dir"] = *srvDir
+	}
 	svc, err := service.StartBridge(cfg, logs, service.Overrides{
 		Route: func(string, net.Addr) (string, string, error) { return *bedrock, "formlab", nil },
 	})
