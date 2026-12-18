@@ -592,12 +592,15 @@ func (lib *uiLib) LayoutForm(d *DrawData) (dl *DrawList, ok bool) {
 	return dl, ok
 }
 
-// SmallWidth is how wide the small layout makes a screen, in GUI pixels. Its height is not
-// limited: at smaller steps the small font's lines run into each other.
-const SmallWidth = 400
-
-// SmallHeight leaves the small layout's height free.
-const SmallHeight = 1 << 20
+// SmallWidth and SmallHeight are the room the small layout fits a screen in, GUI pixels: a
+// 768-pixel-high window at GUI scale 3 has about 150 under the dialog's title and above its
+// button. Below smallMinScale the small font's lines run into each other, so a screen that
+// would need less stays at that scale and scrolls.
+const (
+	SmallWidth    = 400
+	SmallHeight   = 150
+	smallMinScale = 0.7
+)
 
 // OriginalWidth and OriginalHeight are what the original size fits, in GUI pixels: the dialog's
 // room in a 1920 x 1080 Java window at GUI scale 3 (640 x 360, less the title above and the
@@ -629,12 +632,22 @@ var smallScales = []float64{0.5, 0.6, 0.7, 0.8, 0.9}
 // smallScaleFor is the biggest step that brings a screen laid out at scale 1 inside SmallWidth x
 // SmallHeight.
 func smallScaleFor(dl *DrawList) float64 {
+	low := smallScales[0]
 	for i := len(smallScales) - 1; i >= 0; i-- {
-		if float64(dl.W)*smallScales[i] <= SmallWidth && float64(dl.H)*smallScales[i] <= SmallHeight {
-			return smallScales[i]
+		sc := smallScales[i]
+		if sc < smallMinScale {
+			continue
+		}
+		low = sc
+		if float64(dl.W)*sc <= SmallWidth && float64(dl.H)*sc <= SmallHeight {
+			return sc
 		}
 	}
-	return smallScales[0]
+	// Too big for the room at the smallest readable scale: the widest that fits across, if any.
+	if w := SmallScale(dl.W); w < low {
+		return w
+	}
+	return low
 }
 
 func SmallScale(w int) float64 {

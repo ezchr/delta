@@ -1155,8 +1155,8 @@ func (p *Player) ambientSound(e *entity, m *mobSound) {
 
 // inWater reports whether the block at a Java position is water.
 func (p *Player) inWater(pos mgl64.Vec3) bool {
-	if p.world == nil {
-		return false
+	if p.world == nil || p.rem == nil {
+		return false // no server (joining, or between two)
 	}
 	i, ok := p.world.Block(blockPosOf(pos.Add(mgl64.Vec3{0, 0.3, 0})))
 	return ok && p.rem.pal.IsWater(i)
