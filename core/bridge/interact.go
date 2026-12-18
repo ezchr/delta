@@ -137,11 +137,27 @@ func init() {
 			return r.Err
 		}
 		pos := protocol.BlockPos{int32(x), int32(y), int32(z)}
-		if hand != 0 || face < 0 || face > 5 {
-			p.awaitAck(seq) // Bedrock has no off-hand use
+		if face < 0 || face > 5 {
+			p.awaitAck(seq)
 			return nil
 		}
 		side := cube.Pos{x, y, z}.Side(cube.Face(face))
+		if hand != 0 {
+			// Bedrock has no off-hand use: a server refuses an item used from the off hand (the
+			// block a Java player places from it came back). So the off-hand item goes to the main
+			// hand for the click and back after, as the player could do by hand.
+			o := p.win.auth[slotKey{protocol.ContainerOffhand, 0}]
+			if o.Stack.Count == 0 {
+				p.awaitAck(seq)
+				return nil
+			}
+			p.win.closeStrayInventory()
+			p.playerAction(swapHands, pos, int32(face))
+			p.useItemOn(pos, int32(face), mgl32.Vec3{cx, cy, cz})
+			p.playerAction(swapHands, pos, int32(face))
+			p.awaitAck(seq, pos, protocol.BlockPos{int32(side[0]), int32(side[1]), int32(side[2])})
+			return nil
+		}
 		p.win.closeStrayInventory()
 		if want := liquidTarget(p.itemName(p.HeldItem().Stack.NetworkID)); want != "" {
 			hit := mgl64.Vec3{float64(x) + float64(cx), float64(y) + float64(cy), float64(z) + float64(cz)}
