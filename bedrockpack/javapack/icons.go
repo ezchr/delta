@@ -54,6 +54,19 @@ func gameFont(i int) (font string, c rune) {
 	return Namespace + ":game" + strconv.Itoa(i/gameFontSize), 0xE000 + rune(i%gameFontSize)
 }
 
+// iconSizes are the heights the client's own textures are drawn at on drawn screens (fonts of
+// their own each, gameFontAt): a screen's picture of an item takes the biggest that fits it.
+var iconSizes = []int{iconCell, 24, 32, 48}
+
+// gameFontAt is gameFont at a height of iconSizes.
+func gameFontAt(i, size int) (font string, c rune) {
+	font, c = gameFont(i)
+	if size != iconCell {
+		font += "s" + strconv.Itoa(size)
+	}
+	return font, c
+}
+
 // newJava are the textures of javaTextureNames (Java 26.3) that a 26.2 client does not have: no
 // glyph, a font that names one is dropped whole by that client.
 var newJava = sync.OnceValue(func() map[string]bool {
@@ -409,6 +422,13 @@ func (b *builder) formIcons() {
 		font, c := gameFont(i)
 		game[font] = append(game[font], provider{Type: "bitmap", File: "minecraft:" + f + ".png", Height: iconCell, Ascent: iconAscent,
 			Chars: []string{string(c)}})
+	}
+	for _, size := range iconSizes[1:] {
+		for i, f := range vanillaIconFiles() {
+			font, c := gameFontAt(i, size)
+			game[font] = append(game[font], provider{Type: "bitmap", File: "minecraft:" + f + ".png", Height: size, Ascent: size - iconCell + iconAscent,
+				Chars: []string{string(c)}})
+		}
 	}
 	for font, providers := range game {
 		fontFile(font, providers)

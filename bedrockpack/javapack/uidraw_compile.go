@@ -2,6 +2,7 @@ package javapack
 
 import (
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -49,7 +50,7 @@ type uiEmit struct {
 	shadow             bool
 	small              int // text size: textSmall is a font delta:us*, textLarge delta:ul*
 	minDY              int
-	h                  int // pixels high (0: a line)
+	h                  int  // pixels high (0: a line)
 	uni                bool // unifont symbols: the client may give them other widths
 	// font: a glyph of a font of its own (a game icon), drawn where its font puts it.
 	font string
@@ -347,16 +348,28 @@ func (a *DrawAtlas) iconEmit(im DrawImage, order int) *uiEmit {
 	if !ok {
 		return nil
 	}
-	top := im.Y + (im.H-16)/2
-	line := (top + 5 + uiRow/2) / uiRow
-	if line < 0 {
-		line = 0
-	}
 	adv, ok := gameIconAdvances()[font+string(c)]
 	if !ok {
 		return nil
 	}
-	return &uiEmit{x: im.X + (im.W-16)/2, row: line, bottom: line + 1, line: line, dy: -5, h: 16, order: order, text: string(c), advance: int(adv),
+	// The biggest height there is that fits the picture: the client's texture scaled to it.
+	size := iconCell
+	for _, s := range iconSizes {
+		if s <= min(im.W, im.H) {
+			size = s
+		}
+	}
+	if size != iconCell {
+		font += "s" + strconv.Itoa(size)
+		adv = uint8((int(adv)-1)*size/iconCell + 1)
+	}
+	top := im.Y + (im.H-size)/2
+	lift := size - iconCell + 5 // how far above its line's top the glyph's top is
+	line := (top + lift + uiRow/2) / uiRow
+	if line < 0 {
+		line = 0
+	}
+	return &uiEmit{x: im.X + (im.W-size)/2, row: line, bottom: line + 1, line: line, dy: -lift, h: size, order: order, text: string(c), advance: int(adv),
 		color: 0xFFFFFF, font: font}
 }
 

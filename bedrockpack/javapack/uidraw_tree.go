@@ -1812,10 +1812,14 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 		c := n.clip
 		return y >= c[1]-0.5 && y+h <= c[1]+c[3]+0.5
 	}
-	if n.clip != nil && !b.data.seenAll && (n.typ == "button" || n.typ == "jk_toggle") && n.h > 0 && n.h <= n.clip[3]+0.5 && !inClip(n.y, n.h) {
-		// A button the scrolling panel cuts: left out whole, its texts with it (the client
-		// cuts its pixels; glyphs can only be all or nothing).
-		return
+	// cut is the part of the control the scrolling panel shows (y, h), when it cuts it.
+	cut := func(y, h float64) (float64, float64, bool) {
+		if n.clip == nil || b.data.seenAll {
+			return y, h, true
+		}
+		c := n.clip
+		y0, y1 := math.Max(y, c[1]), math.Min(y+h, c[1]+c[3])
+		return y0, y1 - y0, y1-y0 >= 2
 	}
 	switch n.typ {
 	case "image":
@@ -1828,8 +1832,19 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 				tex = t
 			}
 			tex = strings.ToLower(strings.TrimSuffix(strings.TrimSuffix(tex, ".png"), ".tga"))
-			if tex == "" || tex == "loading" || n.w < 1 || n.h < 1 || !inClip(n.y, n.h) {
+			if tex == "" || tex == "loading" || n.w < 1 || n.h < 1 {
 				return
+			}
+			y, h := n.y, n.h
+			if !inClip(n.y, n.h) {
+				// The client cuts a picture the scrolling panel cuts: a nine-slice (a row's
+				// frame) is drawn as far as it shows; other pictures only whole.
+				t := b.lib.textures[tex]
+				cy, ch, ok := cut(n.y, n.h)
+				if t == nil || !t.isNine || !ok {
+					return
+				}
+				y, h = cy, ch
 			}
 			if b.lib.textures[tex] == nil && tex != strings.ToLower(seenPic) {
 				if !strings.HasPrefix(tex, "textures/items/") && !strings.HasPrefix(tex, "textures/blocks/") {
@@ -1854,7 +1869,7 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 					return
 				}
 			}
-			out.Images = append(out.Images, DrawImage{Tex: tex, X: round(n.x), Y: round(n.y), W: round(n.w), H: round(n.h), Tint: tint})
+			out.Images = append(out.Images, DrawImage{Tex: tex, X: round(n.x), Y: round(y), W: round(n.w), H: round(h), Tint: tint})
 			*acc = append(*acc, uiDraw{layer, len(*acc), len(out.Images) - 1})
 			return
 		}()
@@ -1903,12 +1918,12 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 			}
 		}
 	case "button":
-		if inClip(n.y, n.h) {
+		if hy, hh, ok := cut(n.y, n.h); ok {
 			pressed, _ := n.vars["$pressed_button_name"].(string)
 			if s, ok := b.val(n, "$pressed_button_name").(string); ok {
 				pressed = s
 			}
-			h := DrawHit{X: round(n.x), Y: round(n.y), W: round(n.w), H: round(n.h), Button: -1}
+			h := DrawHit{X: round(n.x), Y: round(hy), W: round(n.w), H: round(hh), Button: -1}
 			switch {
 			case (pressed == "button.form_button_click" || pressed == "button.student_button") && n.coll >= 0:
 				h.Button = n.coll
