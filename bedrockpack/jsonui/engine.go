@@ -103,19 +103,77 @@ type grid struct {
 }
 
 type scope struct {
+	// base are the global variables, shared by every scope of a screen and never written; vars
+	// what controls set on top of them.
+	base map[string]any
 	vars map[string]any
 	dflt map[string]bool
+	// own: vars and dflt are this scope's alone. A copy shares its parent's until either writes.
+	own bool
 }
 
 func (s *scope) copy() *scope {
-	n := &scope{vars: make(map[string]any, len(s.vars)+4), dflt: make(map[string]bool, len(s.dflt))}
-	for k, v := range s.vars {
-		n.vars[k] = v
+	s.own = false
+	return &scope{base: s.base, vars: s.vars, dflt: s.dflt}
+}
+
+func (s *scope) get(k string) (any, bool) {
+	if v, ok := s.vars[k]; ok {
+		return v, true
 	}
+	v, ok := s.base[k]
+	return v, ok
+}
+
+func (s *scope) val(k string) any { v, _ := s.get(k); return v }
+
+func (s *scope) mut() {
+	if s.own {
+		return
+	}
+	v := make(map[string]any, len(s.vars)+4)
+	for k, x := range s.vars {
+		v[k] = x
+	}
+	d := make(map[string]bool, len(s.dflt))
 	for k := range s.dflt {
-		n.dflt[k] = true
+		d[k] = true
 	}
-	return n
+	s.vars, s.dflt, s.own = v, d, true
+}
+
+// set sets a variable; dflt says it is a default (one a later setting may replace).
+func (s *scope) set(n string, v any, dflt bool) {
+	s.mut()
+	s.vars[n] = v
+	if dflt {
+		s.dflt[n] = true
+	} else {
+		delete(s.dflt, n)
+	}
+}
+
+// Var is a variable of the control's scope.
+func (c *Control) Var(k string) any {
+	if c.scope == nil {
+		return nil
+	}
+	return c.scope.val(k)
+}
+
+// Scope is the control's variables, globals included (a map made on first use).
+func (c *Control) Scope() map[string]any {
+	if c.flatScope == nil && c.scope != nil {
+		m := make(map[string]any, len(c.scope.base)+len(c.scope.vars))
+		for k, v := range c.scope.base {
+			m[k] = v
+		}
+		for k, v := range c.scope.vars {
+			m[k] = v
+		}
+		c.flatScope = m
+	}
+	return c.flatScope
 }
 
 // Control is one control of a screen.
@@ -143,7 +201,7 @@ type Control struct {
 	Rect        [4]float64 // x, y, w, h in UI units
 	listeners   map[string][]listener
 	CreatedIn   int
-	Scope       map[string]any
+	flatScope   map[string]any
 	scope       *scope
 	NS          string
 	initVisible bool
@@ -332,13 +390,14 @@ func (s *Screen) Build(ref string) error {
 		return fmt.Errorf("no element %s", ref)
 	}
 	ns, name, _ := strings.Cut(ref, ".")
-	sc := &scope{vars: map[string]any{}, dflt: map[string]bool{}}
+	base := make(map[string]any, len(PlatformVars)+len(s.Defs.GlobalVars))
 	for k, v := range PlatformVars {
-		sc.vars[k] = v
+		base[k] = v
 	}
 	for k, v := range s.Defs.GlobalVars {
-		sc.vars[k] = v
+		base[k] = v
 	}
+	sc := &scope{base: base, vars: map[string]any{}, dflt: map[string]bool{}, own: true}
 	s.Root = s.create(name, props, nil, sc, ns, false, nil, ref)
 	if s.Root == nil {
 		return fmt.Errorf("%s is ignored", ref)
@@ -354,14 +413,14 @@ func subst(v any, sc *scope) any {
 	case string:
 		if strings.HasPrefix(t, "$") {
 			key, _, _ := strings.Cut(t, "|")
-			if r, ok := sc.vars[key]; ok {
+			if r, ok := sc.get(key); ok {
 				return r
 			}
 			return t
 		}
 		if strings.Contains(t, "$") {
 			return reVar.ReplaceAllStringFunc(t, func(k string) string {
-				if r, ok := sc.vars[k]; ok {
+				if r, ok := sc.get(k); ok {
 					return Text(r)
 				}
 				return k
@@ -402,7 +461,7 @@ func varExpr(v any, sc *scope) any {
 	if reExprish.MatchString(st) {
 		return Eval(st, func(n string) any {
 			if strings.HasPrefix(n, "$") {
-				return sc.vars[n]
+				return sc.val(n)
 			}
 			return nil
 		})
@@ -435,16 +494,14 @@ func (s *Screen) create(name string, props map[string]any, parent *Control, ps *
 		if strings.HasSuffix(k, "|default") {
 			defaults[n] = v
 		} else {
-			sc.vars[n] = subst(v, ps)
-			delete(sc.dflt, n)
+			sc.set(n, subst(v, ps), false)
 		}
 	}
 	for _, n := range sortedKeys(defaults) {
 		_, inProps := props[n]
-		_, inParent := ps.vars[n]
+		_, inParent := ps.get(n)
 		if !inProps && (!inParent || ps.dflt[n]) {
-			sc.vars[n] = subst(defaults[n], sc)
-			sc.dflt[n] = true
+			sc.set(n, subst(defaults[n], sc), true)
 		}
 	}
 	if vl, ok := props["variables"].([]any); ok {
@@ -470,13 +527,11 @@ func (s *Screen) create(name string, props map[string]any, parent *Control, ps *
 					continue
 				}
 				n, _, _ := strings.Cut(k, "|")
-				_, inScope := sc.vars[n]
+				_, inScope := sc.get(n)
 				if !strings.HasSuffix(k, "|default") {
-					sc.vars[n] = subst(ent[k], sc)
-					delete(sc.dflt, n)
+					sc.set(n, subst(ent[k], sc), false)
 				} else if !inScope || sc.dflt[n] {
-					sc.vars[n] = subst(ent[k], sc)
-					sc.dflt[n] = true
+					sc.set(n, subst(ent[k], sc), true)
 				}
 			}
 		}
@@ -498,7 +553,7 @@ func (s *Screen) create(name string, props map[string]any, parent *Control, ps *
 	}
 	s.ids++
 	c := &Control{ID: s.ids, Name: name, Type: ctype, Props: p, Parent: parent, Bag: map[string]any{},
-		Visible: true, EffVisible: true, Alpha: 1, ItemIndex: -1, CreatedIn: s.frame, Scope: sc.vars, NS: ns,
+		Visible: true, EffVisible: true, Alpha: 1, ItemIndex: -1, CreatedIn: s.frame, NS: ns,
 		IsTemplate: template, Ref: ref}
 	c.scope = sc
 	rv, isStr := props["visible"].(string)
@@ -590,7 +645,7 @@ func (s *Screen) create(name string, props map[string]any, parent *Control, ps *
 	ctrls := props["controls"]
 	if cs, ok := ctrls.(string); ok && strings.HasPrefix(cs, "$") {
 		k, _, _ := strings.Cut(cs, "|")
-		ctrls = sc.vars[k]
+		ctrls = sc.val(k)
 	}
 	if cl, ok := ctrls.([]any); ok {
 		for _, e := range cl {
@@ -603,13 +658,13 @@ func (s *Screen) create(name string, props map[string]any, parent *Control, ps *
 				cn, base, _ := SplitKey(k)
 				if strings.HasPrefix(cn, "$") {
 					kk, _, _ := strings.Cut(cn, "|")
-					if nv, ok := sc.vars[kk].(string); ok {
+					if nv, ok := sc.val(kk).(string); ok {
 						cn = nv
 					}
 				}
 				if strings.HasPrefix(base, "$") {
 					kk, _, _ := strings.Cut(base, "|")
-					bv, ok := sc.vars[kk].(string)
+					bv, ok := sc.val(kk).(string)
 					if !ok {
 						continue
 					}
@@ -881,7 +936,7 @@ func (s *Screen) factoryCreate(fc *Control, id string, bag map[string]any, vars 
 	}
 	sc := f.scope.copy()
 	for k, v := range vars {
-		sc.vars[k] = v
+		sc.set(k, v, sc.dflt[k])
 	}
 	rns, _, _ := strings.Cut(ref, ".")
 	child := s.create(id, props, fc, sc, rns, false, bag, ref)

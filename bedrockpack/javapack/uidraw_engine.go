@@ -278,7 +278,7 @@ func (lib *uiLib) engineScreen(d *DrawData, sc float64) (*jsonui.Screen, error) 
 
 // engineToggleKey is the key the bridge keeps a toggle's state under: its name and index.
 func engineToggleKey(c *jsonui.Control) string {
-	name, _ := c.Scope["$toggle_name"].(string)
+	name, _ := c.Var("$toggle_name").(string)
 	if name == "" {
 		name, _ = c.Props["toggle_name"].(string)
 	}
@@ -286,7 +286,7 @@ func engineToggleKey(c *jsonui.Control) string {
 		return ""
 	}
 	idx := 0
-	if f, ok := c.Scope["$toggle_group_forced_index"].(float64); ok {
+	if f, ok := c.Var("$toggle_group_forced_index").(float64); ok {
 		idx = int(f)
 	} else if f, ok := c.Props["toggle_group_forced_index"].(float64); ok {
 		idx = int(f)
@@ -424,7 +424,7 @@ func (cv *engineConv) node(c *jsonui.Control, game bool, clip *[4]float64) *uiIn
 		game = cv.isGame(c)
 	}
 	sc := cv.scale
-	n := &uiInst{name: c.Name, key: c.Path(), d: map[string]any{}, vars: c.Scope, typ: c.Type, props: map[string]string{},
+	n := &uiInst{name: c.Name, key: c.Path(), d: map[string]any{}, vars: c.Scope(), typ: c.Type, props: map[string]string{},
 		visible: c.Visible, x: c.Rect[0] * sc, y: c.Rect[1] * sc, w: c.Rect[2] * sc, h: c.Rect[3] * sc,
 		layer: int(c.Layer), game: game, elem: -1, coll: itemOf(c), clip: clip}
 	for k, v := range c.Props {
@@ -526,7 +526,7 @@ func (cv *engineConv) toggle(c *jsonui.Control, n *uiInst, game bool, clip *[4]f
 		key = n.key
 	}
 	n.toggle = key
-	n.radio = jsonui.Truthy(c.Props["radio_toggle_group"]) || jsonui.Truthy(c.Scope["$radio_toggle_group"])
+	n.radio = jsonui.Truthy(c.Props["radio_toggle_group"]) || jsonui.Truthy(c.Var("$radio_toggle_group"))
 	state := jsonui.Truthy(c.Bag["#toggle_state"])
 	if v, ok := cv.d.Toggles[key]; ok {
 		state = v
@@ -565,7 +565,7 @@ func (cv *engineConv) elemToggle(c *jsonui.Control, n *uiInst) (bool, bool) {
 	if e == nil {
 		return false, false
 	}
-	grid, _ := c.Scope["$toggle_grid_collection_name"].(string)
+	grid, _ := c.Var("$toggle_grid_collection_name").(string)
 	if grid == "" {
 		grid, _ = c.Props["toggle_grid_collection_name"].(string)
 	}
@@ -676,7 +676,7 @@ func (cv *engineConv) scrollKid(k, content *jsonui.Control, view *[4]float64, of
 	if !holds {
 		return cv.node(k, game, clip)
 	}
-	n := &uiInst{name: k.Name, key: k.Path(), d: map[string]any{}, vars: k.Scope, typ: "panel", props: map[string]string{},
+	n := &uiInst{name: k.Name, key: k.Path(), d: map[string]any{}, vars: k.Scope(), typ: "panel", props: map[string]string{},
 		visible: k.Visible, x: k.Rect[0] * cv.scale, y: k.Rect[1] * cv.scale, w: k.Rect[2] * cv.scale, h: k.Rect[3] * cv.scale,
 		layer: int(k.Layer), game: game, elem: -1, clip: clip}
 	for _, kk := range k.Children {
