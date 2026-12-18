@@ -128,6 +128,11 @@ func Run(c Config, l *jserver.Listener) {
 	}
 	formIconsOn = !strings.EqualFold(strings.TrimSpace(option("form_icons", "on")), "off")
 	formDrawOn = !strings.EqualFold(strings.TrimSpace(option("form_draw", "on")), "off")
+	// drawn_menus = false: no drawn menus at all (no form_draw, no form_icons): the converted
+	// pack has none of their fonts and sheets, and forms are the plain dialogs.
+	if v := strings.ToLower(strings.TrimSpace(option("drawn_menus", "true"))); v == "false" || v == "off" {
+		formDrawOn, formIconsOn = false, false
+	}
 	javapack.Workers = 0
 	if v := strings.TrimSpace(option("pack_convert_threads", "")); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n >= 1 {

@@ -1931,8 +1931,26 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 			case "right":
 				align = 2
 			}
-			lines := wrapText(t, n.w, b.small())
-			lh := float64(sizedLineHeight(b.small()))
+			// The label's own font scale with the screen's: a label at half size (a long text in a
+			// small box) is the small text, and its lines stop at its box (Bedrock clips them).
+			size := b.small()
+			if f, ok := b.val(n, "font_scale_factor").(float64); ok && f > 0 && f != 1 {
+				switch eff := f * b.scale; {
+				case eff < 0.85:
+					size = textSmall
+				case eff > 1.15:
+					size = textLarge
+				default:
+					size = textNormal
+				}
+			}
+			lines := wrapText(t, n.w, size)
+			lh := float64(sizedLineHeight(size))
+			if n.h > 0 {
+				if most := int((n.h + 1) / lh); most >= 1 && len(lines) > most {
+					lines = lines[:most]
+				}
+			}
 			if b.data.Side != nil {
 				lines = b.sideLines(n, lines)
 			}
@@ -1941,7 +1959,7 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 				if !inClip(y, 8) {
 					continue
 				}
-				out.Texts = append(out.Texts, DrawText{X: round(n.x), Y: round(y), W: round(n.w), Text: line, Color: col, Shadow: shadow, Align: align, Size: b.small(), HUD: b.data.Side != nil})
+				out.Texts = append(out.Texts, DrawText{X: round(n.x), Y: round(y), W: round(n.w), Text: line, Color: col, Shadow: shadow, Align: align, Size: size, HUD: b.data.Side != nil})
 				*acc = append(*acc, uiDraw{layer, len(*acc), -len(out.Texts)})
 			}
 			return
