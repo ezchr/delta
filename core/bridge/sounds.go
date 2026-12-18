@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"github.com/ezchr/delta/bedrockpack/javapack"
 	"math"
 	"math/rand/v2"
 	"strings"
@@ -440,10 +441,14 @@ func (p *Player) levelSound(pk *packet.LevelSoundEvent) {
 	} else if t, ok := entityTypes[pk.EntityType]; ok && t.java != "" {
 		java = trimNS(t.java)
 	}
+	if rid, shown := p.ents.byUnique[pk.EntityUniqueID]; !(shown && p.packs.ents[rid] != nil && (ev == "hurt" || ev == "death")) {
+		if p.mobSound(pk.EntityType, ev, "", pos) {
+			return // the pack's own sound of this mob's event (sounds.json), in the Java pack
+		}
+	}
 	if _, known := entityTypes[pk.EntityType]; !known && pk.EntityType != "" && !strings.HasPrefix(pk.EntityType, "minecraft:") {
-		// A custom mob's own sounds are in the Bedrock pack, and sounds are not converted (they
-		// are most of a big pack's size). So that a hit is heard at all, hurt and death are the
-		// generic Java sounds; its other events (ambient, step, spawn) stay silent.
+		// A custom mob with no sound of its own for the event: so that a hit is heard at all,
+		// hurt and death are the generic Java sounds; its other events stay silent.
 		rid, shown := p.ents.byUnique[pk.EntityUniqueID]
 		if model := shown && p.packs.ents[rid] != nil; model && (ev == "hurt" || ev == "death") {
 			return // a mob drawn as a model: its hurt and death are heard from the actor events
@@ -1295,4 +1300,31 @@ func (p *Player) stepSound(e *entity, java string, near bool) bool {
 	src := entitySource(java)
 	p.sendSoundEntity(t.Step, src, e.id, t.Volume*0.15, t.Pitch)
 	return true
+}
+
+// packEntitySound is the server pack's own sound of an entity's event.
+func (p *Player) packEntitySound(id, ev string) (javapack.EntitySound, bool) {
+	if p.rem == nil || p.rem.jpack == nil || p.rem.jpack.res == nil || id == "" {
+		return javapack.EntitySound{}, false
+	}
+	es, ok := p.rem.jpack.res.EntitySounds[strings.ToLower(id)][ev]
+	return es, ok
+}
+
+// mobSound plays the pack's own sound of an entity's event, else fallback ("": none); it reports
+// whether a sound was played.
+func (p *Player) mobSound(id, ev, fallback string, pos mgl64.Vec3) bool {
+	if es, ok := p.packEntitySound(id, ev); ok {
+		pitch := es.Pitch
+		if es.PitchHi > es.Pitch {
+			pitch += float32(rnd()) * (es.PitchHi - es.Pitch)
+		}
+		p.sendSound(soundIdent(es.Name), entitySource(""), pos, es.Volume, pitch)
+		return true
+	}
+	if fallback != "" {
+		p.sendSound(fallback, entitySource(""), pos, 1, 1)
+		return true
+	}
+	return false
 }

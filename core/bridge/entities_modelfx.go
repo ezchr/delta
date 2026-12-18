@@ -245,12 +245,12 @@ func init() {
 		}
 		// BDS sends no hurt or death level sound for a custom mob without sounds of its own
 		// (seen: a hit Charizard gives ActorEvent 2 and nothing else), so the generic Java
-		// sounds are played from the events.
+		// sounds are played from the events (the pack's own when it has them).
 		switch pk.EventType {
 		case packet.ActorEventHurt:
-			p.sendSound("entity.generic.hurt", entitySource(""), e.pos, 1, 1)
+			p.mobSound(e.bedrock, "hurt", "entity.generic.hurt", e.pos)
 		case packet.ActorEventDeath:
-			p.sendSound("entity.generic.death", entitySource(""), e.pos, 1, 1)
+			p.mobSound(e.bedrock, "death", "entity.generic.death", e.pos)
 			return
 		default:
 			return

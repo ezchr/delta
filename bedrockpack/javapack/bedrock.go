@@ -100,11 +100,11 @@ func ReadSource(r io.ReaderAt, size int64, uuid, version, contentKey string) (*S
 	return s, nil
 }
 
-// unusedFile reports whether the converter never looks at a file of this kind: sounds are most of
-// a big pack's size, and are not converted.
+// unusedFile reports whether the converter never looks at a file of this kind (Ogg sounds are
+// carried over: sounds.go; the other sound formats Java cannot play).
 func unusedFile(name string) bool {
 	switch path.Ext(name) {
-	case ".ogg", ".fsb", ".wav", ".mp3", ".mcstructure", ".js", ".psd", ".bbmodel":
+	case ".fsb", ".wav", ".mp3", ".mcstructure", ".js", ".psd", ".bbmodel":
 		return true
 	}
 	return false

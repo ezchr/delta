@@ -148,8 +148,11 @@ type Result struct {
 	HudOverlay *HudOverlay
 	// FormIcons are the glyphs of the packs' textures in the icon font, by texture path (lower
 	// case, no extension); HasIcons says the pack has that font (see Icon).
-	FormIcons map[string]rune
-	HasIcons  bool
+	// EntitySounds are the packs' own sounds of entity events (sounds.json entity_sounds): entity
+	// id -> event -> sound; the sounds themselves are in the Java pack under their own names.
+	EntitySounds map[string]map[string]EntitySound
+	FormIcons    map[string]rune
+	HasIcons     bool
 	// Draw draws the packs' own screens for forms (uidraw_*.go), nil when Input.DrawScreens is
 	// off or the packs have none.
 	Draw *DrawAtlas
@@ -297,6 +300,7 @@ func Convert(in *Input) (*Result, error) {
 		pack["overlays"] = map[string]any{"entries": b.hudOverlayDirs}
 	}
 	b.json("pack.mcmeta", pack)
+	b.sounds() // sounds.go
 	for n, data := range in.Files {
 		b.files[n] = data
 		delete(b.small, n)
