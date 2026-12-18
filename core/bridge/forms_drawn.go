@@ -152,6 +152,7 @@ func (p *Player) drawForm(id uint32, data *javapack.DrawData, atlas *javapack.Dr
 		return false
 	}
 	c := atlas.Compile(dl)
+	addIconWants(atlas.Wants()) // packwants.go: made for the next conversion
 	w := p.pk()
 	w.VarInt(0) // a dialog given inline
 	w.Byte(text.TagCompound)

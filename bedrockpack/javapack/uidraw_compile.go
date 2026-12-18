@@ -375,16 +375,30 @@ func (a *DrawAtlas) iconEmit(im DrawImage, order int) *uiEmit {
 			size, lift, line, bestErr = v.size, v.size+v.lift-11, l, e
 		}
 	}
-	try(iconVariant{iconCell, 0})
+	n, _ := strconv.Atoi(strings.TrimPrefix(font, Namespace+":game"))
+	idx := n*gameFontSize + int(c-0xE000)
+	// The best of all sizes first: one this texture has no glyph of is noted (Wants), so the
+	// next conversion makes it; until then the best it has is drawn.
 	for _, v := range a.variants {
 		try(v)
+	}
+	if bestErr < 1<<30 && (size != iconCell || lift != iconCell-11) {
+		if v := (iconVariant{size, lift - size + 11}); a.have != nil && !a.have[idx][v] {
+			a.want(idx, v)
+		}
+	}
+	size, lift, line, bestErr = iconCell, iconCell-11, 0, 1<<30
+	try(iconVariant{iconCell, 0})
+	for _, v := range a.variants {
+		if a.have == nil || a.have[idx][v] {
+			try(v)
+		}
 	}
 	if bestErr == 1<<30 { // a box far from every size: the plain glyph, centred as near as lines go
 		line = max(0, (im.Y+(im.H-iconCell)/2+5+uiRow/2)/uiRow)
 	}
 	if size != iconCell || lift != iconCell-11 {
-		n, _ := strconv.Atoi(strings.TrimPrefix(font, Namespace+":game"))
-		font, c = gameFontAt(n*gameFontSize+int(c-0xE000), iconVariant{size, lift - size + 11})
+		font, c = gameFontAt(idx, iconVariant{size, lift - size + 11})
 		adv = uint8(int(0.5+float64(int(adv)-1)*float64(size)/iconCell) + 1) // as the client rounds a scaled glyph
 	}
 	return &uiEmit{x: im.X + (im.W-size)/2, row: line, bottom: line + 1, line: line, dy: -lift, h: size, order: order, text: string(c), advance: int(adv),
@@ -559,4 +573,31 @@ func (a *DrawAtlas) packIconEmit(im DrawImage, order int) *uiEmit {
 	line := max(0, (top+5+uiRow/2)/uiRow)
 	return &uiEmit{x: im.X + (im.W-iconCell)/2, row: line, bottom: line + 1, line: line, dy: -5, h: iconCell, order: order,
 		text: string(c), advance: int(adv), color: 0xFFFFFF, font: IconFont}
+}
+
+func (a *DrawAtlas) want(idx int, v iconVariant) {
+	files := vanillaIconFiles()
+	if idx < 0 || idx >= len(files) {
+		return
+	}
+	a.wantMu.Lock()
+	if a.wants == nil {
+		a.wants = map[string]bool{}
+	}
+	a.wants[files[idx]+"|"+strconv.Itoa(v.size)+"|"+strconv.Itoa(v.lift)] = true
+	a.wantMu.Unlock()
+}
+
+// Wants takes the sizes of the client's own textures that screens drawn since the last call
+// wanted and the pack has no glyph of (for Input.IconWants).
+func (a *DrawAtlas) Wants() []string {
+	a.wantMu.Lock()
+	defer a.wantMu.Unlock()
+	out := make([]string, 0, len(a.wants))
+	for w := range a.wants {
+		out = append(out, w)
+	}
+	a.wants = nil
+	sort.Strings(out)
+	return out
 }

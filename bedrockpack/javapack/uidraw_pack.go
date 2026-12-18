@@ -48,6 +48,9 @@ type DrawAtlas struct {
 	// variants are the icon variants the pack has (icons.go); formIcons the icon font's glyphs of
 	// the packs' pictures and formIconAdv their advances: a picture no sheet has is drawn with it.
 	variants    []iconVariant
+	have        map[int]map[iconVariant]bool // the variants each game texture has (iconHave)
+	wantMu      sync.Mutex
+	wants       map[string]bool // variants drawn screens wanted and did not have (Wants)
 	formIcons   map[string]rune
 	formIconAdv map[string]uint8
 	nine        map[string]*nineInfo
@@ -348,7 +351,7 @@ func (b *builder) drawScreens() {
 	}
 	ab.bars(at)
 	at.icons = b.in.FormIcons
-	at.variants = b.iconVariants()
+	at.variants, at.have = b.iconVariants(), b.iconHave()
 	at.formIcons, at.formIconAdv = b.res.FormIcons, b.iconAdv
 	b.writeUIFonts(ab, at)
 	b.res.Draw = at

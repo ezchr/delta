@@ -56,6 +56,10 @@ type Input struct {
 	// FormIcons adds the font of the form icons (icons.go): a glyph for every texture a form's
 	// button could name.
 	FormIcons bool
+	// IconWants are the sizes the client's own textures were wanted at on drawn screens beyond the
+	// ones laid out here ("file|size|lift", DrawAtlas.Wants: what the server's forms showed); only
+	// those and the laid-out ones get a font of their size (each is a font provider the client loads).
+	IconWants []string
 	// DrawScreens adds the fonts that draw the packs' own form screens (uidraw_pack.go).
 	DrawScreens bool
 	// GameUI is the game's own resource pack (its ui/ and textures/ui/ folders), which packs'
@@ -206,8 +210,9 @@ type builder struct {
 	// variants and seen are the icon variants and picture sizes of the drawn screens (icons.go).
 	variants []iconVariant
 	seen     map[string]map[[2]int]bool
-	rcs      map[string]json.RawMessage // render controllers by name (vanillashapes.go)
-	iconAdv  map[string]uint8           // advances of the icon font's glyphs, by texture
+	rcs      map[string]json.RawMessage   // render controllers by name (vanillashapes.go)
+	have     map[int]map[iconVariant]bool // iconHave
+	iconAdv  map[string]uint8             // advances of the icon font's glyphs, by texture
 	in       *Input
 	files    map[string][]byte
 	res      *Result

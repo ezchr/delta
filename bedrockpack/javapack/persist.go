@@ -5,6 +5,7 @@ import (
 	"encoding/gob"
 	"errors"
 	"image/color"
+	"sort"
 	"sync"
 
 	"github.com/ezchr/delta/bedrockpack/anim"
@@ -45,6 +46,7 @@ type savedBarKey struct {
 
 type savedAtlas struct {
 	Variants              [][2]int
+	Have                  map[int][][2]int
 	FormIcons             map[string]rune
 	FormIconAdv           map[string]uint8
 	Nine                  map[string]savedNine
@@ -74,6 +76,17 @@ func saveAtlas(a *DrawAtlas) *savedAtlas {
 		Alphas: a.alphas, Icons: a.icons, Sheets: a.Sheets, Glyphs: a.Glyphs, Bytes: a.Bytes}
 	for _, v := range a.variants {
 		s.Variants = append(s.Variants, [2]int{v.size, v.lift})
+	}
+	if a.have != nil {
+		s.Have = map[int][][2]int{}
+		for i, vs := range a.have {
+			for v := range vs {
+				s.Have[i] = append(s.Have[i], [2]int{v.size, v.lift})
+			}
+			sort.Slice(s.Have[i], func(x, y int) bool {
+				return s.Have[i][x][0] < s.Have[i][y][0] || s.Have[i][x][0] == s.Have[i][y][0] && s.Have[i][x][1] < s.Have[i][y][1]
+			})
+		}
 	}
 	for k, n := range a.nine {
 		sn := savedNine{SW: n.sw, SH: n.sh, L: n.l, T: n.t, R: n.r, B: n.b, Caps: map[string][2]savedGlyph{}, Mid: n.mid}
@@ -109,6 +122,15 @@ func loadAtlas(s *savedAtlas, libFn func() *uiLib) *DrawAtlas {
 		alphas: s.Alphas, icons: s.Icons, Sheets: s.Sheets, Glyphs: s.Glyphs, Bytes: s.Bytes}
 	for _, v := range s.Variants {
 		a.variants = append(a.variants, iconVariant{v[0], v[1]})
+	}
+	if s.Have != nil {
+		a.have = map[int]map[iconVariant]bool{}
+		for i, vs := range s.Have {
+			a.have[i] = map[iconVariant]bool{}
+			for _, v := range vs {
+				a.have[i][iconVariant{v[0], v[1]}] = true
+			}
+		}
 	}
 	for k, n := range s.Nine {
 		ni := &nineInfo{sw: n.SW, sh: n.SH, l: n.L, t: n.T, r: n.R, b: n.B, caps: map[string][2]glyphRef{}, mid: n.Mid}

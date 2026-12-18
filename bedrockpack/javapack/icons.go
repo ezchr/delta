@@ -479,8 +479,12 @@ func (b *builder) formIcons() {
 		game[font] = append(game[font], provider{Type: "bitmap", File: "minecraft:" + f + ".png", Height: iconCell, Ascent: iconAscent,
 			Chars: []string{string(c)}})
 	}
+	have := b.iconHave()
 	for _, v := range b.iconVariants() {
 		for i, f := range vanillaIconFiles() {
+			if !have[i][v] {
+				continue
+			}
 			font, c := gameFontAt(i, v)
 			game[font] = append(game[font], provider{Type: "bitmap", File: "minecraft:" + f + ".png", Height: v.size,
 				Ascent: v.size - iconCell + iconAscent + v.lift, Chars: []string{string(c)}})
@@ -651,6 +655,53 @@ func (b *builder) iconVariants() []iconVariant {
 		}
 	}
 	return b.variants
+}
+
+// iconHave are the sizes each of the client's own textures gets a glyph of (by vanillaIconFiles
+// index): the ones its pictures are laid out at here, and the ones the server's forms wanted
+// (Input.IconWants). Worked out once.
+func (b *builder) iconHave() map[int]map[iconVariant]bool {
+	if b.have != nil {
+		return b.have
+	}
+	b.have = map[int]map[iconVariant]bool{}
+	add := func(i int, v iconVariant) {
+		if b.have[i] == nil {
+			b.have[i] = map[iconVariant]bool{}
+		}
+		b.have[i][v] = true
+	}
+	index := map[string]int{}
+	for i, f := range vanillaIconFiles() {
+		index[f] = i
+	}
+	for key, sizes := range b.seenSizes() {
+		font, c, ok := vanillaIcon(key)
+		if !ok {
+			continue
+		}
+		n, _ := strconv.Atoi(strings.TrimPrefix(font, Namespace+":game"))
+		boxes := map[int]bool{}
+		for sz := range sizes {
+			boxes[min(sz[0], sz[1])] = true
+		}
+		for _, v := range usedIconVariants(boxes) {
+			add(n*gameFontSize+int(c-0xE000), v)
+		}
+	}
+	for _, w := range b.in.IconWants {
+		parts := strings.Split(w, "|")
+		if len(parts) != 3 {
+			continue
+		}
+		i, ok := index[parts[0]]
+		size, e1 := strconv.Atoi(parts[1])
+		lift, e2 := strconv.Atoi(parts[2])
+		if ok && e1 == nil && e2 == nil {
+			add(i, iconVariant{size, lift})
+		}
+	}
+	return b.have
 }
 
 // seenSizes is seenImageSizes of the packs, worked out once.
