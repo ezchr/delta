@@ -571,11 +571,11 @@ func (lib *uiLib) LayoutForm(d *DrawData) (dl *DrawList, ok bool) {
 		// window OriginalWidth pixels, so the screen takes the biggest step that keeps it inside
 		// them (a wider dialog is cut at the window's edges).
 		for _, sc := range originalScales {
-			if float64(dl.W)*sc <= OriginalWidth || sc == originalScales[len(originalScales)-1] {
+			if fitsOriginal(dl, sc) || sc == originalScales[len(originalScales)-1] {
 				if sc == 1 {
 					return dl, ok
 				}
-				if bdl, bok := lib.layoutAt(d, sc); bok && (bdl.W <= OriginalWidth || sc == originalScales[len(originalScales)-1]) {
+				if bdl, bok := lib.layoutAt(d, sc); bok && (fitsOriginal(bdl, 1) || sc == originalScales[len(originalScales)-1]) {
 					return bdl, true
 				}
 			}
@@ -595,9 +595,18 @@ func (lib *uiLib) LayoutForm(d *DrawData) (dl *DrawList, ok bool) {
 // on a usual window, where a wider screen's lines wrap and tear.
 const SmallWidth = 400
 
-// OriginalWidth is the width the original size fits, in GUI pixels: a 1920 x 1080 Java window
-// at GUI scale 3 is 640 across. Players at Java's automatic scale (4) use the small size.
-const OriginalWidth = 625
+// OriginalWidth and OriginalHeight are what the original size fits, in GUI pixels: a 1920 x
+// 1080 Java window at GUI scale 3 is 640 x 360, and a dialog's title, margins and button take
+// about 100 of the height. Players at Java's automatic scale (4) use the small size.
+const (
+	OriginalWidth  = 625
+	OriginalHeight = 250
+)
+
+// fitsOriginal reports whether a screen laid out at scale 1 fits the original size at sc.
+func fitsOriginal(dl *DrawList, sc float64) bool {
+	return float64(dl.W)*sc <= OriginalWidth && float64(dl.H)*sc <= OriginalHeight
+}
 
 // originalScales are the steps the original size takes, biggest first.
 var originalScales = []float64{1.5, 1.25, 1, 0.9, 0.8, 0.7, 0.6, 0.5}

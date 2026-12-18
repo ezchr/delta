@@ -74,14 +74,23 @@ var iconVariants = func() (out []iconVariant) {
 // iconLifts are the ascent lifts a variant height comes with: three a line's 9 pixels apart.
 var iconLifts = []int{0, 3, 6}
 
-// usedIconVariants are the variants for boxes of these heights: the biggest even height that
-// fits each, with every lift.
+// iconLadder are the heights a variant takes: a box gets the biggest that fits it, so a pack
+// has few variants whatever its boxes.
+var iconLadder = []int{12, 16, 20, 24, 32, 48}
+
+// usedIconVariants are the variants for boxes of these heights: the biggest height of the
+// ladder that fits each, with every lift.
 func usedIconVariants(boxes map[int]bool) []iconVariant {
 	seen := map[iconVariant]bool{}
 	var out []iconVariant
 	for b := range boxes {
-		h := min(48, b-b%2)
-		if h < 6 {
+		h := 0
+		for _, l := range iconLadder {
+			if l <= b {
+				h = l
+			}
+		}
+		if h == 0 {
 			continue
 		}
 		for _, k := range iconLifts {
