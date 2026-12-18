@@ -302,15 +302,12 @@ func (r *Remote) endReason(err error, message string) string {
 // targetName is a target as the player reads it.
 func targetName(string) string { return "the server" }
 
-// finishLoading tells the server the client's loading screen is over: vanilla servers do not move
-// the player (nor accept its interactions) before. Sent once per connection. p.mu is held.
+// finishLoading marks the client's loading screen as over: vanilla servers do not move the player
+// (nor accept its interactions) before. The dialer already sends the login's loading screen start
+// and end, as the client does (a second start after the end got a BDS 26.70 player kicked as an
+// unreadable packet), so nothing more is sent here. p.mu is held.
 func (r *Remote) finishLoading() {
-	if r.loaded {
-		return
-	}
 	r.loaded = true
-	r.write(&packet.ServerBoundLoadingScreen{Type: packet.LoadingScreenTypeStart})
-	r.write(&packet.ServerBoundLoadingScreen{Type: packet.LoadingScreenTypeEnd})
 }
 
 func init() {
