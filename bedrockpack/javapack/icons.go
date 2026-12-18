@@ -76,7 +76,7 @@ var iconLifts = []int{0, 3, 6}
 
 // iconLadder are the heights a variant takes: a box gets the biggest that fits it, so a pack
 // has few variants whatever its boxes.
-var iconLadder = []int{12, 16, 20, 24, 32, 48}
+var iconLadder = []int{12, 16, 24, 32}
 
 // usedIconVariants are the variants for boxes of these heights: the biggest height of the
 // ladder that fits each, with every lift.
