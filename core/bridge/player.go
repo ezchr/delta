@@ -377,7 +377,7 @@ func (p *Player) run() {
 			timedOut := false
 			if !p.locked("keep-alive", func() {
 				limit := keepAliveTimeout
-				if p.packPending() {
+				if p.packLoading() {
 					// The client answers nothing while it loads a resource pack (a big pack on a
 					// slow machine or a profiled one: a minute and more).
 					limit = 5 * time.Minute

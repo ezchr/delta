@@ -463,6 +463,19 @@ const (
 // packPromptTimeout is how long forms wait for the player's answer to the pack prompt.
 const packPromptTimeout = 2 * time.Minute
 
+// packLoading reports whether the client is taking the server's pack: at the prompt, downloading
+// it or loading it (it answers no keep-alive while it loads). p.mu is held.
+func (p *Player) packLoading() bool {
+	if p.packs.sent == nil || p.packs.failed || p.packs.url == "" {
+		return false
+	}
+	switch p.packs.status {
+	case -1, packAccepted, packDownloaded:
+		return true
+	}
+	return false
+}
+
 // packPending reports whether the client is about to get the pack prompt or has not finished
 // answering it (yes, then the download and the reload). p.mu is held.
 func (p *Player) packPending() bool {
