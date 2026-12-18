@@ -595,9 +595,9 @@ func (lib *uiLib) LayoutForm(d *DrawData) (dl *DrawList, ok bool) {
 // on a usual window, where a wider screen's lines wrap and tear.
 const SmallWidth = 400
 
-// OriginalWidth is a usual Java window's width in GUI pixels at Java's automatic GUI scale 
-// 1920 x 1080 window at scale 4): the original size fits it.
-const OriginalWidth = 425
+// OriginalWidth is the width the original size fits, in GUI pixels: a 1920 x 1080 Java window
+// at GUI scale 3 is 640 across. Players at Java's automatic scale (4) use the small size.
+const OriginalWidth = 625
 
 // originalScales are the steps the original size takes, biggest first.
 var originalScales = []float64{1.5, 1.25, 1, 0.9, 0.8, 0.7, 0.6, 0.5}
