@@ -38,9 +38,43 @@ func TestDrawScreensPreview(t *testing.T) {
 	if g := os.Getenv("DELTA_UI_GAME"); g != "" {
 		game, _ = ReadDir(g)
 	}
-	res, err := Convert(&Input{Packs: []*Source{src}, DrawScreens: true, FormIcons: true, GameUI: game})
+	in := &Input{Packs: []*Source{src}, DrawScreens: true, FormIcons: true, GameUI: game}
+	res, err := Convert(in)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if os.Getenv("DELTA_UI_SECOND") != "" && res.Draw != nil {
+		// As a server's second conversion: with the pictures and icon sizes the samples' forms
+		// asked for (DrawAtlas.PicWants, Wants).
+		dirs, _ := os.ReadDir(samples)
+		for _, d := range dirs {
+			raw, err := os.ReadFile(filepath.Join(samples, d.Name(), "sample.json"))
+			if err != nil {
+				continue
+			}
+			var s struct {
+				Title, Body string
+				Buttons     []struct{ Text, Image string }
+				Elements    []FormElementIn
+			}
+			if json.Unmarshal(raw, &s) != nil {
+				continue
+			}
+			for _, small := range []bool{false, true} {
+				dd := &DrawData{Title: s.Title, Body: s.Body, Small: small, Custom: s.Elements}
+				for _, b := range s.Buttons {
+					dd.Buttons = append(dd.Buttons, FormButtonIn{Text: b.Text, Image: b.Image})
+				}
+				if dl, ok := res.Draw.LayoutForm(dd); ok {
+					res.Draw.Compile(dl)
+				}
+			}
+		}
+		in.PicWants, in.IconWants = res.Draw.PicWants(), res.Draw.Wants()
+		t.Logf("second conversion: %d pictures, %d icon sizes asked for", len(in.PicWants), len(in.IconWants))
+		if res, err = Convert(in); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if res.Draw == nil {
 		t.Fatal("no drawn screens")

@@ -780,8 +780,8 @@ func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, ite
 	var names []string
 	key := sha1.New()
 	fmt.Fprintf(key, "v%d|p%d,%v|i%v|d%v|g%s|", javapack.Version, in.MaxParts, in.FullParts, in.FormIcons, in.DrawScreens, gameUI.dir)
-	in.IconWants = iconWants()
-	fmt.Fprintf(key, "w%s|", strings.Join(in.IconWants, ","))
+	in.IconWants, in.PicWants = iconWants(), picWants()
+	fmt.Fprintf(key, "w%s|%s|", strings.Join(in.IconWants, ","), strings.Join(in.PicWants, ","))
 	for _, pk := range packs {
 		fmt.Fprintf(key, "%s_%s_%d|", pk.UUID(), pk.Version(), pk.Len())
 		names = append(names, pk.Name())

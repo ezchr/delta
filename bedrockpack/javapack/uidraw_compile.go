@@ -141,6 +141,9 @@ func (a *DrawAtlas) emits(dl *DrawList, c *Compiled) []*uiEmit {
 				es = a.nineEmits(ni, im, order)
 			} else if pi := a.plain[im.Tex]; pi != nil {
 				es = plainEmits(pi, im, order)
+				if _, exact := pi.sizes[[2]int{im.W, im.H}]; !exact {
+					a.wantPic(im) // drawn at the nearest size it has: made at this one next time
+				}
 			}
 			if es != nil {
 				if im.Tint != 0 {
@@ -152,6 +155,7 @@ func (a *DrawAtlas) emits(dl *DrawList, c *Compiled) []*uiEmit {
 			} else if e := a.iconEmit(im, order); e != nil {
 				all = append(all, e)
 			} else if e := a.packIconEmit(im, order); e != nil {
+				a.wantPic(im)
 				all = append(all, e) // a picture the screens were not seen to draw: its form icon
 			} else if !missing[im.Tex] {
 				missing[im.Tex] = true
@@ -598,6 +602,32 @@ func (a *DrawAtlas) Wants() []string {
 		out = append(out, w)
 	}
 	a.wants = nil
+	sort.Strings(out)
+	return out
+}
+
+func (a *DrawAtlas) wantPic(im DrawImage) {
+	if im.W <= 0 || im.H <= 0 {
+		return
+	}
+	a.wantMu.Lock()
+	if a.picWants == nil {
+		a.picWants = map[string]bool{}
+	}
+	a.picWants[im.Tex+"|"+strconv.Itoa(im.W)+"|"+strconv.Itoa(im.H)] = true
+	a.wantMu.Unlock()
+}
+
+// PicWants takes the packs' pictures screens drawn since the last call showed without glyphs of
+// their size (for Input.PicWants).
+func (a *DrawAtlas) PicWants() []string {
+	a.wantMu.Lock()
+	defer a.wantMu.Unlock()
+	out := make([]string, 0, len(a.picWants))
+	for w := range a.picWants {
+		out = append(out, w)
+	}
+	a.picWants = nil
 	sort.Strings(out)
 	return out
 }

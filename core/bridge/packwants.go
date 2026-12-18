@@ -16,16 +16,22 @@ import (
 
 var wantsMu sync.Mutex
 
-func iconWantsPath() string {
+func wantsPath(name string) string {
 	if packCfg().dir == "" {
 		return ""
 	}
-	return filepath.Join(packCfg().dir, "icon_wants.txt")
+	return filepath.Join(packCfg().dir, name)
 }
 
-// iconWants are the kept wants, sorted.
-func iconWants() []string {
-	p := iconWantsPath()
+// iconWants are the kept icon wants, sorted; picWants the packs' pictures' (javapack PicWants).
+func iconWants() []string { return readWants("icon_wants.txt") }
+func picWants() []string  { return readWants("pic_wants.txt") }
+
+func addIconWants(w []string) { addWants("icon_wants.txt", w) }
+func addPicWants(w []string)  { addWants("pic_wants.txt", w) }
+
+func readWants(name string) []string {
+	p := wantsPath(name)
 	if p == "" {
 		return nil
 	}
@@ -42,14 +48,14 @@ func iconWants() []string {
 	return slices.Compact(out)
 }
 
-// addIconWants keeps new wants.
-func addIconWants(w []string) {
-	p := iconWantsPath()
+// addWants keeps new wants.
+func addWants(name string, w []string) {
+	p := wantsPath(name)
 	if p == "" || len(w) == 0 {
 		return
 	}
 	have := map[string]bool{}
-	for _, x := range iconWants() {
+	for _, x := range readWants(name) {
 		have[x] = true
 	}
 	var add []string

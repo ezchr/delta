@@ -60,6 +60,9 @@ type Input struct {
 	// ones laid out here ("file|size|lift", DrawAtlas.Wants: what the server's forms showed); only
 	// those and the laid-out ones get a font of their size (each is a font provider the client loads).
 	IconWants []string
+	// PicWants are the packs' own pictures servers' forms named and sizes they were drawn at with
+	// no glyphs of their own ("texture|w|h", DrawAtlas.PicWants): made at those sizes.
+	PicWants []string
 	// DrawScreens adds the fonts that draw the packs' own form screens (uidraw_pack.go).
 	DrawScreens bool
 	// GameUI is the game's own resource pack (its ui/ and textures/ui/ folders), which packs'

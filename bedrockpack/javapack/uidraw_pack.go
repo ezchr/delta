@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"image/draw"
 	"image/png"
+	"math"
 	"regexp"
 	"sort"
 	"strconv"
@@ -51,6 +52,7 @@ type DrawAtlas struct {
 	have        map[int]map[iconVariant]bool // the variants each game texture has (iconHave)
 	wantMu      sync.Mutex
 	wants       map[string]bool // variants drawn screens wanted and did not have (Wants)
+	picWants    map[string]bool // the packs' pictures likewise (PicWants)
 	formIcons   map[string]rune
 	formIconAdv map[string]uint8
 	nine        map[string]*nineInfo
@@ -213,6 +215,27 @@ func (a *DrawAtlas) uiLib() *uiLib {
 	return a.lib
 }
 
+// picWants is Input.PicWants by texture.
+func (b *builder) picWants() map[string]map[[2]int]bool {
+	out := map[string]map[[2]int]bool{}
+	for _, w := range b.in.PicWants {
+		p := strings.Split(w, "|")
+		if len(p) != 3 {
+			continue
+		}
+		x, e1 := strconv.Atoi(p[1])
+		y, e2 := strconv.Atoi(p[2])
+		if e1 != nil || e2 != nil || x <= 0 || y <= 0 || x > 1024 || y > 1024 {
+			continue
+		}
+		if out[p[0]] == nil {
+			out[p[0]] = map[[2]int]bool{}
+		}
+		out[p[0]][[2]int{x, y}] = true
+	}
+	return out
+}
+
 // drawScreens builds the atlas and its fonts when a pack has screens for forms.
 func (b *builder) drawScreens() {
 	lib := b.lib()
@@ -221,10 +244,15 @@ func (b *builder) drawScreens() {
 	}
 	ab := &atlasBuilder{next: spaceBase + 32, glyphs: map[[2]int][]*uiGlyph{}, byHash: map[string]glyphRef{}}
 	at := &DrawAtlas{lib: lib, nine: map[string]*nineInfo{}, plain: map[string]*plainInfo{}, bars: map[barKey]glyphRef{}}
-	sizes, dynamic := staticImageSizes(lib)
-	picDirs := screenPictureDirs(lib)
 	seen := b.seenSizes()
+	sizes, dynamic := staticImageSizes(lib, seenScales(seen))
+	picWants := b.picWants()
 	for k, hs := range seen {
+		// A picture the screens were laid out with is made at the sizes it was seen at: the
+		// sizes its controls name (at every scale) are for the ones no layout reached.
+		if len(hs) > 0 && k != iconBoxKey && k != seenPic {
+			sizes[k] = map[[2]int]bool{}
+		}
 		if sizes[k] == nil {
 			sizes[k] = map[[2]int]bool{}
 		}
@@ -255,8 +283,24 @@ func (b *builder) drawScreens() {
 		}
 		// A picture a button may be given (a form's button image: the game's items and blocks,
 		// and the packs' own pictures, which servers name too).
-		buttonPic := len(seen[seenPic]) > 0 && (dynamicTexture(key) || !t.game && !t.isNine && picDirs[textureDir(key)]) ||
-			len(dynamic) > 0 && dynamicTexture(key)
+		// The packs' own pictures servers named on forms (Input.PicWants): at the sizes asked for.
+		// The rest of a big pack's pictures (Cobblemon's 10,000) are not made ahead: one a form
+		// names is drawn with its form icon until the next conversion makes it.
+		// The packs' own pictures a binding may show (any of a big pack's 10,000: Cobblemon's
+		// 427k glyphs) are not made at every size a binding has: only those the screens were laid
+		// out with and those forms asked for. The game's own are made as before.
+		pickable := dynamicTexture(key) && t.game
+		buttonPic := len(seen[seenPic]) > 0 && pickable || len(dynamic) > 0 && pickable
+		wanted := picWants[key]
+		if len(wanted) > 0 {
+			if hs == nil {
+				hs = map[[2]int]bool{}
+			}
+			for sz := range wanted {
+				hs[sz] = true
+			}
+			used = true
+		}
 		if !used && !t.isNine && !buttonPic {
 			return nil
 		}
@@ -271,7 +315,7 @@ func (b *builder) drawScreens() {
 		for sz := range hs {
 			all[sz] = true
 		}
-		if dynamicTexture(key) {
+		if pickable {
 			for sz := range dynamic {
 				all[sz] = true
 			}
@@ -535,6 +579,12 @@ func seenImageSizes(lib *uiLib) map[string]map[[2]int]bool {
 		}
 		addIconBoxes(seen, dl)
 		scales := shownScales(dl)
+		if seen[scalesKey] == nil {
+			seen[scalesKey] = map[[2]int]bool{}
+		}
+		for _, f := range scales {
+			seen[scalesKey][[2]int{int(math.Round(f * 100)), 0}] = true
+		}
 		for _, im := range dl.Images {
 			if seen[im.Tex] == nil {
 				seen[im.Tex] = map[[2]int]bool{}
@@ -672,7 +722,27 @@ var uiQuoted = regexp.MustCompile(`'([^']*)'`)
 // staticImageSizes finds the heights the screens draw each texture at, as far as the controls'
 // sizes say it without a form: a number, or a percentage of a parent with a number. Images
 // whose texture comes from a binding count under dynamic.
-func staticImageSizes(lib *uiLib) (map[string]map[[2]int]bool, map[[2]int]bool) {
+// scalesKey is the entry of seenImageSizes's result that holds the scales its screens are shown
+// at (hundredths), for the pictures no layout reached.
+const scalesKey = "\x00scales"
+
+// seenScales are the scales the laid-out screens are shown at besides 1; all of them when no
+// screen was laid out.
+func seenScales(seen map[string]map[[2]int]bool) []float64 {
+	if len(seen[scalesKey]) == 0 {
+		return append(append([]float64{}, smallScales...), bigScales...)
+	}
+	var out []float64
+	for k := range seen[scalesKey] {
+		if k[0] != 100 {
+			out = append(out, float64(k[0])/100)
+		}
+	}
+	sort.Float64s(out)
+	return out
+}
+
+func staticImageSizes(lib *uiLib, scales []float64) (map[string]map[[2]int]bool, map[[2]int]bool) {
 	sizes := map[string]map[[2]int]bool{}
 	dynamic := map[[2]int]bool{}
 	var walk func(d map[string]any, pw, ph float64, depth int)
@@ -705,7 +775,7 @@ func staticImageSizes(lib *uiLib) (map[string]map[[2]int]bool, map[[2]int]bool) 
 			}
 			if bound {
 				dynamic[sz] = true
-				for _, f := range append(append([]float64{}, smallScales...), bigScales...) {
+				for _, f := range scales {
 					dynamic[[2]int{scaledDim(sz[0], f), scaledDim(sz[1], f)}] = true
 				}
 			} else if !strings.HasPrefix(tex, "$") {
@@ -714,7 +784,7 @@ func staticImageSizes(lib *uiLib) (map[string]map[[2]int]bool, map[[2]int]bool) 
 					sizes[k] = map[[2]int]bool{}
 				}
 				sizes[k][sz] = true
-				for _, f := range append(append([]float64{}, smallScales...), bigScales...) {
+				for _, f := range scales {
 					sizes[k][[2]int{scaledDim(sz[0], f), scaledDim(sz[1], f)}] = true
 				}
 			}
