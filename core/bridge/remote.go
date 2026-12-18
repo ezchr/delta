@@ -44,6 +44,9 @@ type Remote struct {
 	testOut []packet.Packet
 	// jpack is the Java pack converted from the server's resource packs (packs.go; nil: none).
 	jpack *javaPack
+	// offhandLast is the offhand item last announced to the server (offhand.go; p.mu).
+	offhandLast protocol.ItemInstance
+	offhandSent bool
 }
 
 // dialTimeout is how long connecting to the server may take. A server with big add-ons (Cobblemon)
