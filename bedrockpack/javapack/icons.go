@@ -428,6 +428,7 @@ func (b *builder) formIcons() {
 		}
 		sheet, rows = nil, nil
 	}
+	iconAdv := map[string]uint8{}
 	n, glyphs := 0, 0
 	same := map[string]rune{}
 	for i, key := range keys {
@@ -435,6 +436,7 @@ func (b *builder) formIcons() {
 			continue
 		}
 		// Pictures that come out the same share a glyph (the frames of a bar, copies of an icon).
+		iconAdv[key] = uint8(opaqueWidth(cells[i]) + 1)
 		if c, ok := same[string(cells[i].Pix)]; ok {
 			icons[key] = c
 			continue
@@ -489,6 +491,7 @@ func (b *builder) formIcons() {
 	}
 	b.res.FormIcons, b.res.HasIcons = icons, true
 	b.res.Stats.FormIcons, b.res.Stats.IconGlyphs = len(icons), glyphs
+	b.iconAdv = iconAdv
 }
 
 // iconCellSafe is iconCellOf with a file the decoder trips over giving no glyph.

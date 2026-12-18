@@ -42,8 +42,11 @@ import (
 // DrawAtlas is what the bridge needs to draw the screens of a converted pack.
 type DrawAtlas struct {
 	lib    *uiLib
-	// variants are the icon variants the pack has (icons.go).
-	variants []iconVariant
+	// variants are the icon variants the pack has (icons.go); formIcons the icon font's glyphs of
+	// the packs' pictures and formIconAdv their advances: a picture no sheet has is drawn with it.
+	variants    []iconVariant
+	formIcons   map[string]rune
+	formIconAdv map[string]uint8
 	nine     map[string]*nineInfo
 	plain  map[string]*plainInfo
 	bars   map[barKey]glyphRef
@@ -331,6 +334,7 @@ func (b *builder) drawScreens() {
 	ab.bars(at)
 	at.icons = b.in.FormIcons
 	at.variants = b.iconVariants()
+	at.formIcons, at.formIconAdv = b.res.FormIcons, b.iconAdv
 	b.writeUIFonts(ab, at)
 	b.res.Draw = at
 }

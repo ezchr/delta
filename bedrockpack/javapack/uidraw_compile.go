@@ -151,6 +151,8 @@ func (a *DrawAtlas) emits(dl *DrawList, c *Compiled) []*uiEmit {
 				all = append(all, es...)
 			} else if e := a.iconEmit(im, order); e != nil {
 				all = append(all, e)
+			} else if e := a.packIconEmit(im, order); e != nil {
+				all = append(all, e) // a picture the screens were not seen to draw: its form icon
 			} else if !missing[im.Tex] {
 				missing[im.Tex] = true
 				c.Missing = append(c.Missing, im.Tex)
@@ -538,4 +540,23 @@ func uniSize(ts int, uni bool) int {
 		return textNormal
 	}
 	return ts
+}
+
+// packIconEmit draws a pack's picture that has no glyph sheet of its own (one no screen was seen
+// to draw, as a form's button may name any) with its glyph in the form icon font, 16 pixels,
+// centred in its box as near as the lines go.
+func (a *DrawAtlas) packIconEmit(im DrawImage, order int) *uiEmit {
+	key := iconKey(im.Tex + ".png")
+	c, ok := a.formIcons[key]
+	if !ok || !a.icons {
+		return nil
+	}
+	adv := a.formIconAdv[key]
+	if adv == 0 {
+		adv = iconCell + 1
+	}
+	top := im.Y + (im.H-iconCell)/2
+	line := max(0, (top+5+uiRow/2)/uiRow)
+	return &uiEmit{x: im.X + (im.W-iconCell)/2, row: line, bottom: line + 1, line: line, dy: -5, h: iconCell, order: order,
+		text: string(c), advance: int(adv), color: 0xFFFFFF, font: IconFont}
 }

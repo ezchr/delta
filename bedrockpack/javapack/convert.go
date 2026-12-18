@@ -197,6 +197,7 @@ type builder struct {
 	// variants and seen are the icon variants and picture sizes of the drawn screens (icons.go).
 	variants []iconVariant
 	seen     map[string]map[[2]int]bool
+	iconAdv  map[string]uint8 // advances of the icon font's glyphs, by texture
 	in       *Input
 	files map[string][]byte
 	res   *Result
