@@ -29,6 +29,7 @@ import (
 	"github.com/ezchr/go-mcjava/latest"
 	"github.com/google/uuid"
 	"github.com/sandertv/gophertunnel/minecraft"
+	"github.com/sandertv/gophertunnel/minecraft/resource"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -261,131 +262,11 @@ func (p *Player) javaPackFor(conn *minecraft.Conn, gd minecraft.GameData, pal *b
 	if len(packs) == 0 {
 		return nil
 	}
-	// Later packs override earlier ones in a conversion; the stack lists the top pack first.
-	rank := map[string]int{}
-	for i, id := range info.stack {
-		rank[id] = len(info.stack) - i
-	}
-	sort.SliceStable(packs, func(i, j int) bool { return rank[packs[i].UUID().String()] < rank[packs[j].UUID().String()] })
-
-	in := &javapack.Input{MaxParts: animParts, FullParts: animFullMobs > 0, FormIcons: formIconsOn, DrawScreens: formDrawOn, GameUI: gameUI.src}
-	var names []string
-	key := sha1.New()
-	fmt.Fprintf(key, "v%d|p%d,%v|i%v|d%v|g%s|", javapack.Version, in.MaxParts, in.FullParts, in.FormIcons, in.DrawScreens, gameUI.dir)
-	for _, pk := range packs {
-		fmt.Fprintf(key, "%s_%s_%d|", pk.UUID(), pk.Version(), pk.Len())
-		names = append(names, pk.Name())
-	}
-	for _, it := range gd.Items {
-		if it.ComponentBased && !strings.HasPrefix(it.Name, "minecraft:") { // BDS lists vanilla items with components too
-			in.Items = append(in.Items, javapack.Item{ID: it.Name, Data: it.Data})
-			fmt.Fprintf(key, "i%s%v|", it.Name, it.Data)
-		}
-	}
-	for _, b := range gd.CustomBlocks {
-		if strings.HasPrefix(b.Name, "minecraft:") {
-			continue // vanilla data-driven blocks (BDS lists them): Java has them
-		}
-		in.Blocks = append(in.Blocks, javapack.Block{Name: b.Name, Props: b.Properties})
-		fmt.Fprintf(key, "b%s%v|", b.Name, b.Properties)
-	}
-	var state []uint32
-	in.Slots, state = freeSlots(pal)
-	fmt.Fprintf(key, "s%d", len(in.Slots))
-	k := hex.EncodeToString(key.Sum(nil))
-
-	buildMu.Lock()
-	lk := buildLocks[k]
-	if lk == nil {
-		lk = &sync.Mutex{}
-		buildLocks[k] = lk
-	}
-	buildMu.Unlock()
-	lk.Lock()
-	defer lk.Unlock()
-	buildMu.Lock()
-	b := builds[k]
-	buildMu.Unlock()
+	b := buildJavaPack(p.log, packs, info.stack, gd.Items, gd.CustomBlocks, pal)
 	if b == nil {
-		start := time.Now()
-		for _, pk := range packs {
-			src, err := javapack.ReadSource(pk, int64(pk.Len()), pk.UUID().String(), pk.Version(), pk.ContentKey())
-			if err != nil {
-				p.log.Warn("resource pack unreadable", "pack", pk.Name(), "uuid", pk.UUID(), "err", err)
-				continue
-			}
-			in.Packs = append(in.Packs, src)
-		}
-		if n := entityFiles(in.Packs); n <= maxHurtModels {
-			in.Hurtable = func(string) bool { return true }
-		} else {
-			p.log.Info("many custom mobs: the hurt flash is a tint, not red models", "mobs", n)
-		}
-		in.Description = "Bedrock: " + strings.Join(names, ", ")
-		if len(in.Description) > 200 {
-			in.Description = in.Description[:200]
-		}
-		res, err := convertSafe(in)
-		if err != nil {
-			p.log.Warn("resource pack conversion failed", "err", err)
-			return nil
-		}
-		res.HudMarkers, res.HudPanels = javapack.HudOf(in.Packs)
-		var places []string
-		res.HudPlaces = map[string]javapack.HudPlace{}
-		res.HudSlots = javapack.HudSlotsOf(in.Packs)
-		for _, hp := range javapack.HudPanelsOf(in.Packs) {
-			res.HudPlaces[hp.Marker] = hp.Place
-			places = append(places, hp.Marker+" "+hp.Place.String())
-		}
-		if ov := res.HudOverlay; ov != nil {
-			// The panels the overlay draws where the pack has them are not sidebars.
-			res.HudPanels = slices.DeleteFunc(res.HudPanels, func(m string) bool { return slices.Contains(ov.Panels, m) })
-			for _, r := range ov.Report {
-				p.log.Info("resource pack conversion: hud overlay", "what", r)
-			}
-			p.log.Info("the pack's HUD is drawn on Java", "elements", len(ov.Elems))
-		}
-		if res.Side != nil {
-			p.log.Info("the pack's sidebar is drawn on Java")
-		}
-		res.FormScreens = javapack.FormScreensOf(in.Packs)
-		if len(res.FormScreens) > 0 {
-			p.log.Info("forms the pack draws as its own screens are shown as text", "screens", len(res.FormScreens))
-		}
-		if len(res.HudMarkers) > 0 {
-			p.log.Info("titles that are data for the pack's own HUD are not shown", "markers", strings.Join(res.HudMarkers, ", "),
-				"panels", strings.Join(places, ", "))
-		}
-		b = &packBuild{res: res, sha: res.SHA1, id: serverPackID,
-			slots: in.Slots, state: state, took: time.Since(start)}
-		if !res.Empty() {
-			if err := storeJavaPack(res.SHA1, res.Zip); err != nil {
-				p.log.Warn("could not store the java pack", "err", err)
-				return nil
-			}
-		}
-		st := res.Stats
-		p.log.Info("converted resource packs", "packs", strings.Join(names, ", "), "sha1", res.SHA1, "bytes", len(res.Zip),
-			"overrides", st.Overrides, "items", st.Items, "armour", st.Equipment, "held3d", st.Held, "blocks", st.Blocks, "entities", st.Entities, "standins", st.StandIns, "animated", st.Animated, "parts", st.Parts, "full_parts", st.FullParts, "lang", st.LangKeys, "form_icons", st.FormIcons, "icon_bytes", st.IconBytes, "glyphs", st.Glyphs, "particles", st.Particles,
-			"took", b.took.Round(time.Millisecond))
-		for _, m := range st.Missing {
-			p.log.Info("resource pack conversion: not converted", "what", m)
-		}
-		res.Zip = nil
-		addPackLang(res.Lang)
-		buildMu.Lock()
-		if len(builds) >= 64 {
-			for old := range builds { // forget one: connections that use it keep their pointer
-				delete(builds, old)
-				delete(buildLocks, old)
-				break
-			}
-		}
-		builds[k] = b
-		buildMu.Unlock()
-		go prunePacks(p.log)
+		return nil
 	}
+	rememberPacks(packs, info.stack, gd) // packwarm.go: converted again at the next start
 	p.hudMarkers, p.hudPanels, p.hudPlaces = b.res.HudMarkers, b.res.HudPanels, b.res.HudPlaces
 	p.hudSlots = b.res.HudSlots
 	p.sideMarkers = b.res.SideMarkers
@@ -869,4 +750,136 @@ func prunePacks(log *slog.Logger) {
 		total -= f.size
 		log.Info("pruned resource pack cache", "file", f.path, "bytes", f.size)
 	}
+}
+
+// buildJavaPack converts the server's packs for its items and blocks, or returns the build made
+// before for the same input (in memory). nil: the conversion failed.
+func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, items []protocol.ItemEntry, customBlocks []protocol.BlockEntry, pal *blocks.Palette) *packBuild {
+	packs = slices.Clone(packs)
+	// Later packs override earlier ones in a conversion; the stack lists the top pack first.
+	rank := map[string]int{}
+	for i, id := range stack {
+		rank[id] = len(stack) - i
+	}
+	sort.SliceStable(packs, func(i, j int) bool { return rank[packs[i].UUID().String()] < rank[packs[j].UUID().String()] })
+
+	in := &javapack.Input{MaxParts: animParts, FullParts: animFullMobs > 0, FormIcons: formIconsOn, DrawScreens: formDrawOn, GameUI: gameUI.src}
+	var names []string
+	key := sha1.New()
+	fmt.Fprintf(key, "v%d|p%d,%v|i%v|d%v|g%s|", javapack.Version, in.MaxParts, in.FullParts, in.FormIcons, in.DrawScreens, gameUI.dir)
+	for _, pk := range packs {
+		fmt.Fprintf(key, "%s_%s_%d|", pk.UUID(), pk.Version(), pk.Len())
+		names = append(names, pk.Name())
+	}
+	for _, it := range items {
+		if it.ComponentBased && !strings.HasPrefix(it.Name, "minecraft:") { // BDS lists vanilla items with components too
+			in.Items = append(in.Items, javapack.Item{ID: it.Name, Data: it.Data})
+			fmt.Fprintf(key, "i%s%v|", it.Name, it.Data)
+		}
+	}
+	for _, b := range customBlocks {
+		if strings.HasPrefix(b.Name, "minecraft:") {
+			continue // vanilla data-driven blocks (BDS lists them): Java has them
+		}
+		in.Blocks = append(in.Blocks, javapack.Block{Name: b.Name, Props: b.Properties})
+		fmt.Fprintf(key, "b%s%v|", b.Name, b.Properties)
+	}
+	var state []uint32
+	in.Slots, state = freeSlots(pal)
+	fmt.Fprintf(key, "s%d", len(in.Slots))
+	k := hex.EncodeToString(key.Sum(nil))
+
+	buildMu.Lock()
+	lk := buildLocks[k]
+	if lk == nil {
+		lk = &sync.Mutex{}
+		buildLocks[k] = lk
+	}
+	buildMu.Unlock()
+	lk.Lock()
+	defer lk.Unlock()
+	buildMu.Lock()
+	b := builds[k]
+	buildMu.Unlock()
+	if b == nil {
+		start := time.Now()
+		for _, pk := range packs {
+			src, err := javapack.ReadSource(pk, int64(pk.Len()), pk.UUID().String(), pk.Version(), pk.ContentKey())
+			if err != nil {
+				log.Warn("resource pack unreadable", "pack", pk.Name(), "uuid", pk.UUID(), "err", err)
+				continue
+			}
+			in.Packs = append(in.Packs, src)
+		}
+		if n := entityFiles(in.Packs); n <= maxHurtModels {
+			in.Hurtable = func(string) bool { return true }
+		} else {
+			log.Info("many custom mobs: the hurt flash is a tint, not red models", "mobs", n)
+		}
+		in.Description = "Bedrock: " + strings.Join(names, ", ")
+		if len(in.Description) > 200 {
+			in.Description = in.Description[:200]
+		}
+		res, err := convertSafe(in)
+		if err != nil {
+			log.Warn("resource pack conversion failed", "err", err)
+			return nil
+		}
+		res.HudMarkers, res.HudPanels = javapack.HudOf(in.Packs)
+		var places []string
+		res.HudPlaces = map[string]javapack.HudPlace{}
+		res.HudSlots = javapack.HudSlotsOf(in.Packs)
+		for _, hp := range javapack.HudPanelsOf(in.Packs) {
+			res.HudPlaces[hp.Marker] = hp.Place
+			places = append(places, hp.Marker+" "+hp.Place.String())
+		}
+		if ov := res.HudOverlay; ov != nil {
+			// The panels the overlay draws where the pack has them are not sidebars.
+			res.HudPanels = slices.DeleteFunc(res.HudPanels, func(m string) bool { return slices.Contains(ov.Panels, m) })
+			for _, r := range ov.Report {
+				log.Info("resource pack conversion: hud overlay", "what", r)
+			}
+			log.Info("the pack's HUD is drawn on Java", "elements", len(ov.Elems))
+		}
+		if res.Side != nil {
+			log.Info("the pack's sidebar is drawn on Java")
+		}
+		res.FormScreens = javapack.FormScreensOf(in.Packs)
+		if len(res.FormScreens) > 0 {
+			log.Info("forms the pack draws as its own screens are shown as text", "screens", len(res.FormScreens))
+		}
+		if len(res.HudMarkers) > 0 {
+			log.Info("titles that are data for the pack's own HUD are not shown", "markers", strings.Join(res.HudMarkers, ", "),
+				"panels", strings.Join(places, ", "))
+		}
+		b = &packBuild{res: res, sha: res.SHA1, id: serverPackID,
+			slots: in.Slots, state: state, took: time.Since(start)}
+		if !res.Empty() {
+			if err := storeJavaPack(res.SHA1, res.Zip); err != nil {
+				log.Warn("could not store the java pack", "err", err)
+				return nil
+			}
+		}
+		st := res.Stats
+		log.Info("converted resource packs", "packs", strings.Join(names, ", "), "sha1", res.SHA1, "bytes", len(res.Zip),
+			"overrides", st.Overrides, "items", st.Items, "armour", st.Equipment, "held3d", st.Held, "blocks", st.Blocks, "entities", st.Entities, "standins", st.StandIns, "animated", st.Animated, "parts", st.Parts, "full_parts", st.FullParts, "lang", st.LangKeys, "form_icons", st.FormIcons, "icon_bytes", st.IconBytes, "glyphs", st.Glyphs, "particles", st.Particles,
+			"took", b.took.Round(time.Millisecond))
+		for _, m := range st.Missing {
+			log.Info("resource pack conversion: not converted", "what", m)
+		}
+		res.Zip = nil
+		addPackLang(res.Lang)
+		buildMu.Lock()
+		if len(builds) >= 64 {
+			for old := range builds { // forget one: connections that use it keep their pointer
+				delete(builds, old)
+				delete(buildLocks, old)
+				break
+			}
+		}
+		builds[k] = b
+		buildMu.Unlock()
+		go prunePacks(log)
+	}
+	return b
 }

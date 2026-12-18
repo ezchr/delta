@@ -220,6 +220,7 @@ func prewarmPacks() {
 		if cfg.Log != nil && n.Load() > 0 {
 			cfg.Log.Info("world resource packs ready for Java players", "packs", n.Load(), "took", time.Since(start).Round(time.Millisecond))
 		}
+		warmJavaPack(c) // packwarm.go
 	}()
 }
 
