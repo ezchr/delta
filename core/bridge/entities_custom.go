@@ -23,6 +23,7 @@ import (
 
 // modelEntity is a shown custom entity (p.packs.ents by runtime id).
 type modelEntity struct {
+	skin   string // the item model last sent (its skin: skinModel)
 	m      javapack.Entity
 	hitbox int32      // the interaction entity's Java id
 	scale  float32    // Bedrock scale metadata
@@ -60,6 +61,22 @@ func init() {
 		e := p.ents.shown[pk.EntityRuntimeID]
 		if e == nil {
 			return
+		}
+		if len(me.m.Variants) > 0 {
+			// Another skin (a shiny set by an event after the spawn): the display and the parts
+			// are sent again with it.
+			key := uint32(protocol.EntityDataKeyVariant)
+			if me.m.VariantBy == "mark_variant" {
+				key = uint32(protocol.EntityDataKeyMarkVariant)
+			}
+			if v, has := pk.EntityMetadata[key].(int32); has && me.m.Model+me.m.Variants[int(v)] != me.skin {
+				if e.meta == nil {
+					e.meta = protocol.EntityMetadata{}
+				}
+				e.meta[key] = v
+				p.sendModelData(e, me, true)
+				p.dropAnimParts(e, me) // made again with the new skin at the next step
+			}
 		}
 		scale, w, h := me.scale, me.w, me.h
 		readModelMeta(pk.EntityMetadata, &scale, &w, &h)
@@ -183,6 +200,7 @@ func (p *Player) sendModelData(e *entity, me *modelEntity, full bool) {
 			js.Count = 0 // its parts are displays of their own
 		}
 		js.ItemModel = skinModel(e, &me.m, me.m.Model)
+		me.skin = js.ItemModel
 		js.Add(jitem.CompItemModel)
 		if me.tintUntil != 0 {
 			tintStack(&js, me)

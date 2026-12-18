@@ -1,8 +1,12 @@
 package bridge
 
 import (
+	"crypto/sha1"
+	"encoding/hex"
 	"encoding/json"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -139,6 +143,7 @@ func (p *Player) showDrawnForm(id uint32, bf *bedrockForm) bool {
 
 func (p *Player) drawForm(id uint32, data *javapack.DrawData, atlas *javapack.DrawAtlas) bool {
 	start := time.Now()
+	dumpForm(data) // option form_dump: the form as a preview sample
 	dl, ok := atlas.LayoutForm(data)
 	if !ok {
 		if dl != nil && len(dl.Missing) > 0 {
@@ -557,4 +562,31 @@ func customValues(es []javapack.FormElementIn) map[string]any {
 		}
 	}
 	return vals
+}
+
+// dumpForm writes a drawn form as a sample of the drawn-screen preview test
+// (javapack TestDrawScreensPreview) into the folder of option form_dump, one per title.
+func dumpForm(d *javapack.DrawData) {
+	dir := option("form_dump", "")
+	if dir == "" || d == nil {
+		return
+	}
+	type button struct{ Text, Image string }
+	s := struct {
+		Title, Body string
+		Buttons     []button
+		Elements    []javapack.FormElementIn
+	}{Title: d.Title, Body: d.Body, Elements: d.Custom}
+	for _, b := range d.Buttons {
+		s.Buttons = append(s.Buttons, button{b.Text, b.Image})
+	}
+	b, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return
+	}
+	h := sha1.Sum([]byte(d.Title))
+	sub := filepath.Join(dir, hex.EncodeToString(h[:4]))
+	if os.MkdirAll(sub, 0o755) == nil {
+		_ = os.WriteFile(filepath.Join(sub, "sample.json"), b, 0o644)
+	}
 }
