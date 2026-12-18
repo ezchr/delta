@@ -23,7 +23,8 @@ func loginTraceOn() bool {
 	return err == nil
 }
 
-var traceOn = sync.OnceValue(loginTraceOn)
+// traceOn is looked up on every call (a stat), so the file can be added while the plugin runs.
+var traceOn = loginTraceOn
 
 // With debug_packets set, every packet a Bedrock connection receives before it is spawned is
 // logged with its id, size and time since the first one, so a login that stalls shows the last
@@ -58,5 +59,33 @@ func init() {
 		}
 		cfg.Log.Info("bedrock login packet", "id", id, "bytes", len(payload),
 			"at", time.Since(start).Round(time.Millisecond), "stages", stages)
+	}
+}
+
+// endgateTrace logs the first reads and writes of an endgate NetherNet connection (always on: a
+// handful of lines a join), so a login that gets no answer shows whether any bytes came back.
+type endgateTrace struct {
+	mu            sync.Mutex
+	reads, writes int
+	start         time.Time
+}
+
+func (t *endgateTrace) note(dir string, n int, err error) {
+	if cfg.Log == nil {
+		return
+	}
+	t.mu.Lock()
+	if t.start.IsZero() {
+		t.start = time.Now()
+	}
+	c := &t.reads
+	if dir == "write" {
+		c = &t.writes
+	}
+	*c++
+	k, at := *c, time.Since(t.start).Round(time.Millisecond)
+	t.mu.Unlock()
+	if k <= 12 || err != nil {
+		cfg.Log.Info("nethernet login io", "dir", dir, "n", k, "bytes", n, "at", at, "err", err)
 	}
 }

@@ -135,9 +135,23 @@ type endgateConn struct {
 	key  *ecdsa.PrivateKey // the connection's own key (signed by Beacon: beacon.go)
 	mu   sync.Mutex
 	done bool
+	tr   endgateTrace
 }
 
-func (c *endgateConn) Write(b []byte) (int, error) {
+func (c *endgateConn) ReadPacket() ([]byte, error) {
+	b, err := c.Conn.ReadPacket()
+	c.tr.note("read", len(b), err)
+	return b, err
+}
+
+func (c *endgateConn) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	c.tr.note("read", n, err)
+	return n, err
+}
+
+func (c *endgateConn) Write(b []byte) (n int, err error) {
+	defer func() { c.tr.note("write", len(b), err) }()
 	c.mu.Lock()
 	if !c.done {
 		out, found, err := rewriteLoginBatch(b, c.Conn.BatchHeader(), func(req []byte) ([]byte, error) {
