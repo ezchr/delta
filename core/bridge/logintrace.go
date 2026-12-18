@@ -65,8 +65,8 @@ func init() {
 	}
 }
 
-// endgateTrace logs the first reads and writes of an endgate NetherNet connection (always on: a
-// handful of lines a join), so a login that gets no answer shows whether any bytes came back.
+// endgateTrace logs the first reads and writes of an endgate NetherNet connection (with the login
+// trace on), so a login that gets no answer shows whether any bytes came back.
 type endgateTrace struct {
 	mu            sync.Mutex
 	reads, writes int
@@ -75,7 +75,7 @@ type endgateTrace struct {
 }
 
 func (t *endgateTrace) note(dir string, n int, err error) {
-	if cfg.Log == nil {
+	if cfg.Log == nil || !traceOn() {
 		return
 	}
 	t.mu.Lock()
@@ -101,7 +101,7 @@ func (t *endgateTrace) ids(b, header []byte) {
 	t.batches++
 	k := t.batches
 	t.mu.Unlock()
-	if k > 300 || cfg.Log == nil || !bytes.HasPrefix(b, header) || len(b) < len(header)+1 {
+	if k > 300 || cfg.Log == nil || !traceOn() || !bytes.HasPrefix(b, header) || len(b) < len(header)+1 {
 		return
 	}
 	body := b[len(header):]
