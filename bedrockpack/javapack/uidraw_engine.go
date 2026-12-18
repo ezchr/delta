@@ -335,6 +335,16 @@ func (lib *uiLib) engineLayout(d *DrawData, scale float64) (*DrawList, bool) {
 		return out, false
 	}
 	uiDropBackdrops(out)
+	// Scroll arrows last: a later click area wins where they overlap the rows'.
+	var rest, arrows []DrawHit
+	for _, h := range out.Hits {
+		if h.Button == HitScroll {
+			arrows = append(arrows, h)
+		} else {
+			rest = append(rest, h)
+		}
+	}
+	out.Hits = append(rest, arrows...)
 	b.modal = cv.modal
 	b.modalTexts = [2]int{}
 	if cv.modal != nil {
@@ -634,7 +644,9 @@ func (cv *engineConv) scroll(c *jsonui.Control, n *uiInst, game bool, clip *[4]f
 			n.kids = append(n.kids, kn)
 		}
 	}
-	n.x, n.y, n.w, n.h = view[0], view[1], view[2], view[3]
+	// The arrows go at the right edge of the whole panel, where its scroll bar is: over the view
+	// they would sit on the rows' own click areas, which win.
+	n.x, n.y, n.w, n.h = c.Rect[0]*sc, view[1], c.Rect[2]*sc, view[3]
 	n.content = cv.contentInst
 	return n
 }
