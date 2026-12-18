@@ -313,6 +313,9 @@ type Screen struct {
 	structPending    bool
 	ids              int
 	Data             Data
+	// AllGridItems builds every item of a template grid, not only those its clip shows (a
+	// caller that scrolls the screen itself).
+	AllGridItems bool
 	// Lang is the packs' texts (texts/<lang>.lang) for localized labels.
 	Lang map[string]string
 }
@@ -1543,6 +1546,9 @@ func (s *Screen) RenderFrame() {
 	var made []*Control
 	s.visibleWalkClip(s.Root, nil, func(c *Control, clip *[4]float64) {
 		if c.grid != nil && c.grid.tref != "" {
+			if s.AllGridItems {
+				clip = nil
+			}
 			made = append(made, s.gridCreateItems(c, clip)...)
 		}
 	})

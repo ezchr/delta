@@ -1,6 +1,7 @@
 package javapack
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -353,15 +354,18 @@ func (a *DrawAtlas) iconEmit(im DrawImage, order int) *uiEmit {
 		return nil
 	}
 	// The biggest height there is that fits the picture: the client's texture scaled to it.
-	size := iconCell
+	size, fit := 0, min(im.W, im.H)
 	for _, s := range iconSizes {
-		if s <= min(im.W, im.H) {
+		if s <= fit && s > size {
 			size = s
 		}
 	}
+	if size == 0 {
+		size = slices.Min(iconSizes)
+	}
 	if size != iconCell {
 		font += "s" + strconv.Itoa(size)
-		adv = uint8((int(adv)-1)*size/iconCell + 1)
+		adv = uint8(int(0.5+float64(int(adv)-1)*float64(size)/iconCell) + 1) // as the client rounds a scaled glyph
 	}
 	top := im.Y + (im.H-size)/2
 	lift := size - iconCell + 5 // how far above its line's top the glyph's top is

@@ -544,7 +544,7 @@ func (l *Layout) defaultSize(c *Control, ax int, fallback bool) (float64, bool) 
 			}
 			return w, true
 		}
-		return float64(len(lines)) * (LineH + pad) * sc, true
+		return float64(len(lines)) * (l.Fonts.lineH() + pad) * sc, true
 	}
 	if c.Type == "image" && Truthy(c.Props["default_size_scales_to_ratio"]) && l.Textures != nil {
 		if tw, th, ok := l.Textures.Size(TexturePath(c)); ok && tw > 0 && th > 0 {

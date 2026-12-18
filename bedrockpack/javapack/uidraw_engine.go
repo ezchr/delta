@@ -20,11 +20,15 @@ import (
 // bridge's toggle states and scroll offsets, a custom form's values now, item renderers, the
 // game's own form left out, and the screen scaled to Java's GUI.
 
-// engineFont measures with the Java client's glyph widths: the screen is drawn with them.
-type engineFont struct{}
+// engineFont measures with the Java client's glyph widths at the text size the screen is drawn
+// with (ts), in layout units (drawn pixels / scale): what is measured is what Java draws.
+type engineFont struct {
+	ts    int
+	scale float64
+}
 
-func (engineFont) Advance(r rune, uni bool) float64 {
-	return float64(runeAdvance(r, false, textNormal))
+func (f engineFont) Advance(r rune, uni bool) float64 {
+	return float64(runeAdvance(r, false, f.ts)) / f.scale
 }
 func (engineFont) NeedsUnicode(string) bool { return false }
 
@@ -250,7 +254,10 @@ func (lib *uiLib) engineScreen(d *DrawData, sc float64) (*jsonui.Screen, error) 
 	uw, uh := uiCanvasW/sc, uiCanvasH/sc
 	s := jsonui.NewScreen(defs, jsonui.NewForm(engineForm(d)), uw, uh)
 	s.Data = data
-	s.Layout = &jsonui.Layout{Fonts: jsonui.Fonts{Default: engineFont{}, GUIScale: 3}, Textures: engineTextures{lib}}
+	ts := (&uiBuild{scale: sc}).small()
+	s.Layout = &jsonui.Layout{Fonts: jsonui.Fonts{Default: engineFont{ts, sc}, GUIScale: 3, LineH: float64(sizedLineHeight(ts)) / sc},
+		Textures: engineTextures{lib}}
+	s.AllGridItems = true // the bridge scrolls: every row is laid out, the view cut by emit
 	ref := "server_form.third_party_server_screen"
 	if d.NPC {
 		ref = "npc_interact.npc_screen"

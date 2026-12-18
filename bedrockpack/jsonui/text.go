@@ -28,9 +28,19 @@ type Font interface {
 }
 
 // Fonts are the fonts labels use: Smooth (nil: Default) for font_type smooth when GUIScale > 1.
+// LineH is a text line's height (0: the game's LineH), for a caller that draws text at another
+// size than it lays it out.
 type Fonts struct {
 	Default, Smooth Font
 	GUIScale        int
+	LineH           float64
+}
+
+func (f *Fonts) lineH() float64 {
+	if f.LineH > 0 {
+		return f.LineH
+	}
+	return LineH
 }
 
 func (f *Fonts) of(c *Control) Font {
@@ -124,6 +134,11 @@ func isCJK(cp rune) bool { return isWide(cp) || (0xAC00 <= cp && cp <= 0xD7A3) }
 // Wrap cuts text into lines: words, then long words split with a hyphen, then "..." on the last
 // line that fits maxH. maxW, maxH < 0: no limit.
 func Wrap(f Font, text string, base [3]uint8, maxW, maxH, scale, pad float64, hyphen bool) [][]Run {
+	return WrapH(f, text, base, maxW, maxH, scale, pad, hyphen, LineH)
+}
+
+// WrapH is Wrap with lines lineH high.
+func WrapH(f Font, text string, base [3]uint8, maxW, maxH, scale, pad float64, hyphen bool, lineH float64) [][]Run {
 	runs := Runs(text, base)
 	W := float64(bigW)
 	if maxW >= 0 {
@@ -206,7 +221,7 @@ func Wrap(f Font, text string, base [3]uint8, maxW, maxH, scale, pad float64, hy
 	lines = append(lines, cur)
 	if maxH >= 0 {
 		n := 1
-		for n < len(lines) && (8+float64(n)*(LineH+pad))*scale <= maxH {
+		for n < len(lines) && (8+float64(n)*(lineH+pad))*scale <= maxH {
 			n++
 		}
 		if n < len(lines) {
@@ -407,7 +422,7 @@ func (s *Screen) LabelLines(c *Control) ([][]Run, bool, float64, float64) {
 		}
 	}
 	txt := s.LabelText(c)
-	lines := Wrap(f, txt, LabelColor(c), lim[0], lim[1], sc, pad, !Truthy(c.Props["hide_hyphen"]))
+	lines := WrapH(f, txt, LabelColor(c), lim[0], lim[1], sc, pad, !Truthy(c.Props["hide_hyphen"]), l.Fonts.lineH())
 	return lines, f.NeedsUnicode(txt), sc, pad
 }
 

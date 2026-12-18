@@ -56,7 +56,7 @@ func gameFont(i int) (font string, c rune) {
 
 // iconSizes are the heights the client's own textures are drawn at on drawn screens (fonts of
 // their own each, gameFontAt): a screen's picture of an item takes the biggest that fits it.
-var iconSizes = []int{iconCell, 24, 32, 48}
+var iconSizes = []int{iconCell, 10, 12, 24, 32, 48}
 
 // gameFontAt is gameFont at a height of iconSizes.
 func gameFontAt(i, size int) (font string, c rune) {
