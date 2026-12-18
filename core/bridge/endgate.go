@@ -151,7 +151,7 @@ func (c *endgateConn) Read(b []byte) (int, error) {
 }
 
 func (c *endgateConn) Write(b []byte) (n int, err error) {
-	defer func() { c.tr.note("write", len(b), err) }()
+	defer func() { c.tr.note("write", len(b), err); c.tr.ids(b, c.Conn.BatchHeader()) }()
 	c.mu.Lock()
 	if !c.done {
 		out, found, err := rewriteLoginBatch(b, c.Conn.BatchHeader(), func(req []byte) ([]byte, error) {

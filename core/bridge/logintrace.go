@@ -1,12 +1,15 @@
 package bridge
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
 
 	"github.com/sandertv/gophertunnel/minecraft"
+	"github.com/sandertv/gophertunnel/minecraft/protocol"
+	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
 
 // loginTraceOn: debug_packets, or a file named debug_login in the plugin's data folder (so a
@@ -67,6 +70,7 @@ func init() {
 type endgateTrace struct {
 	mu            sync.Mutex
 	reads, writes int
+	batches       int
 	start         time.Time
 }
 
@@ -88,4 +92,41 @@ func (t *endgateTrace) note(dir string, n int, err error) {
 	if k <= 12 || err != nil {
 		cfg.Log.Info("nethernet login io", "dir", dir, "n", k, "bytes", n, "at", at, "err", err)
 	}
+}
+
+// ids logs the packet ids of the first 300 batches written (a server that kicks a bridged
+// player for a packet it cannot read names no id; this shows what was sent).
+func (t *endgateTrace) ids(b, header []byte) {
+	t.mu.Lock()
+	t.batches++
+	k := t.batches
+	t.mu.Unlock()
+	if k > 300 || cfg.Log == nil || !bytes.HasPrefix(b, header) || len(b) < len(header)+1 {
+		return
+	}
+	body := b[len(header):]
+	comp, ok := packet.CompressionByID(uint16(body[0]))
+	if !ok {
+		cfg.Log.Info("nethernet sent", "n", k, "compression", body[0], "bytes", len(b))
+		return
+	}
+	batch, err := comp.Decompress(body[1:], 64<<20)
+	if err != nil {
+		return
+	}
+	var ids []uint32
+	r := bytes.NewReader(batch)
+	for r.Len() > 0 {
+		var n uint32
+		if protocol.Varuint32(r, &n) != nil || int(n) > r.Len() {
+			break
+		}
+		pk := make([]byte, n)
+		_, _ = r.Read(pk)
+		var h packet.Header
+		if h.Read(bytes.NewReader(pk)) == nil {
+			ids = append(ids, h.PacketID)
+		}
+	}
+	cfg.Log.Info("nethernet sent", "n", k, "ids", ids, "at", time.Since(t.start).Round(time.Millisecond))
 }
