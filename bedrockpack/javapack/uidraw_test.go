@@ -54,7 +54,9 @@ func TestDrawScreensPreview(t *testing.T) {
 			}
 		}
 	}
+	addJavaTextures(t, files, os.Getenv("DELTA_UI_JAVA"))
 	r := newFontSim(t, files)
+	r.addPackFonts(files)
 	os.MkdirAll(out, 0o755)
 	dirs, _ := os.ReadDir(samples)
 	for _, d := range dirs {
