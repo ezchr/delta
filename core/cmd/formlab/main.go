@@ -4,6 +4,9 @@
 //
 //	formlab -packs packA;packB -forms forms.json [-bedrock 127.0.0.1:19140] [-java 127.0.0.1:25570]
 //
+// With -target, formlab runs no server of its own: Delta is put in front of that Bedrock server
+// (with online-mode off), for trying a real world on Java.
+//
 // forms.json is a list of ModalFormRequest JSON objects (each may carry a "name"). A Java player
 // who joins (offline account) is shown form N when they type "/form N" (or chat "form N");
 // "/forms" lists them. Nothing here is specific to a pack or a server.
@@ -36,12 +39,15 @@ var (
 	bedrock  = flag.String("bedrock", "127.0.0.1:19140", "the Bedrock server's address")
 	javaAddr = flag.String("java", "127.0.0.1:25570", "Delta's Java listener")
 	dataDir  = flag.String("data", "formlab-data", "Delta's data folder")
+	target   = flag.String("target", "", "an existing Bedrock server (host:port) to put Delta in front of, instead of formlab's own")
 )
 
 func main() {
 	flag.Parse()
 	var forms []json.RawMessage
-	if b, err := os.ReadFile(*formsArg); err != nil {
+	if *target != "" {
+		*bedrock = *target
+	} else if b, err := os.ReadFile(*formsArg); err != nil {
 		log.Fatal(err)
 	} else if err := json.Unmarshal(b, &forms); err != nil {
 		log.Fatal(err)
@@ -57,11 +63,13 @@ func main() {
 		}
 		packs = append(packs, pk)
 	}
-	l, err := minecraft.ListenConfig{AuthenticationDisabled: true, ResourcePacks: packs, TexturePacksRequired: true}.Listen("raknet", *bedrock)
-	if err != nil {
-		log.Fatal(err)
+	if *target == "" {
+		l, err := minecraft.ListenConfig{AuthenticationDisabled: true, ResourcePacks: packs, TexturePacksRequired: true}.Listen("raknet", *bedrock)
+		if err != nil {
+			log.Fatal(err)
+		}
+		go serve(l, forms)
 	}
-	go serve(l, forms)
 
 	logs := host.LogQueue()
 	go func() {

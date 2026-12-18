@@ -71,11 +71,11 @@ var iconVariants = func() (out []iconVariant) {
 	return out
 }()
 
-// iconLifts are the ascent lifts a variant height comes with, three pixels apart so some lift
-// lands within 1.5 pixels anywhere on a 9-pixel line. A glyph's ascent may not pass its height
-// (the client drops the whole font for one such glyph), so the lifts go both ways: ascent is
-// height - 4 + lift.
-var iconLifts = []int{-3, 0, 3}
+// iconLifts are the ascent lifts a variant height comes with: two, 4 pixels apart, so some lift
+// lands within about 2.5 pixels anywhere on a 9-pixel line (each lift is a provider per client
+// texture the client loads with the pack). A glyph's ascent may not pass its height (the client
+// drops the whole font for one such glyph), so the lifts go both ways: ascent is height - 4 + lift.
+var iconLifts = []int{-2, 2}
 
 // iconLadder are the heights a variant takes: a box gets the biggest that fits it, so a pack
 // has few variants whatever its boxes.
@@ -98,7 +98,7 @@ func usedIconVariants(boxes map[int]bool) []iconVariant {
 		}
 		for _, k := range iconLifts {
 			v := iconVariant{h, k}
-			if (h != iconCell || k != 0) && !seen[v] {
+			if !seen[v] {
 				seen[v] = true
 				out = append(out, v)
 			}

@@ -162,7 +162,7 @@ func TestFormIcons(t *testing.T) {
 				t.Fatalf("provider %+v: the client drops a font whose glyph's ascent passes its height", p)
 			}
 			lift := p.Ascent - (p.Height - iconCell + iconAscent)
-			if p.Type != "bitmap" || !slices.Contains(iconLifts, lift) || (p.Height != iconCell && !slices.Contains(iconVariants, iconVariant{p.Height, lift})) ||
+			if p.Type != "bitmap" || (lift != 0 && !slices.Contains(iconLifts, lift)) || (p.Height != iconCell && !slices.Contains(iconVariants, iconVariant{p.Height, lift})) ||
 				(id == IconFont && (p.Height != iconCell || lift != 0)) || len(p.Chars) == 0 {
 				t.Fatalf("provider %+v", p)
 			}

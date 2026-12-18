@@ -24,7 +24,7 @@ func TestIconCentring(t *testing.T) {
 			if d := max(abs64(dx), abs64(dy)); d > worst {
 				worst = d
 			}
-			if abs64(dy) > 1.5 || abs64(dx) > 1 {
+			if abs64(dy) > 2.5 || abs64(dx) > 1 {
 				t.Errorf("box %dx%d at y %d: glyph %d high, off by %.1f, %.1f", size, size, im.Y, e.h, dx, dy)
 			}
 		}
