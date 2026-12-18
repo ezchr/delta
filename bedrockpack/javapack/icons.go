@@ -54,14 +54,15 @@ func gameFont(i int) (font string, c rune) {
 	return Namespace + ":game" + strconv.Itoa(i/gameFontSize), 0xE000 + rune(i%gameFontSize)
 }
 
-// iconVariants are the heights (and ascent lifts) the client's own textures are drawn at on
+// iconVariants are the heights (and ascent lifts) the client's own textures can be drawn at on
 // drawn screens besides iconCell, fonts of their own each (gameFontAt). A glyph's top is its
-// line's top + 11 - its height - its lift and lines are uiRow apart: with even heights and a
-// lift of 0 or 4 some variant of about the box's size has its top within a pixel of the one that
-// centres the picture, wherever the box is.
+// line's top + 11 - its height - its lift and lines are uiRow apart: a variant of about the box's
+// size with the right lift has its top within a pixel or so of the one that centres the picture.
+// Every variant is a provider per texture that the client loads with the pack, so a pack has
+// only the variants its screens' picture boxes need (usedIconVariants).
 var iconVariants = func() (out []iconVariant) {
-	for _, h := range []int{6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 32, 40, 48} {
-		for _, k := range []int{0, 4} {
+	for h := 6; h <= 48; h += 2 {
+		for _, k := range iconLifts {
 			if h != iconCell || k != 0 {
 				out = append(out, iconVariant{h, k})
 			}
@@ -69,6 +70,33 @@ var iconVariants = func() (out []iconVariant) {
 	}
 	return out
 }()
+
+// iconLifts are the ascent lifts a variant height comes with: three a line's 9 pixels apart.
+var iconLifts = []int{0, 3, 6}
+
+// usedIconVariants are the variants for boxes of these heights: the biggest even height that
+// fits each, with every lift.
+func usedIconVariants(boxes map[int]bool) []iconVariant {
+	seen := map[iconVariant]bool{}
+	var out []iconVariant
+	for b := range boxes {
+		h := min(48, b-b%2)
+		if h < 6 {
+			continue
+		}
+		for _, k := range iconLifts {
+			v := iconVariant{h, k}
+			if (h != iconCell || k != 0) && !seen[v] {
+				seen[v] = true
+				out = append(out, v)
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].size < out[j].size || out[i].size == out[j].size && out[i].lift < out[j].lift
+	})
+	return out
+}
 
 type iconVariant struct{ size, lift int }
 
@@ -437,7 +465,7 @@ func (b *builder) formIcons() {
 		game[font] = append(game[font], provider{Type: "bitmap", File: "minecraft:" + f + ".png", Height: iconCell, Ascent: iconAscent,
 			Chars: []string{string(c)}})
 	}
-	for _, v := range iconVariants {
+	for _, v := range b.iconVariants() {
 		for i, f := range vanillaIconFiles() {
 			font, c := gameFontAt(i, v)
 			game[font] = append(game[font], provider{Type: "bitmap", File: "minecraft:" + f + ".png", Height: v.size,
@@ -583,4 +611,37 @@ func flatStandIn(item string) []string {
 		return []string{"block/oak_planks"}
 	}
 	return nil
+}
+
+// iconBoxes are the heights the packs' screens draw a picture of the client's own at (an item's
+// or block's, a form button's picture), at every menu size.
+func iconBoxes(seen map[string]map[[2]int]bool) map[int]bool {
+	boxes := map[int]bool{}
+	for sz := range seen[iconBoxKey] {
+		if sz[0] > 0 && sz[1] > 0 {
+			boxes[min(sz[0], sz[1])] = true
+		}
+	}
+	return boxes
+}
+
+// iconVariants are the icon variants this pack's screens need (none without drawn screens).
+func (b *builder) iconVariants() []iconVariant {
+	if b.variants == nil {
+		b.variants = []iconVariant{}
+		if b.in.DrawScreens {
+			if lib := b.lib(); lib != nil && (lib.root != "" || lib.npc != nil || lib.croot != "") {
+				b.variants = usedIconVariants(iconBoxes(b.seenSizes()))
+			}
+		}
+	}
+	return b.variants
+}
+
+// seenSizes is seenImageSizes of the packs, worked out once.
+func (b *builder) seenSizes() map[string]map[[2]int]bool {
+	if b.seen == nil {
+		b.seen = seenImageSizes(b.lib())
+	}
+	return b.seen
 }

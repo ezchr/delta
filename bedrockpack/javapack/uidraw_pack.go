@@ -42,7 +42,9 @@ import (
 // DrawAtlas is what the bridge needs to draw the screens of a converted pack.
 type DrawAtlas struct {
 	lib    *uiLib
-	nine   map[string]*nineInfo
+	// variants are the icon variants the pack has (icons.go).
+	variants []iconVariant
+	nine     map[string]*nineInfo
 	plain  map[string]*plainInfo
 	bars   map[barKey]glyphRef
 	alphas []uint8
@@ -199,7 +201,7 @@ func (b *builder) drawScreens() {
 	ab := &atlasBuilder{next: spaceBase + 32, glyphs: map[[2]int][]*uiGlyph{}, byHash: map[string]glyphRef{}}
 	at := &DrawAtlas{lib: lib, nine: map[string]*nineInfo{}, plain: map[string]*plainInfo{}, bars: map[barKey]glyphRef{}}
 	sizes, dynamic := staticImageSizes(lib)
-	seen := seenImageSizes(lib)
+	seen := b.seenSizes()
 	for k, hs := range seen {
 		if sizes[k] == nil {
 			sizes[k] = map[[2]int]bool{}
@@ -326,6 +328,7 @@ func (b *builder) drawScreens() {
 	}
 	ab.bars(at)
 	at.icons = b.in.FormIcons
+	at.variants = b.iconVariants()
 	b.writeUIFonts(ab, at)
 	b.res.Draw = at
 }
@@ -506,6 +509,7 @@ func seenImageSizes(lib *uiLib) map[string]map[[2]int]bool {
 		if dl == nil {
 			return
 		}
+		addIconBoxes(seen, dl)
 		for _, im := range dl.Images {
 			if seen[im.Tex] == nil {
 				seen[im.Tex] = map[[2]int]bool{}
@@ -557,6 +561,7 @@ func seenImageSizes(lib *uiLib) map[string]map[[2]int]bool {
 				if dl == nil {
 					continue
 				}
+				addIconBoxes(seen, dl)
 				for _, im := range dl.Images {
 					if seen[im.Tex] == nil {
 						seen[im.Tex] = map[[2]int]bool{}
@@ -574,6 +579,31 @@ func seenImageSizes(lib *uiLib) map[string]map[[2]int]bool {
 // seenPic is the picture the seen pass gives buttons: the sizes it is drawn at are those of a
 // button's picture, which a server names in the form.
 const seenPic = "\x00button picture"
+
+// iconBoxKey keeps, in seenImageSizes' result, the boxes the client's own pictures (items,
+// blocks, a button's picture) are drawn in at the scales the menu sizes take for that screen.
+const iconBoxKey = "\x00icon boxes"
+
+func addIconBoxes(seen map[string]map[[2]int]bool, dl *DrawList) {
+	scales := []float64{1, SmallScale(dl.W)}
+	for _, sc := range originalScales {
+		if float64(dl.W)*sc <= OriginalWidth || sc == originalScales[len(originalScales)-1] {
+			scales = append(scales, sc)
+			break
+		}
+	}
+	for _, im := range dl.Images {
+		if im.Tex != seenPic && !dynamicTexture(im.Tex) {
+			continue
+		}
+		if seen[iconBoxKey] == nil {
+			seen[iconBoxKey] = map[[2]int]bool{}
+		}
+		for _, f := range scales {
+			seen[iconBoxKey][[2]int{scaledDim(im.W, f), scaledDim(im.H, f)}] = true
+		}
+	}
+}
 
 func seenButtons() []FormButtonIn {
 	return []FormButtonIn{{Text: "a", Image: seenPic}, {Text: "b", Image: seenPic}, {Text: "c", Image: seenPic}}

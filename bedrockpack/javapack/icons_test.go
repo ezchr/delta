@@ -159,7 +159,7 @@ func TestFormIcons(t *testing.T) {
 		}
 		for _, p := range font.Providers {
 			lift := p.Ascent - (p.Height - iconCell + iconAscent)
-			if p.Type != "bitmap" || (lift != 0 && lift != 4) || (p.Height != iconCell && !slices.Contains(iconVariants, iconVariant{p.Height, lift})) ||
+			if p.Type != "bitmap" || !slices.Contains(iconLifts, lift) || (p.Height != iconCell && !slices.Contains(iconVariants, iconVariant{p.Height, lift})) ||
 				(id == IconFont && (p.Height != iconCell || lift != 0)) || len(p.Chars) == 0 {
 				t.Fatalf("provider %+v", p)
 			}
@@ -186,9 +186,9 @@ func TestFormIcons(t *testing.T) {
 			}
 		}
 	}
-	if want := 1 + (len(vanillaIconFiles())+gameFontSize-1)/gameFontSize +
-		len(iconVariants)*((len(vanillaIconFiles())+variantFontSize-1)/variantFontSize); fonts != want {
-		t.Errorf("%d fonts, want %d", fonts, want)
+	if base := 1 + (len(vanillaIconFiles())+gameFontSize-1)/gameFontSize; fonts < base ||
+		(fonts-base)%((len(vanillaIconFiles())+variantFontSize-1)/variantFontSize) != 0 {
+		t.Errorf("%d fonts: not the base %d and whole variants", fonts, base)
 	}
 	if fileOf[apple] != "minecraft:item/apple.png" || fileOf[planks] != "minecraft:block/oak_planks.png" ||
 		fileOf[check] != "minecraft:gui/sprites/icon/checkmark.png" {

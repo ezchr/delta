@@ -194,7 +194,10 @@ func (r *Result) Empty() bool {
 }
 
 type builder struct {
-	in    *Input
+	// variants and seen are the icon variants and picture sizes of the drawn screens (icons.go).
+	variants []iconVariant
+	seen     map[string]map[[2]int]bool
+	in       *Input
 	files map[string][]byte
 	res   *Result
 	uiLib *uiLib // the packs' ui files, read by lib()

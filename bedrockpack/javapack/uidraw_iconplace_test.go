@@ -5,7 +5,11 @@ import "testing"
 // A picture of the client's items is drawn centred in its box, whatever its place and size: the
 // glyph's top (its line's top + 11 - its height) and middle land within a pixel of the box's.
 func TestIconCentring(t *testing.T) {
-	a := &DrawAtlas{icons: true}
+	boxes := map[int]bool{}
+	for b := 10; b <= 40; b++ {
+		boxes[b] = true
+	}
+	a := &DrawAtlas{icons: true, variants: usedIconVariants(boxes)}
 	worst := 0.0
 	for size := 10; size <= 40; size++ {
 		for y := 0; y < 3*uiRow; y++ {

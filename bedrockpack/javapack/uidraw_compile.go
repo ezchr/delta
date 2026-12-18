@@ -374,7 +374,7 @@ func (a *DrawAtlas) iconEmit(im DrawImage, order int) *uiEmit {
 		}
 	}
 	try(iconVariant{iconCell, 0})
-	for _, v := range iconVariants {
+	for _, v := range a.variants {
 		try(v)
 	}
 	if bestErr == 1<<30 { // a box far from every size: the plain glyph, centred as near as lines go
