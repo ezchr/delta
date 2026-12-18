@@ -37,8 +37,8 @@ type FormLabel struct {
 	Text     string
 	Expr     string
 	Visible  []string
-	onButton bool
-	depth    int // how deep in the screen's controls it is (1: the screen's own)
+	OnButton bool
+	Depth    int // how deep in the screen's controls it is (1: the screen's own)
 }
 
 // FormButton is the place of the form's button number Index on the screen.
@@ -46,9 +46,9 @@ type FormButton struct {
 	Index      int
 	X, Y, W, H float64
 	Visible    []string
-	label      int // index in Labels of the label drawn on it, -1 if none
-	header     int // index in Labels of the heading above it, -1 if none
-	ordinal    int // its number among the buttons under that heading, from 1
+	LabelAt    int // index in Labels of the label drawn on it, -1 if none
+	HeaderAt   int // index in Labels of the heading above it, -1 if none
+	Ordinal    int // its number among the buttons under that heading, from 1
 }
 
 var (
@@ -154,7 +154,7 @@ func (ui *formUI) walk(s *FormScreen, name string, node map[string]any, ox, oy f
 	switch typ {
 	case "label":
 		txt, _ := node["text"].(string)
-		l := FormLabel{Name: name, X: ox, Y: oy, depth: depth, Visible: vis}
+		l := FormLabel{Name: name, X: ox, Y: oy, Depth: depth, Visible: vis}
 		switch {
 		case txt != "" && !strings.HasPrefix(txt, "#") && !strings.HasPrefix(txt, "$"):
 			l.Text = txt
@@ -171,7 +171,7 @@ func (ui *formUI) walk(s *FormScreen, name string, node map[string]any, ox, oy f
 	case "button":
 		if idx, ok := node["collection_index"].(float64); ok {
 			w, h, _ := pair(node["size"])
-			s.Buttons = append(s.Buttons, FormButton{Index: int(idx), X: ox, Y: oy, W: w, H: h, Visible: vis, label: -1, header: -1})
+			s.Buttons = append(s.Buttons, FormButton{Index: int(idx), X: ox, Y: oy, W: w, H: h, Visible: vis, LabelAt: -1, HeaderAt: -1})
 		}
 		for _, bd := range binds {
 			if m := formHidden.FindStringSubmatch(bd.source); m != nil && s.HiddenTexture == "" {
@@ -223,9 +223,9 @@ func (s *FormScreen) finish() {
 	sort.SliceStable(s.Buttons, func(i, j int) bool { return s.Buttons[i].Index < s.Buttons[j].Index })
 	for i := range s.Labels {
 		// The screen's own heading, not that of a panel inside it.
-		if l := &s.Labels[i]; l.Expr == "" && l.depth <= 1 && s.Title == "" && strings.EqualFold(l.Name, "title") {
+		if l := &s.Labels[i]; l.Expr == "" && l.Depth <= 1 && s.Title == "" && strings.EqualFold(l.Name, "title") {
 			s.Title = l.Text
-			l.onButton = true // not part of the body
+			l.OnButton = true // not part of the body
 		}
 	}
 	const margin = 3
@@ -233,12 +233,12 @@ func (s *FormScreen) finish() {
 		b := &s.Buttons[bi]
 		for li := range s.Labels {
 			l := &s.Labels[li]
-			if l.onButton {
+			if l.OnButton {
 				continue
 			}
 			if l.X >= b.X-margin && l.X <= b.X+b.W+margin && l.Y >= b.Y-margin && l.Y <= b.Y+b.H+margin && b.W > 0 {
-				b.label = li
-				l.onButton = true
+				b.LabelAt = li
+				l.OnButton = true
 				break
 			}
 		}
@@ -248,12 +248,12 @@ func (s *FormScreen) finish() {
 	count := map[int]int{}
 	for bi := range s.Buttons {
 		b := &s.Buttons[bi]
-		if b.label >= 0 {
+		if b.LabelAt >= 0 {
 			continue
 		}
 		best, bestD := -1, 60.0
 		for li, l := range s.Labels {
-			if l.onButton || l.Y > b.Y || l.X > b.X+b.W || l.X < b.X-120 {
+			if l.OnButton || l.Y > b.Y || l.X > b.X+b.W || l.X < b.X-120 {
 				continue
 			}
 			if d := b.Y - l.Y; d < bestD {
@@ -262,7 +262,7 @@ func (s *FormScreen) finish() {
 		}
 		if best >= 0 {
 			count[best]++
-			b.header, b.ordinal = best, count[best]
+			b.HeaderAt, b.Ordinal = best, count[best]
 		}
 	}
 }
@@ -346,7 +346,7 @@ func (s *FormScreen) body(d FormData, skip map[int]bool) []string {
 	}
 	for i := range s.Labels {
 		l := &s.Labels[i]
-		if l.onButton || skip[i] {
+		if l.OnButton || skip[i] {
 			continue
 		}
 		t := l.text(d)
@@ -377,8 +377,8 @@ func (s *FormScreen) button(index int) *FormButton {
 // ButtonLabel is what the screen writes on the form's button index, "" if the layout does not
 // say (the button's own text is then the best there is).
 func (s *FormScreen) ButtonLabel(index int, d FormData) string {
-	if b := s.button(index); b != nil && b.label >= 0 {
-		if t := s.Labels[b.label].text(d); visibleText(t) {
+	if b := s.button(index); b != nil && b.LabelAt >= 0 {
+		if t := s.Labels[b.LabelAt].text(d); visibleText(t) {
 			return t
 		}
 	}
@@ -389,9 +389,9 @@ func (s *FormScreen) ButtonLabel(index int, d FormData) string {
 // number under that heading ("Kanto 2"), "" if there is none. It is for buttons that would
 // otherwise all read the same.
 func (s *FormScreen) ButtonHeader(index int, d FormData) string {
-	if b := s.button(index); b != nil && b.header >= 0 {
-		if t := s.Labels[b.header].text(d); visibleText(t) {
-			return t + " " + strconv.Itoa(b.ordinal)
+	if b := s.button(index); b != nil && b.HeaderAt >= 0 {
+		if t := s.Labels[b.HeaderAt].text(d); visibleText(t) {
+			return t + " " + strconv.Itoa(b.Ordinal)
 		}
 	}
 	return ""

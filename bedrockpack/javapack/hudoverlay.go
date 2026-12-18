@@ -82,8 +82,8 @@ type HudElem struct {
 	// control shows when no scope's #visible is false.
 	Scopes [][]HudOp
 
-	tex    string // a picture's texture, until writeFont
-	glyphH int    // its glyph's height
+	Tex    string // a picture's texture, until writeFont
+	GlyphH int    // its glyph's height
 }
 
 // HudOp is a binding: a global value under a name (Alias, Name: "#hud_title_text_string"), or
@@ -911,7 +911,7 @@ func (ui *hudUI) image(name string, node, vars map[string]any, px, py lin, wp, h
 		alpha = a
 	}
 	e := HudElem{Name: name, Image: true, Advance: trim + 1, Scopes: scopes, Font: Namespace + ":hud/e" + strconv.Itoa(k)}
-	e.tex, e.glyphH = "hud/"+file, gh
+	e.Tex, e.GlyphH = "hud/"+file, gh
 	ui.add(e, hudLayout{
 		x: px.add(w.mul(-to[0])), y: py.add(h.mul(-to[1])),
 		sx:    "(" + w.glsl("ui.x") + "/" + glslFloat(float64(gw)) + ")",
@@ -1046,8 +1046,8 @@ func (ui *hudUI) writeFont(k int, e *HudElem) {
 	if e.Image {
 		e.Font = Namespace + ":hud/e" + strconv.Itoa(k)
 		ui.b.json("assets/"+Namespace+"/font/hud/e"+strconv.Itoa(k)+".json", map[string]any{"providers": []any{
-			map[string]any{"type": "bitmap", "file": Namespace + ":" + e.tex + ".png",
-				"height": e.glyphH, "ascent": 7 - region, "chars": []string{""}},
+			map[string]any{"type": "bitmap", "file": Namespace + ":" + e.Tex + ".png",
+				"height": e.GlyphH, "ascent": 7 - region, "chars": []string{""}},
 		}})
 		return
 	}

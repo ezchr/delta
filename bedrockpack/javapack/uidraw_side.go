@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // The scoreboard's sidebar as a pack draws it: the controls of ui/hud_screen.json that read the
@@ -64,8 +65,11 @@ type SideLine struct{ Name, Score string }
 // SideAtlas draws a pack's sidebar.
 type SideAtlas struct {
 	lib, game *uiLib // game: the game's own, to tell when a pack leaves it as it is; nil unknown
-	at        *DrawAtlas
-	maxDY     int
+	// gameOnce and gameFn make game when first needed, for an atlas read back from disk.
+	gameOnce *sync.Once
+	gameFn   func() *uiLib
+	at       *DrawAtlas
+	maxDY    int
 }
 
 // SideView is a sidebar drawn: the runs of its title and of the lines under it.
@@ -474,14 +478,7 @@ func (b *builder) drawSidebar() {
 	sa := &SideAtlas{lib: lib, at: &DrawAtlas{lib: lib, nine: map[string]*nineInfo{}, plain: map[string]*plainInfo{}, bars: map[barKey]glyphRef{}}}
 	if b.in.GameUI != nil {
 		// The game's own sidebar, to leave the client's where a pack does not change it.
-		g := loadUILibOn(b.in.GameUI, nil)
-		g.side = []any{map[string]any{"sidebar@" + sideControl: map[string]any{}}}
-		sa.game = &uiLib{defs: map[string]map[string]any{}, keys: g.keys, ns: g.ns, textures: g.textures, game: g.game, vars: g.vars, side: g.side}
-		for k, d := range g.defs {
-			if strings.HasPrefix(k, "scoreboard.") {
-				sa.game.defs[k] = d
-			}
-		}
+		sa.game = gameSideLib(b.in.GameUI)
 	}
 
 	// The pictures the sidebar draws and their sizes: for every text its controls look for, in
@@ -680,12 +677,12 @@ func (a *SideAtlas) View(d *SideData) (v *SideView, why string) {
 	if len(d.Lines) > SideMaxLines {
 		d = &SideData{Title: d.Title, Lines: d.Lines[:SideMaxLines]}
 	}
-	dl, ok := a.lib.layoutSide(d, false)
+	dl, ok := a.sideLib().layoutSide(d, false)
 	if !ok {
 		return nil, strings.Join(dl.Missing, ", ")
 	}
-	if a.game != nil {
-		if g, ok := a.game.layoutSide(d, false); ok && reflect.DeepEqual(g, dl) {
+	if game := a.gameLib(); game != nil {
+		if g, ok := game.layoutSide(d, false); ok && reflect.DeepEqual(g, dl) {
 			return nil, ""
 		}
 	}
@@ -800,4 +797,31 @@ func sideRuns(es []*uiEmit, left int) []DrawRun {
 	}
 	move(SideWidth)
 	return out
+}
+
+// gameSideLib is the game's own sidebar controls.
+func gameSideLib(gameUI *Source) *uiLib {
+	g := loadUILibOn(gameUI, nil)
+	g.side = []any{map[string]any{"sidebar@" + sideControl: map[string]any{}}}
+	l := &uiLib{defs: map[string]map[string]any{}, keys: g.keys, ns: g.ns, textures: g.textures, game: g.game, vars: g.vars, side: g.side}
+	for k, d := range g.defs {
+		if strings.HasPrefix(k, "scoreboard.") {
+			l.defs[k] = d
+		}
+	}
+	return l
+}
+
+func (a *SideAtlas) sideLib() *uiLib {
+	if a.lib == nil {
+		return a.at.uiLib()
+	}
+	return a.lib
+}
+
+func (a *SideAtlas) gameLib() *uiLib {
+	if a.gameOnce != nil {
+		a.gameOnce.Do(func() { a.game = a.gameFn() })
+	}
+	return a.game
 }

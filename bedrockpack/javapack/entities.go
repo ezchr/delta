@@ -134,16 +134,7 @@ func (b *builder) entities() {
 	}
 	var lib *anim.Library
 	if animated {
-		lib = anim.NewLibrary()
-		for _, s := range b.in.Packs {
-			for _, dir := range []string{"animations/", "animation_controllers/"} {
-				for _, n := range s.Files(dir) {
-					if f, ok := s.File(n); ok && strings.HasSuffix(n, ".json") {
-						lib.AddFile(n, stripJSON(f))
-					}
-				}
-			}
-		}
+		lib = animLibrary(b.in.Packs)
 	}
 	maxParts := b.in.MaxParts
 	if maxParts <= 0 {
@@ -600,4 +591,19 @@ func (b *builder) hurtTexture(tex string) string {
 func tintedModel(id string) map[string]any {
 	return map[string]any{"type": "minecraft:model", "model": id,
 		"tints": []any{map[string]any{"type": "minecraft:custom_model_data", "index": 0, "default": 16777215}}}
+}
+
+// animLibrary is the packs' animation and animation controller files.
+func animLibrary(packs []*Source) *anim.Library {
+	lib := anim.NewLibrary()
+	for _, s := range packs {
+		for _, dir := range []string{"animations/", "animation_controllers/"} {
+			for _, n := range s.Files(dir) {
+				if f, ok := s.File(n); ok && strings.HasSuffix(n, ".json") {
+					lib.AddFile(n, stripJSON(f))
+				}
+			}
+		}
+	}
+	return lib
 }

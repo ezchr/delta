@@ -55,7 +55,7 @@ func (s *FormScreen) View(d FormData, in []FormButtonIn) FormView {
 		label := s.ButtonLabel(i, d)
 		if label == "" && same[b.Text] > 1 {
 			if label = s.ButtonHeader(i, d); label != "" {
-				headers[s.button(i).header] = true
+				headers[s.button(i).HeaderAt] = true
 			}
 		}
 		if label == "" {

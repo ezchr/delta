@@ -802,6 +802,24 @@ func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, ite
 	b := builds[k]
 	buildMu.Unlock()
 	if b == nil {
+		b = loadBuild(k, func() ([]*javapack.Source, *javapack.Source) {
+			var srcs []*javapack.Source
+			for _, pk := range packs {
+				if src, err := javapack.ReadSource(pk, int64(pk.Len()), pk.UUID().String(), pk.Version(), pk.ContentKey()); err == nil {
+					srcs = append(srcs, src)
+				}
+			}
+			return srcs, in.GameUI
+		})
+		if b != nil {
+			log.Info("resource packs: the converted pack kept from before", "sha1", b.sha)
+			addPackLang(b.res.Lang)
+			buildMu.Lock()
+			builds[k] = b
+			buildMu.Unlock()
+		}
+	}
+	if b == nil {
 		start := time.Now()
 		for _, pk := range packs {
 			src, err := javapack.ReadSource(pk, int64(pk.Len()), pk.UUID().String(), pk.Version(), pk.ContentKey())
@@ -868,6 +886,7 @@ func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, ite
 			log.Info("resource pack conversion: not converted", "what", m)
 		}
 		res.Zip = nil
+		saveBuild(k, b) // packkeep.go
 		addPackLang(res.Lang)
 		buildMu.Lock()
 		if len(builds) >= 64 {

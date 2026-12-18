@@ -1,6 +1,10 @@
 package anim
 
-import "sync"
+import (
+	"bytes"
+	"encoding/gob"
+	"sync"
+)
 
 // MaxParts is the most displays one mob is drawn with. A model with more moving bones than this
 // has the ones that move least merged into their parents.
@@ -27,6 +31,43 @@ type Model struct {
 	lib  *Library
 	once sync.Once
 	rig  *Rig
+
+	// libOnce and libFn make lib when first needed, for a model read back from disk.
+	libOnce *sync.Once
+	libFn   func() *Library
+}
+
+// library is the model's animation files.
+func (m *Model) library() *Library {
+	if m.libOnce != nil {
+		m.libOnce.Do(func() { m.lib = m.libFn() })
+	}
+	return m.lib
+}
+
+// SetLibrary gives a model read back from disk its animation files, made when first needed.
+func (m *Model) SetLibrary(fn func() *Library) { m.libOnce, m.libFn = &sync.Once{}, fn }
+
+type savedModel struct {
+	Parts, Full []Part
+	Src         *Source
+}
+
+// GobEncode keeps the model's parts and entity scripts; its animation files are not kept with it
+// (SetLibrary).
+func (m *Model) GobEncode() ([]byte, error) {
+	var b bytes.Buffer
+	err := gob.NewEncoder(&b).Encode(savedModel{m.Parts, m.Full, m.src})
+	return b.Bytes(), err
+}
+
+func (m *Model) GobDecode(b []byte) error {
+	var s savedModel
+	if err := gob.NewDecoder(bytes.NewReader(b)).Decode(&s); err != nil {
+		return err
+	}
+	m.Parts, m.Full, m.src = s.Parts, s.Full, s.Src
+	return nil
 }
 
 // NewModel returns a model whose rig is compiled from src and lib on first use.
@@ -47,10 +88,10 @@ func (m *Model) Rig() *Rig {
 			// Nothing moves: compile the scripts only (scripts.scale needs them).
 			src := *m.src
 			src.Animate = nil
-			m.rig = Compile(&src, m.lib, []int{})
+			m.rig = Compile(&src, m.library(), []int{})
 			return
 		}
-		m.rig = Compile(m.src, m.lib, need)
+		m.rig = Compile(m.src, m.library(), need)
 	})
 	return m.rig
 }
@@ -72,10 +113,10 @@ func (m *Model) Moves() bool {
 func (m *Model) Emits() bool { return m != nil && len(m.src.Effects) > 0 }
 
 // FullRig compiles the model's rig for every bone (for tools and tests; not kept).
-func (m *Model) FullRig() *Rig { return Compile(m.src, m.lib, nil) }
+func (m *Model) FullRig() *Rig { return Compile(m.src, m.library(), nil) }
 
 // Play plays an animation on top of a state of this model's rig (State.Play); one the entity
 // file does not list is compiled from the kept animation files.
 func (m *Model) Play(s *State, id string, blendOut float64, stop string) bool {
-	return s.Play(id, blendOut, stop, m.lib)
+	return s.Play(id, blendOut, stop, m.library())
 }

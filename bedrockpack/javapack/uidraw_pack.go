@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // The glyphs drawn screens are made of (see uidraw_tree.go for the layout, uidraw_compile.go for
@@ -41,16 +42,18 @@ import (
 
 // DrawAtlas is what the bridge needs to draw the screens of a converted pack.
 type DrawAtlas struct {
-	lib    *uiLib
+	lib     *uiLib
+	libOnce *sync.Once // set with libFn for an atlas read back from disk (persist.go)
+	libFn   func() *uiLib
 	// variants are the icon variants the pack has (icons.go); formIcons the icon font's glyphs of
 	// the packs' pictures and formIconAdv their advances: a picture no sheet has is drawn with it.
 	variants    []iconVariant
 	formIcons   map[string]rune
 	formIconAdv map[string]uint8
-	nine     map[string]*nineInfo
-	plain  map[string]*plainInfo
-	bars   map[barKey]glyphRef
-	alphas []uint8
+	nine        map[string]*nineInfo
+	plain       map[string]*plainInfo
+	bars        map[barKey]glyphRef
+	alphas      []uint8
 	// icons: the pack has the form icon fonts, whose glyphs of the game's own item and block
 	// textures stand in for those pictures (they are the client's files, which the pack has no
 	// copy of to cut).
@@ -109,7 +112,7 @@ func (a *DrawAtlas) LayoutForm(d *DrawData) (*DrawList, bool) {
 	if a == nil {
 		return nil, false
 	}
-	return a.lib.LayoutForm(d)
+	return a.uiLib().LayoutForm(d)
 }
 
 type uiGlyph struct {
@@ -194,6 +197,14 @@ type cellRef struct {
 }
 
 var cellSeed = maphash.MakeSeed()
+
+// uiLib is the atlas's packs' UI: made when first needed for an atlas read back from disk.
+func (a *DrawAtlas) uiLib() *uiLib {
+	if a.libOnce != nil {
+		a.libOnce.Do(func() { a.lib = a.libFn() })
+	}
+	return a.lib
+}
 
 // drawScreens builds the atlas and its fonts when a pack has screens for forms.
 func (b *builder) drawScreens() {
