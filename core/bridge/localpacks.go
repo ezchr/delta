@@ -2,6 +2,11 @@ package bridge
 
 import (
 	"context"
+	"crypto/sha1"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"io/fs"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -242,7 +247,7 @@ func (c *localPackCache) Load(ctx context.Context, key minecraft.ResourcePackCac
 	if !reading {
 		packReads.Add(1)
 		defer packReads.Add(-1)
-		l.pk, l.err = resource.ReadPath(p)
+		l.pk, l.err = c.readPack(p)
 		if l.err != nil {
 			if st, serr := os.Stat(p); serr == nil && st.IsDir() {
 				l.pk, l.err = readPackLenient(p)
@@ -296,4 +301,44 @@ func worldPackIDs(root string) map[string]bool {
 		}
 	}
 	return used
+}
+
+// readPack reads a server pack. A folder is zipped once and the zip kept in the download cache's
+// folder under the folder's file list (names, sizes, times): zipping a big add-on's folder takes
+// minutes on a busy machine, reading the zip seconds.
+func (c *localPackCache) readPack(p string) (*resource.Pack, error) {
+	st, err := os.Stat(p)
+	if err != nil || !st.IsDir() || c.dir.Dir == "" {
+		return resource.ReadPath(p)
+	}
+	h := sha1.New()
+	_ = filepath.WalkDir(p, func(f string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		if i, err := d.Info(); err == nil {
+			fmt.Fprintf(h, "%s|%d|%d\n", f[len(p):], i.Size(), i.ModTime().UnixNano())
+		}
+		return nil
+	})
+	zip := filepath.Join(c.dir.Dir, "folder_"+hex.EncodeToString(h.Sum(nil))[:16]+".zip")
+	if pk, err := resource.ReadPath(zip); err == nil {
+		return pk, nil
+	}
+	pk, err := resource.ReadPath(p)
+	if err != nil {
+		return nil, err
+	}
+	if os.MkdirAll(c.dir.Dir, 0o755) == nil {
+		tmp := zip + ".tmp"
+		if f, err := os.Create(tmp); err == nil {
+			_, werr := io.Copy(f, io.NewSectionReader(pk, 0, int64(pk.Len())))
+			if f.Close() == nil && werr == nil {
+				_ = os.Rename(tmp, zip)
+			} else {
+				_ = os.Remove(tmp)
+			}
+		}
+	}
+	return pk, nil
 }
