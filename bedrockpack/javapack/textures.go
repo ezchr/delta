@@ -119,6 +119,12 @@ func javaTextureFor(kind, rel string) (string, bool) {
 	if r, ok := try(n); ok {
 		return r, true
 	}
+	// Bedrock's dyes since 1.14 (dye_powder_blue_new): Java's <colour>_dye.
+	if c, ok := strings.CutPrefix(n, "dye_powder_"); ok && strings.HasSuffix(c, "_new") {
+		if r, ok := try(strings.TrimSuffix(c, "_new") + "_dye"); ok {
+			return r, true
+		}
+	}
 	// Prefixed families: X_colored_<colour> and friends.
 	for _, f := range []struct{ prefix, suffix string }{
 		{"wool_colored_", "_wool"}, {"hardened_clay_stained_", "_terracotta"}, {"glass_", "_stained_glass"},
