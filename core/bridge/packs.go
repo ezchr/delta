@@ -781,7 +781,7 @@ func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, ite
 	key := sha1.New()
 	fmt.Fprintf(key, "v%d|p%d,%v|i%v|d%v|g%s|", javapack.Version, in.MaxParts, in.FullParts, in.FormIcons, in.DrawScreens, gameUI.dir)
 	in.IconWants, in.PicWants = iconWants(), picWants()
-	in.FineOffsets = strings.TrimSpace(option("drawn_offsets", "18")) != "9"
+	in.FineOffsets = strings.TrimSpace(option("drawn_offsets", "9")) == "18"
 	fmt.Fprintf(key, "o%v|", in.FineOffsets)
 	fmt.Fprintf(key, "w%s|%s|", strings.Join(in.IconWants, ","), strings.Join(in.PicWants, ","))
 	for _, pk := range packs {
