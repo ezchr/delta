@@ -101,10 +101,13 @@ func Run(c Config, l *jserver.Listener) {
 	if n, err := strconv.Atoi(strings.TrimSpace(option("hurt_flash_ticks", ""))); err == nil && n >= 1 && n <= 200 {
 		hurtFlashTicks = uint64(n)
 	}
-	// A small radius while logging in: the server lets the player in once it has sent those
-	// chunks (measured on BDS 1.26.60: 1.7 s after the request for radius 2, 5.1 s for 16);
-	// the full radius is asked for right after (remote.go).
-	minecraft.LoginChunkRadius = 2
+	// The full radius while logging in, as a client asks for it. A smaller one let players in
+	// sooner (BDS 1.26.60: 1.7 s for radius 2, 5.1 s for 16), but a server that holds back the
+	// chunks at the edge of a player's view (a chunk margin, as some BDS mods keep) never sent
+	// all of a radius-2 area, so it never said "spawn" and the join timed out. login_chunk_radius
+	// still sets a smaller one.
+	minecraft.LoginChunkRadius = fullChunkRadius
+	minecraft.LoginMaxChunkRadius = fullChunkRadius
 	if n, err := strconv.Atoi(strings.TrimSpace(option("login_chunk_radius", ""))); err == nil && n >= 1 && n <= 16 {
 		minecraft.LoginChunkRadius = int32(n)
 	}
