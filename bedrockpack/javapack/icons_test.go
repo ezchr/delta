@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -157,7 +158,8 @@ func TestFormIcons(t *testing.T) {
 			t.Errorf("%s has %d providers", id, len(font.Providers))
 		}
 		for _, p := range font.Providers {
-			if p.Type != "bitmap" || p.Height != 16 || p.Ascent != 12 || len(p.Chars) == 0 {
+			if p.Type != "bitmap" || p.Ascent != p.Height-iconCell+iconAscent || !slices.Contains(iconSizes, p.Height) ||
+				(id == IconFont && p.Height != iconCell) || len(p.Chars) == 0 {
 				t.Fatalf("provider %+v", p)
 			}
 			if own := strings.HasPrefix(p.File, "delta:"); own != (id == IconFont) {
@@ -183,7 +185,7 @@ func TestFormIcons(t *testing.T) {
 			}
 		}
 	}
-	if want := 1 + (len(vanillaIconFiles())+gameFontSize-1)/gameFontSize; fonts != want {
+	if want := 1 + len(iconSizes)*((len(vanillaIconFiles())+gameFontSize-1)/gameFontSize); fonts != want {
 		t.Errorf("%d fonts, want %d", fonts, want)
 	}
 	if fileOf[apple] != "minecraft:item/apple.png" || fileOf[planks] != "minecraft:block/oak_planks.png" ||
