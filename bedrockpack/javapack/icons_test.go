@@ -154,12 +154,13 @@ func TestFormIcons(t *testing.T) {
 		if err := json.Unmarshal(data, &font); err != nil {
 			t.Fatal(err)
 		}
-		if len(font.Providers) == 0 || (id != IconFont && len(font.Providers) > gameFontSize) {
+		if len(font.Providers) == 0 || (id != IconFont && len(font.Providers) > variantFontSize) {
 			t.Errorf("%s has %d providers", id, len(font.Providers))
 		}
 		for _, p := range font.Providers {
-			if p.Type != "bitmap" || p.Ascent != p.Height-iconCell+iconAscent || !slices.Contains(iconSizes, p.Height) ||
-				(id == IconFont && p.Height != iconCell) || len(p.Chars) == 0 {
+			lift := p.Ascent - (p.Height - iconCell + iconAscent)
+			if p.Type != "bitmap" || (lift != 0 && lift != 4) || (p.Height != iconCell && !slices.Contains(iconVariants, iconVariant{p.Height, lift})) ||
+				(id == IconFont && (p.Height != iconCell || lift != 0)) || len(p.Chars) == 0 {
 				t.Fatalf("provider %+v", p)
 			}
 			if own := strings.HasPrefix(p.File, "delta:"); own != (id == IconFont) {
@@ -185,7 +186,8 @@ func TestFormIcons(t *testing.T) {
 			}
 		}
 	}
-	if want := 1 + len(iconSizes)*((len(vanillaIconFiles())+gameFontSize-1)/gameFontSize); fonts != want {
+	if want := 1 + (len(vanillaIconFiles())+gameFontSize-1)/gameFontSize +
+		len(iconVariants)*((len(vanillaIconFiles())+variantFontSize-1)/variantFontSize); fonts != want {
 		t.Errorf("%d fonts, want %d", fonts, want)
 	}
 	if fileOf[apple] != "minecraft:item/apple.png" || fileOf[planks] != "minecraft:block/oak_planks.png" ||

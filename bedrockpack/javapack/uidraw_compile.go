@@ -1,7 +1,6 @@
 package javapack
 
 import (
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -353,25 +352,38 @@ func (a *DrawAtlas) iconEmit(im DrawImage, order int) *uiEmit {
 	if !ok {
 		return nil
 	}
-	// The biggest height there is that fits the picture: the client's texture scaled to it.
-	size, fit := 0, min(im.W, im.H)
-	for _, s := range iconSizes {
-		if s <= fit && s > size {
-			size = s
+	// The variant of about the box's size whose glyph top lands nearest the one that centres the
+	// picture (iconVariants); the biggest of those within a pixel.
+	fit := min(im.W, im.H)
+	size, lift, line, bestErr := iconCell, iconCell-11, 0, 1<<30
+	try := func(v iconVariant) {
+		if v.size > fit+2 || v.size < fit*2/3 {
+			return
+		}
+		top2 := 2*im.Y + im.H - v.size // twice the top that centres it
+		l := (top2 + 2*(v.size+v.lift-11) + uiRow) / (2 * uiRow)
+		if l < 0 {
+			l = 0
+		}
+		e := abs(2*(l*uiRow+11-v.size-v.lift) - top2) // twice the error
+		if e > 2 {
+			e += 1000 // more than a pixel off: only when nothing lands
+		}
+		if e < bestErr || (e <= 2 && bestErr <= 2 && v.size > size) {
+			size, lift, line, bestErr = v.size, v.size+v.lift-11, l, e
 		}
 	}
-	if size == 0 {
-		size = slices.Min(iconSizes)
+	try(iconVariant{iconCell, 0})
+	for _, v := range iconVariants {
+		try(v)
 	}
-	if size != iconCell {
-		font += "s" + strconv.Itoa(size)
+	if bestErr == 1<<30 { // a box far from every size: the plain glyph, centred as near as lines go
+		line = max(0, (im.Y+(im.H-iconCell)/2+5+uiRow/2)/uiRow)
+	}
+	if size != iconCell || lift != iconCell-11 {
+		n, _ := strconv.Atoi(strings.TrimPrefix(font, Namespace+":game"))
+		font, c = gameFontAt(n*gameFontSize+int(c-0xE000), iconVariant{size, lift - size + 11})
 		adv = uint8(int(0.5+float64(int(adv)-1)*float64(size)/iconCell) + 1) // as the client rounds a scaled glyph
-	}
-	top := im.Y + (im.H-size)/2
-	lift := size - iconCell + 5 // how far above its line's top the glyph's top is
-	line := (top + lift + uiRow/2) / uiRow
-	if line < 0 {
-		line = 0
 	}
 	return &uiEmit{x: im.X + (im.W-size)/2, row: line, bottom: line + 1, line: line, dy: -lift, h: size, order: order, text: string(c), advance: int(adv),
 		color: 0xFFFFFF, font: font}

@@ -54,17 +54,31 @@ func gameFont(i int) (font string, c rune) {
 	return Namespace + ":game" + strconv.Itoa(i/gameFontSize), 0xE000 + rune(i%gameFontSize)
 }
 
-// iconSizes are the heights the client's own textures are drawn at on drawn screens (fonts of
-// their own each, gameFontAt): a screen's picture of an item takes the biggest that fits it.
-var iconSizes = []int{iconCell, 10, 12, 24, 32, 48}
-
-// gameFontAt is gameFont at a height of iconSizes.
-func gameFontAt(i, size int) (font string, c rune) {
-	font, c = gameFont(i)
-	if size != iconCell {
-		font += "s" + strconv.Itoa(size)
+// iconVariants are the heights (and ascent lifts) the client's own textures are drawn at on
+// drawn screens besides iconCell, fonts of their own each (gameFontAt). A glyph's top is its
+// line's top + 11 - its height - its lift and lines are uiRow apart: with even heights and a
+// lift of 0 or 4 some variant of about the box's size has its top within a pixel of the one that
+// centres the picture, wherever the box is.
+var iconVariants = func() (out []iconVariant) {
+	for _, h := range []int{6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 32, 40, 48} {
+		for _, k := range []int{0, 4} {
+			if h != iconCell || k != 0 {
+				out = append(out, iconVariant{h, k})
+			}
+		}
 	}
-	return font, c
+	return out
+}()
+
+type iconVariant struct{ size, lift int }
+
+// variantFontSize is how many textures a font of a variant has glyphs of.
+const variantFontSize = 256
+
+// gameFontAt is glyph i of the client's own textures in variant v.
+func gameFontAt(i int, v iconVariant) (font string, c rune) {
+	return Namespace + ":game" + strconv.Itoa(i/variantFontSize) + "s" + strconv.Itoa(v.size) + "k" + strconv.Itoa(v.lift),
+		0xE000 + rune(i%variantFontSize)
 }
 
 // newJava are the textures of javaTextureNames (Java 26.3) that a 26.2 client does not have: no
@@ -423,11 +437,11 @@ func (b *builder) formIcons() {
 		game[font] = append(game[font], provider{Type: "bitmap", File: "minecraft:" + f + ".png", Height: iconCell, Ascent: iconAscent,
 			Chars: []string{string(c)}})
 	}
-	for _, size := range iconSizes[1:] {
+	for _, v := range iconVariants {
 		for i, f := range vanillaIconFiles() {
-			font, c := gameFontAt(i, size)
-			game[font] = append(game[font], provider{Type: "bitmap", File: "minecraft:" + f + ".png", Height: size, Ascent: size - iconCell + iconAscent,
-				Chars: []string{string(c)}})
+			font, c := gameFontAt(i, v)
+			game[font] = append(game[font], provider{Type: "bitmap", File: "minecraft:" + f + ".png", Height: v.size,
+				Ascent: v.size - iconCell + iconAscent + v.lift, Chars: []string{string(c)}})
 		}
 	}
 	for font, providers := range game {
