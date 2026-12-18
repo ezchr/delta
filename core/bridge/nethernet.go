@@ -88,12 +88,17 @@ var loopbackWebRTC = sync.OnceValue(func() *webrtc.API {
 // stall, and Windows will not route from a loopback socket to those. So the one IPv4
 // address of the adapter that holds the default route is allowed too, and nothing else. Traffic to
 // it never leaves the host.
+//
+// With both offered, ICE could still settle on the loopback socket: a join under Syri paired
+// loopback, then the public address, then loopback again, and the server's replies never arrived.
+// So when the machine has that address, it is the only candidate; loopback is kept only for a
+// machine without one.
 func localCandidateIP(ip net.IP) bool {
-	if ip.IsLoopback() {
-		return true
-	}
 	primary := primaryIPv4()
-	return primary != nil && primary.Equal(ip)
+	if primary == nil {
+		return ip.IsLoopback()
+	}
+	return primary.Equal(ip)
 }
 
 // primaryIPv4 is this machine's address on the default-route adapter. Connecting a UDP socket only
