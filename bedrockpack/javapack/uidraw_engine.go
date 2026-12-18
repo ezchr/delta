@@ -351,6 +351,13 @@ func (lib *uiLib) engineLayout(d *DrawData, scale float64) (*DrawList, bool) {
 		b.modalTexts = cv.modalTexts(out)
 	}
 	b.modalHits(out)
+	if !ownPictures(lib, d, out) {
+		// Only the game's own dialog parts and the form's own button pictures: the screen looks
+		// like the game's form (a pack that lays the vanilla dialog out its way), so Java's own
+		// plain dialog, which shows the button pictures too.
+		out.Missing = append(out.Missing, "no picture of the pack's own")
+		return out, false
+	}
 	if cv.gameContent && d.Custom == nil {
 		out.Missing = append(out.Missing, "game control "+cv.gameRef)
 		return out, false
@@ -732,4 +739,22 @@ func (cv *engineConv) modalTexts(out *DrawList) [2]int {
 		return [2]int{}
 	}
 	return [2]int{lo, hi}
+}
+
+// ownPictures reports whether a screen draws a picture of the packs' own, besides the form's
+// button pictures: the game's dialog parts and item pictures alone make no screen of a pack's.
+func ownPictures(lib *uiLib, d *DrawData, out *DrawList) bool {
+	buttons := map[string]bool{}
+	for _, b := range d.Buttons {
+		buttons[strings.ToLower(strings.TrimSuffix(strings.TrimSuffix(b.Image, ".png"), ".tga"))] = true
+	}
+	for _, im := range out.Images {
+		if im.W <= 0 || im.H <= 0 || buttons[im.Tex] {
+			continue
+		}
+		if t := lib.textures[im.Tex]; t != nil && !t.game {
+			return true
+		}
+	}
+	return false
 }
