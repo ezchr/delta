@@ -103,23 +103,22 @@ type grid struct {
 }
 
 type scope struct {
-	// base are the global variables, shared by every scope of a screen and never written; vars
-	// what controls set on top of them.
+	// up is the parent's scope, base the global variables (shared by every scope of a screen and
+	// never written); vars what this scope sets on top of them, dflt which of those are defaults
+	// (ones a later setting may replace). A scope is not written once a child is made from it.
+	up   *scope
 	base map[string]any
 	vars map[string]any
 	dflt map[string]bool
-	// own: vars and dflt are this scope's alone. A copy shares its parent's until either writes.
-	own bool
 }
 
-func (s *scope) copy() *scope {
-	s.own = false
-	return &scope{base: s.base, vars: s.vars, dflt: s.dflt}
-}
+func (s *scope) copy() *scope { return &scope{up: s, base: s.base} }
 
 func (s *scope) get(k string) (any, bool) {
-	if v, ok := s.vars[k]; ok {
-		return v, true
+	for c := s; c != nil; c = c.up {
+		if v, ok := c.vars[k]; ok {
+			return v, true
+		}
 	}
 	v, ok := s.base[k]
 	return v, ok
@@ -127,30 +126,47 @@ func (s *scope) get(k string) (any, bool) {
 
 func (s *scope) val(k string) any { v, _ := s.get(k); return v }
 
-func (s *scope) mut() {
-	if s.own {
-		return
+// isDflt reports whether the variable's value is a default.
+func (s *scope) isDflt(k string) bool {
+	for c := s; c != nil; c = c.up {
+		if _, ok := c.vars[k]; ok {
+			return c.dflt[k]
+		}
 	}
-	v := make(map[string]any, len(s.vars)+4)
-	for k, x := range s.vars {
-		v[k] = x
-	}
-	d := make(map[string]bool, len(s.dflt))
-	for k := range s.dflt {
-		d[k] = true
-	}
-	s.vars, s.dflt, s.own = v, d, true
+	return false
 }
 
-// set sets a variable; dflt says it is a default (one a later setting may replace).
+// set sets a variable; dflt says it is a default.
 func (s *scope) set(n string, v any, dflt bool) {
-	s.mut()
+	if s.vars == nil {
+		s.vars, s.dflt = map[string]any{}, map[string]bool{}
+	}
 	s.vars[n] = v
 	if dflt {
 		s.dflt[n] = true
 	} else {
 		delete(s.dflt, n)
 	}
+}
+
+// flat is every variable of the scope, globals included.
+func (s *scope) flat() map[string]any {
+	var chain []*scope
+	n := len(s.base)
+	for c := s; c != nil; c = c.up {
+		chain = append(chain, c)
+		n += len(c.vars)
+	}
+	m := make(map[string]any, n)
+	for k, v := range s.base {
+		m[k] = v
+	}
+	for i := len(chain) - 1; i >= 0; i-- {
+		for k, v := range chain[i].vars {
+			m[k] = v
+		}
+	}
+	return m
 }
 
 // Var is a variable of the control's scope.
@@ -164,14 +180,7 @@ func (c *Control) Var(k string) any {
 // Scope is the control's variables, globals included (a map made on first use).
 func (c *Control) Scope() map[string]any {
 	if c.flatScope == nil && c.scope != nil {
-		m := make(map[string]any, len(c.scope.base)+len(c.scope.vars))
-		for k, v := range c.scope.base {
-			m[k] = v
-		}
-		for k, v := range c.scope.vars {
-			m[k] = v
-		}
-		c.flatScope = m
+		c.flatScope = c.scope.flat()
 	}
 	return c.flatScope
 }
@@ -397,7 +406,7 @@ func (s *Screen) Build(ref string) error {
 	for k, v := range s.Defs.GlobalVars {
 		base[k] = v
 	}
-	sc := &scope{base: base, vars: map[string]any{}, dflt: map[string]bool{}, own: true}
+	sc := &scope{base: base}
 	s.Root = s.create(name, props, nil, sc, ns, false, nil, ref)
 	if s.Root == nil {
 		return fmt.Errorf("%s is ignored", ref)
@@ -500,7 +509,7 @@ func (s *Screen) create(name string, props map[string]any, parent *Control, ps *
 	for _, n := range sortedKeys(defaults) {
 		_, inProps := props[n]
 		_, inParent := ps.get(n)
-		if !inProps && (!inParent || ps.dflt[n]) {
+		if !inProps && (!inParent || ps.isDflt(n)) {
 			sc.set(n, subst(defaults[n], sc), true)
 		}
 	}
@@ -530,7 +539,7 @@ func (s *Screen) create(name string, props map[string]any, parent *Control, ps *
 				_, inScope := sc.get(n)
 				if !strings.HasSuffix(k, "|default") {
 					sc.set(n, subst(ent[k], sc), false)
-				} else if !inScope || sc.dflt[n] {
+				} else if !inScope || sc.isDflt(n) {
 					sc.set(n, subst(ent[k], sc), true)
 				}
 			}
@@ -936,7 +945,7 @@ func (s *Screen) factoryCreate(fc *Control, id string, bag map[string]any, vars 
 	}
 	sc := f.scope.copy()
 	for k, v := range vars {
-		sc.set(k, v, sc.dflt[k])
+		sc.set(k, v, sc.isDflt(k))
 	}
 	rns, _, _ := strings.Cut(ref, ".")
 	child := s.create(id, props, fc, sc, rns, false, bag, ref)

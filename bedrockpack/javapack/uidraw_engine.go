@@ -424,7 +424,7 @@ func (cv *engineConv) node(c *jsonui.Control, game bool, clip *[4]float64) *uiIn
 		game = cv.isGame(c)
 	}
 	sc := cv.scale
-	n := &uiInst{name: c.Name, key: c.Path(), d: map[string]any{}, vars: c.Scope(), typ: c.Type, props: map[string]string{},
+	n := &uiInst{name: c.Name, key: c.Path(), d: map[string]any{}, ctl: c, typ: c.Type, props: map[string]string{},
 		visible: c.Visible, x: c.Rect[0] * sc, y: c.Rect[1] * sc, w: c.Rect[2] * sc, h: c.Rect[3] * sc,
 		layer: int(c.Layer), game: game, elem: -1, coll: itemOf(c), clip: clip}
 	for k, v := range c.Props {
@@ -676,7 +676,7 @@ func (cv *engineConv) scrollKid(k, content *jsonui.Control, view *[4]float64, of
 	if !holds {
 		return cv.node(k, game, clip)
 	}
-	n := &uiInst{name: k.Name, key: k.Path(), d: map[string]any{}, vars: k.Scope(), typ: "panel", props: map[string]string{},
+	n := &uiInst{name: k.Name, key: k.Path(), d: map[string]any{}, ctl: k, typ: "panel", props: map[string]string{},
 		visible: k.Visible, x: k.Rect[0] * cv.scale, y: k.Rect[1] * cv.scale, w: k.Rect[2] * cv.scale, h: k.Rect[3] * cv.scale,
 		layer: int(k.Layer), game: game, elem: -1, clip: clip}
 	for _, kk := range k.Children {

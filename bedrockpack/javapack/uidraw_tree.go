@@ -490,7 +490,8 @@ type uiInst struct {
 	name     string
 	key      string // path of names, for state
 	d        map[string]any
-	vars     map[string]any
+	vars     map[string]any // vs(): made from ctl's scope when first needed
+	ctl      *jsonui.Control
 	typ      string
 	props    map[string]string
 	coll     int
@@ -1041,7 +1042,7 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 	// A factory makes its control #collection_length times (or once per form button).
 	f, ok := b.val(n, "factory").(map[string]any)
 	if !ok && n.typ == "factory" {
-		f, ok = subst(n.d, n.vars, 0).(map[string]any), true // a control of type factory
+		f, ok = subst(n.d, n.vs(), 0).(map[string]any), true // a control of type factory
 	}
 	if ok {
 		ref, _ := f["control_name"].(string)
@@ -1094,7 +1095,7 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 				if cn, _ := b.val(n, "collection_name").(string); cn != "" {
 					ci = i
 				}
-				if c := b.from(ref, b.gameDef(ref), func() *uiInst { return b.inst(ref, key+"/"+strconv.Itoa(i), cd, n.vars, ci, depth+1) }); c != nil {
+				if c := b.from(ref, b.gameDef(ref), func() *uiInst { return b.inst(ref, key+"/"+strconv.Itoa(i), cd, n.vs(), ci, depth+1) }); c != nil {
 					n.kids = append(n.kids, c)
 				}
 			}
@@ -1117,7 +1118,7 @@ func (b *uiBuild) inst(name, key string, d map[string]any, parentVars map[string
 				count = int(m)
 			}
 			for i := 0; i < count && i < 200; i++ {
-				if c := b.from(ref, b.gameDef(ref), func() *uiInst { return b.inst("item", key+"/"+strconv.Itoa(i), cd, n.vars, i, depth+1) }); c != nil {
+				if c := b.from(ref, b.gameDef(ref), func() *uiInst { return b.inst("item", key+"/"+strconv.Itoa(i), cd, n.vs(), i, depth+1) }); c != nil {
 					n.kids = append(n.kids, c)
 				}
 			}
@@ -1153,7 +1154,7 @@ func (b *uiBuild) factoryByIDs(n *uiInst, f map[string]any, key string, depth in
 			b.miss("control " + ref)
 			return true
 		}
-		if c := b.from(ref, b.gameDef(ref), func() *uiInst { return b.inst(id, key+"/"+strconv.Itoa(i), cd, n.vars, n.coll, depth+1) }); c != nil {
+		if c := b.from(ref, b.gameDef(ref), func() *uiInst { return b.inst(id, key+"/"+strconv.Itoa(i), cd, n.vs(), n.coll, depth+1) }); c != nil {
 			n.kids = append(n.kids, c)
 		}
 	}
@@ -1181,7 +1182,7 @@ func (b *uiBuild) kids(n *uiInst, depth int, skip map[string]bool) {
 				name = key[:at]
 				if strings.HasPrefix(name, "$") {
 					// A name from a variable ("$control_name@..."): its value.
-					if s, ok := n.vars[name].(string); ok && s != "" {
+					if s, ok := n.vs()[name].(string); ok && s != "" {
 						name = s
 					}
 				}
@@ -1191,7 +1192,7 @@ func (b *uiBuild) kids(n *uiInst, depth int, skip map[string]bool) {
 					for i := 0; i < 8 && strings.HasPrefix(ref, "$"); i++ {
 						v, ok := body[ref]
 						if !ok {
-							v = n.vars[ref]
+							v = n.vs()[ref]
 						}
 						s, _ := v.(string)
 						ref = strings.TrimPrefix(s, "@")
@@ -1235,7 +1236,7 @@ func (b *uiBuild) kids(n *uiInst, depth int, skip map[string]bool) {
 			if def == nil || skip[name] || (b.inEdit > 0 && name == "place_holder") {
 				continue
 			}
-			if c := b.from(gref, game, func() *uiInst { return b.inst(name, n.key+"/"+name, def, n.vars, n.coll, depth+1) }); c != nil {
+			if c := b.from(gref, game, func() *uiInst { return b.inst(name, n.key+"/"+name, def, n.vs(), n.coll, depth+1) }); c != nil {
 				n.kids = append(n.kids, c)
 			}
 		}
@@ -1245,7 +1246,7 @@ func (b *uiBuild) kids(n *uiInst, depth int, skip map[string]bool) {
 // shows reports whether a control of the game's own would show: it has no binding that hides
 // it here. The game's long_form in a router is hidden for a screen's title.
 func (b *uiBuild) shows(parent *uiInst, body map[string]any) bool {
-	probe := &uiInst{d: body, vars: parent.vars, coll: parent.coll, props: map[string]string{}}
+	probe := &uiInst{d: body, vars: parent.vs(), coll: parent.coll, props: map[string]string{}}
 	if v, ok := b.val(probe, "visible").(bool); ok && !v {
 		return false
 	}
@@ -1273,7 +1274,7 @@ func (b *uiBuild) val(n *uiInst, key string) any {
 	if !ok {
 		return nil
 	}
-	return subst(v, n.vars, 0)
+	return subst(v, n.vs(), 0)
 }
 
 func subst(v any, vars map[string]any, depth int) any {
@@ -1307,12 +1308,12 @@ func (b *uiBuild) bind(n *uiInst) {
 			continue
 		}
 		get := func(k string) string {
-			s, _ := subst(m[k], n.vars, 0).(string)
+			s, _ := subst(m[k], n.vs(), 0).(string)
 			return s
 		}
 		typ := get("binding_type")
 		name, override := get("binding_name"), get("binding_name_override")
-		name = exprVars(name, n.vars)
+		name = exprVars(name, n.vs())
 		if override == "" {
 			override = name
 		}
@@ -1377,7 +1378,7 @@ func (b *uiBuild) bind(n *uiInst) {
 				// "($dropdown_name)": the name a variable holds
 				ctl = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(ctl), "("), ")")
 				if strings.HasPrefix(ctl, "$") {
-					ctl, _ = n.vars[ctl].(string)
+					ctl, _ = n.vs()[ctl].(string)
 				}
 				if t := b.toggles[ctl]; t != nil {
 					if v, ok := t.props[src]; ok {
@@ -1445,6 +1446,9 @@ func dim(v any, pct float64, kids func() float64, def float64) (float64, bool) {
 }
 
 // dimS is dim with fixed pixel sizes scaled by sc (the small layout).
+// dimSpacer puts spaces around a size's signs (made once: building a Replacer is not cheap).
+var dimSpacer = strings.NewReplacer("+", " + ", "-", " - ")
+
 func dimS(v any, pct float64, kids func() float64, def float64, sc float64) (float64, bool) {
 	switch t := v.(type) {
 	case float64:
@@ -1458,7 +1462,7 @@ func dimS(v any, pct float64, kids func() float64, def float64, sc float64) (flo
 			return def, true
 		}
 		total, sign := 0.0, 1.0
-		for _, tok := range strings.Fields(strings.NewReplacer("+", " + ", "-", " - ").Replace(s)) {
+		for _, tok := range strings.Fields(dimSpacer.Replace(s)) {
 			switch tok {
 			case "+":
 				sign = 1
@@ -1648,8 +1652,8 @@ func (b *uiBuild) layoutKids(n *uiInst) {
 	if n.typ == "jk_scroll" && len(kids) == 1 {
 		c := kids[0]
 		bar := 0.0
-		if ss, ok := n.vars["$scroll_size"].([]any); ok && len(ss) == 2 {
-			bar, _ = dimS(subst(ss[0], n.vars, 0), n.w, func() float64 { return 0 }, 0, b.scale)
+		if ss, ok := n.vs()["$scroll_size"].([]any); ok && len(ss) == 2 {
+			bar, _ = dimS(subst(ss[0], n.vs(), 0), n.w, func() float64 { return 0 }, 0, b.scale)
 		}
 		b.size(c, n.w-bar, n.h)
 		if c.h < n.h {
@@ -1953,7 +1957,7 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 		}
 	case "button":
 		if hy, hh, ok := cut(n.y, n.h); ok {
-			pressed, _ := n.vars["$pressed_button_name"].(string)
+			pressed, _ := n.vs()["$pressed_button_name"].(string)
 			if s, ok := b.val(n, "$pressed_button_name").(string); ok {
 				pressed = s
 			}
@@ -2064,4 +2068,12 @@ func (dl *DrawList) finish() {
 	}
 	dl.W, dl.H = maxX-minX, maxY-minY
 	dl.X0, dl.Y0 = minX, minY
+}
+
+// vs is the instance's variables.
+func (n *uiInst) vs() map[string]any {
+	if n.vars == nil && n.ctl != nil {
+		n.vars = n.ctl.Scope()
+	}
+	return n.vars
 }

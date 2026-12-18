@@ -125,7 +125,7 @@ func (b *uiBuild) customFactory(n *uiInst, ids map[string]any, key string, depth
 		}
 		old := b.elem
 		b.elem = i
-		c := b.from(ref, b.gameDef(ref), func() *uiInst { return b.inst(ref, key+"/"+strconv.Itoa(i), cd, n.vars, i, depth+1) })
+		c := b.from(ref, b.gameDef(ref), func() *uiInst { return b.inst(ref, key+"/"+strconv.Itoa(i), cd, n.vs(), i, depth+1) })
 		b.elem = old
 		if c != nil {
 			n.kids = append(n.kids, c)
@@ -150,7 +150,7 @@ func (b *uiBuild) elemToggle(n *uiInst) (bool, bool) {
 	if e == nil {
 		return false, false
 	}
-	grid, _ := subst(n.vars["$toggle_grid_collection_name"], n.vars, 0).(string)
+	grid, _ := subst(n.vs()["$toggle_grid_collection_name"], n.vs(), 0).(string)
 	switch grid {
 	case "custom_form":
 		n.elem = b.elem
@@ -314,14 +314,14 @@ func (b *uiBuild) emitSlider(n *uiInst, out *DrawList, layer int, acc *[]uiDraw)
 	if e.Type != "step_slider" || steps < 2 || steps > 40 {
 		return
 	}
-	ids, _ := subst(n.vars["$slider_step_factory_control_ids"], n.vars, 0).(map[string]any)
+	ids, _ := subst(n.vs()["$slider_step_factory_control_ids"], n.vs(), 0).(map[string]any)
 	look := func(kind string) (string, float64, float64) {
 		ref, _ := ids[kind].(string)
 		d, _ := b.lib.resolved(b.lib.fullName("", strings.TrimPrefix(ref, "@")), 0)
 		if d == nil {
 			return "", 0, 0
 		}
-		tex, _ := subst(d["texture"], n.vars, 0).(string)
+		tex, _ := subst(d["texture"], n.vs(), 0).(string)
 		w, h := 2.0, 6.0
 		if sz, ok := d["size"].([]any); ok && len(sz) == 2 {
 			w, _ = sz[0].(float64)
