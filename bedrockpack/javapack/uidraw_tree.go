@@ -566,12 +566,16 @@ func (b *uiBuild) gameDef(ref string) bool {
 func (lib *uiLib) LayoutForm(d *DrawData) (dl *DrawList, ok bool) {
 	dl, ok = lib.layoutAt(d, 1)
 	if ok && !d.Small {
-		// Original size: as big on the screen as the Bedrock client draws it. Bedrock's
-		// default GUI scale on a usual PC window is 3, a Java window's usual one 2, so the
-		// screen is laid out half as big again, smaller when that would not fit a dialog.
-		for _, sc := range bigScales {
-			if float64(dl.W)*sc <= MaxDrawWidth {
-				if bdl, bok := lib.layoutAt(d, sc); bok && bdl.W <= MaxDrawWidth {
+		// Original size: as big on the screen as the Bedrock client draws it. Bedrock lays a
+		// screen out 640 units across a usual window; Java's automatic GUI scale gives that
+		// window OriginalWidth pixels, so the screen takes the biggest step that keeps it inside
+		// them (a wider dialog is cut at the window's edges).
+		for _, sc := range originalScales {
+			if float64(dl.W)*sc <= OriginalWidth || sc == originalScales[len(originalScales)-1] {
+				if sc == 1 {
+					return dl, ok
+				}
+				if bdl, bok := lib.layoutAt(d, sc); bok && (bdl.W <= OriginalWidth || sc == originalScales[len(originalScales)-1]) {
 					return bdl, true
 				}
 			}
@@ -590,6 +594,13 @@ func (lib *uiLib) LayoutForm(d *DrawData) (dl *DrawList, ok bool) {
 // SmallWidth is how wide the small layout makes a screen: it fits a Java window at GUI scale 2
 // on a usual window, where a wider screen's lines wrap and tear.
 const SmallWidth = 400
+
+// OriginalWidth is a usual Java window's width in GUI pixels at Java's automatic GUI scale (a
+// 1920 x 1080 window at scale 4): the original size fits it.
+const OriginalWidth = 480
+
+// originalScales are the steps the original size takes, biggest first.
+var originalScales = []float64{1.5, 1.25, 1, 0.9, 0.8, 0.7, 0.6, 0.5}
 
 // MaxDrawWidth is the widest a drawn screen can be: a dialog's text is at most 1024 wide.
 const MaxDrawWidth = 1012
