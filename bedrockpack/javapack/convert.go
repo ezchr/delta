@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ezchr/delta/bedrockpack/anim"
@@ -199,9 +200,9 @@ type builder struct {
 	seen     map[string]map[[2]int]bool
 	iconAdv  map[string]uint8 // advances of the icon font's glyphs, by texture
 	in       *Input
-	files map[string][]byte
-	res   *Result
-	uiLib *uiLib // the packs' ui files, read by lib()
+	files    map[string][]byte
+	res      *Result
+	uiLib    *uiLib // the packs' ui files, read by lib()
 	// hudOverlayDirs are the pack overlays of the HUD overlay's shaders (hudshader.go).
 	hudOverlayDirs []any
 	// unplaced are the particle effects without a match, reported after everything else.
@@ -341,6 +342,10 @@ func (b *builder) json(name string, v any) {
 }
 
 // zip writes the files in name order with a fixed time, so the same input gives the same hash.
+// flateWriters are reused: a new one allocates about a megabyte, and a big pack has thousands of
+// files.
+var flateWriters sync.Pool
+
 func (b *builder) zip() ([]byte, error) {
 	names := make([]string, 0, len(b.files))
 	for n := range b.files {
@@ -362,14 +367,20 @@ func (b *builder) zip() ([]byte, error) {
 			data = smallPNG(data)
 		}
 		var out bytes.Buffer
-		fw, err := flate.NewWriter(&out, flate.BestCompression)
-		if err != nil {
-			return packed{err: err}
+		fw, _ := flateWriters.Get().(*flate.Writer)
+		if fw == nil {
+			var err error
+			if fw, err = flate.NewWriter(&out, flate.BestCompression); err != nil {
+				return packed{err: err}
+			}
+		} else {
+			fw.Reset(&out)
 		}
-		_, err = fw.Write(data)
+		_, err := fw.Write(data)
 		if cerr := fw.Close(); err == nil {
 			err = cerr
 		}
+		flateWriters.Put(fw)
 		return packed{data: data, body: out.Bytes(), err: err}
 	}, func(i int, p packed) {
 		if failed != nil {
