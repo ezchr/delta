@@ -225,6 +225,9 @@ func init() {
 		return r.Err
 	})
 	OnJava(latest.ServerboundPlayPunch, func(p *Player, r *wireReader) error {
+		if p.rem == nil {
+			return nil // no server yet (the waiting area)
+		}
 		p.mv.swungAtAir = true
 		p.Write(&packet.Animate{ActionType: packet.AnimateActionSwingArm, EntityRuntimeID: p.rem.gd.EntityRuntimeID})
 		return nil

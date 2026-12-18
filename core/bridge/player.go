@@ -27,6 +27,8 @@ import (
 // handlers never need locks of their own. Handlers must not block (writes to either side are
 // queued); anything slow (dialing, HTTP) runs on its own goroutine and takes mu when done.
 type Player struct {
+	// dialCancel stops the dial in progress (dialRemote; p.mu).
+	dialCancel func()
 	// home is the server the player joined (Config.Target, or what Config.Route picked): where
 	// /jb reconnect goes.
 	home string
@@ -264,6 +266,9 @@ func serve(jp *jserver.Player) {
 
 	p.mu.Lock()
 	p.gone = true
+	if p.dialCancel != nil {
+		p.dialCancel() // a join still dialling gives the identity back now
+	}
 	rem = p.rem
 	p.rem = nil
 	p.mu.Unlock()
@@ -361,7 +366,12 @@ func (p *Player) run() {
 				continue
 			}
 			var err error
-			if !p.locked(fmt.Sprintf("java packet 0x%02x", pk.legacyID), func() { err = p.handleJava(pk) }) {
+			if !p.locked(fmt.Sprintf("java packet 0x%02x", pk.legacyID), func() {
+				if p.rem == nil && !p.inWaiting {
+					return // joining: no server and no waiting area yet, nothing a packet can act on
+				}
+				err = p.handleJava(pk)
+			}) {
 				return
 			}
 			if err != nil {

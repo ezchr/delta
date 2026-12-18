@@ -64,6 +64,18 @@ func (p *Player) dialRemote(target string) (*Remote, error) {
 	// it keeps moving, so a join takes as long as the server's data needs.
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	p.mu.Lock()
+	if p.gone {
+		p.mu.Unlock()
+		return nil, errors.New("the player left")
+	}
+	p.dialCancel = cancel
+	p.mu.Unlock()
+	defer func() {
+		p.mu.Lock()
+		p.dialCancel = nil
+		p.mu.Unlock()
+	}()
 	start := time.Now()
 	var last, got atomic.Int64
 	last.Store(start.UnixNano())
