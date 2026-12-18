@@ -45,8 +45,7 @@ import (
 //	packs          "off" to not convert and offer the server's packs (default on)
 //	pack_dir       cache directory (default <data dir>/packs: bedrock/ downloads, java/ built packs)
 //	pack_cache_mb  cache size limit, oldest files go first (default 512)
-//	pack_max_mb    packs bigger than this are not downloaded (default 100: a download must fit
-//	               in the dial timeout)
+//	pack_max_mb    packs bigger than this are not downloaded (default: no limit)
 //	pack_listen    an HTTP address of its own for the Java clients' pack downloads (default: none,
 //	               the Java port serves them, see service/portmux.go)
 //	form_icons     "off": no font of form button pictures in the converted pack (forms.go)
@@ -90,7 +89,6 @@ func packCfg() *packConfig {
 	if n, err := strconv.Atoi(option("pack_cache_mb", "")); err == nil && n > 0 {
 		c.limit = int64(n) << 20
 	}
-	c.maxPack = 100 << 20
 	if n, err := strconv.Atoi(option("pack_max_mb", "")); err == nil && n > 0 {
 		c.maxPack = uint64(n) << 20
 	}
@@ -147,7 +145,7 @@ func packDownload(id uuid.UUID, version string, _, _ int) bool {
 	if serverHasPack(id, version) {
 		return true
 	}
-	if v, ok := packSizes.Load(id.String() + "_" + version); ok && v.(uint64) > packCfg().maxPack {
+	if v, ok := packSizes.Load(id.String() + "_" + version); ok && packCfg().maxPack > 0 && v.(uint64) > packCfg().maxPack {
 		cfg.Log.Warn("resource pack too big to download and not in the server's folders: Java players do not get it (pack_max_mb raises the limit)",
 			"uuid", id, "version", version, "bytes", v, "max", packCfg().maxPack)
 		return false
