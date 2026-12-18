@@ -135,6 +135,13 @@ func (p *Palette) build() {
 			java, ok = javamap.NameDefault(s.Name)
 		}
 		if !ok {
+			// A Bedrock block Java does not have yet (the calcite, snow brick and packed ice
+			// brick families): the nearest Java block of the same shape, its default state.
+			if alias := nearestJava(s.Name); alias != "" {
+				java, ok = javamap.NameDefault(alias)
+			}
+		}
+		if !ok {
 			java = javamap.JavaStone
 			if !s.Custom {
 				p.Unmapped++
@@ -416,3 +423,39 @@ func BlockEntityType(bedrock string) string {
 // FullSolid reports whether index i has a collision box reaching the top of the block (a player
 // cannot stand inside it).
 func (p *Palette) FullSolid(i uint32) bool { return int(i) < len(p.data) && p.data[i]&(1<<10) != 0 }
+
+// nearestJava is a Java block standing in for a Bedrock block Java does not have: one of the same
+// shape (wall, stairs, slab, full block) and about the same colour; "" for none.
+func nearestJava(name string) string {
+	base, ok := strings.CutPrefix(name, "minecraft:")
+	if !ok {
+		return ""
+	}
+	family := ""
+	switch {
+	case strings.Contains(base, "calcite"), strings.Contains(base, "snow_brick"):
+		family = "diorite"
+	case strings.Contains(base, "packed_ice") || base == "brittle_ice":
+		family = "packed_ice"
+	case strings.Contains(base, "soulshale"):
+		family = "soul_soil"
+	default:
+		return ""
+	}
+	full := map[string]string{"diorite": "minecraft:polished_diorite", "packed_ice": "minecraft:packed_ice", "soul_soil": "minecraft:soul_soil"}[family]
+	shaped := map[string]string{"diorite": "minecraft:polished_diorite", "packed_ice": "minecraft:stone_brick", "soul_soil": "minecraft:mud_brick"}[family]
+	switch {
+	case strings.HasSuffix(base, "_wall"):
+		if family == "diorite" {
+			return "minecraft:diorite_wall"
+		}
+		return shaped + "_wall"
+	case strings.HasSuffix(base, "_stairs"):
+		return shaped + "_stairs"
+	case strings.HasSuffix(base, "_double_slab"):
+		return full
+	case strings.HasSuffix(base, "_slab"):
+		return shaped + "_slab"
+	}
+	return full
+}
