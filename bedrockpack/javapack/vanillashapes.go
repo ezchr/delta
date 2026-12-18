@@ -134,20 +134,8 @@ func (b *builder) entityTextures(d *entityDef) (paths []string, index string) {
 			Textures map[string][]string `json:"textures"`
 		} `json:"arrays"`
 	}
-	found := false
-	for _, s := range b.in.Packs {
-		for _, n := range s.Files("render_controllers/") {
-			var f struct {
-				RC map[string]json.RawMessage `json:"render_controllers"`
-			}
-			if !strings.HasSuffix(n, ".json") || !s.readJSON(n, &f) {
-				continue
-			}
-			if raw, ok := f.RC[name]; ok && json.Unmarshal(raw, &rc) == nil {
-				found = true
-			}
-		}
-	}
+	raw, found := b.renderControllers()[name]
+	found = found && json.Unmarshal(raw, &rc) == nil
 	if !found || len(rc.Textures) == 0 {
 		return fallback, ""
 	}
@@ -206,4 +194,25 @@ func namedEntry(raw json.RawMessage) (name, cond string, ok bool) {
 		}
 	}
 	return name, cond, true
+}
+
+// renderControllers are the packs' render controllers by name (later packs win), read once.
+func (b *builder) renderControllers() map[string]json.RawMessage {
+	if b.rcs == nil {
+		b.rcs = map[string]json.RawMessage{}
+		for _, s := range b.in.Packs {
+			for _, n := range s.Files("render_controllers/") {
+				var f struct {
+					RC map[string]json.RawMessage `json:"render_controllers"`
+				}
+				if !strings.HasSuffix(n, ".json") || !s.readJSON(n, &f) {
+					continue
+				}
+				for k, v := range f.RC {
+					b.rcs[k] = v
+				}
+			}
+		}
+	}
+	return b.rcs
 }

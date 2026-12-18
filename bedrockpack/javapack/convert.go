@@ -108,6 +108,11 @@ type Entity struct {
 	// Anim is set for an entity whose file has scripts: its rig (scripts.scale, animations) and,
 	// when animations move it, the per-part models (Anim.Moves).
 	Anim *anim.Model
+	// Variants are the models of the entity's other skins (a render controller's texture array
+	// indexed by its variant or mark variant: shiny, gender, forms): VariantBy ("variant" or
+	// "mark_variant") -> value -> the suffix its item models have ("" or missing: the default).
+	VariantBy string
+	Variants  map[int]string
 }
 
 // Result is a converted pack.
@@ -201,7 +206,8 @@ type builder struct {
 	// variants and seen are the icon variants and picture sizes of the drawn screens (icons.go).
 	variants []iconVariant
 	seen     map[string]map[[2]int]bool
-	iconAdv  map[string]uint8 // advances of the icon font's glyphs, by texture
+	rcs      map[string]json.RawMessage // render controllers by name (vanillashapes.go)
+	iconAdv  map[string]uint8           // advances of the icon font's glyphs, by texture
 	in       *Input
 	files    map[string][]byte
 	res      *Result

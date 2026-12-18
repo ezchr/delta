@@ -436,7 +436,7 @@ func (p *Player) animStart(e *entity, me *modelEntity, period int, full bool) {
 		var js jitem.Stack
 		js.Reset()
 		js.ID, js.Count = javaPaper, 1
-		js.ItemModel = mp.Model
+		js.ItemModel = skinModel(e, &me.m, mp.Model)
 		js.Add(jitem.CompItemModel)
 		js.CustomModelData.Floats = append(js.CustomModelData.Floats[:0], float32(mp.Index))
 		tintStack(&js, me)

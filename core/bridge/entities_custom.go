@@ -182,7 +182,7 @@ func (p *Player) sendModelData(e *entity, me *modelEntity, full bool) {
 		if me.anim != nil && me.anim.parts != nil {
 			js.Count = 0 // its parts are displays of their own
 		}
-		js.ItemModel = me.m.Model
+		js.ItemModel = skinModel(e, &me.m, me.m.Model)
 		js.Add(jitem.CompItemModel)
 		if me.tintUntil != 0 {
 			tintStack(&js, me)
@@ -279,4 +279,20 @@ func (me *modelEntity) setPitch(pk any) {
 			me.anim.pitch = v
 		}
 	}
+}
+
+// skinModel is the item model of the entity's skin: the variant's when its pack has another skin
+// for the entity's variant or mark variant (javapack.Entity.Variants), else model.
+func skinModel(e *entity, m *javapack.Entity, model string) string {
+	if len(m.Variants) == 0 || model == "" {
+		return model
+	}
+	key := uint32(protocol.EntityDataKeyVariant)
+	if m.VariantBy == "mark_variant" {
+		key = protocol.EntityDataKeyMarkVariant
+	}
+	if sfx := m.Variants[int(metaInt(e.meta, key))]; sfx != "" {
+		return model + sfx
+	}
+	return model
 }

@@ -9,7 +9,9 @@ import (
 	"image/color"
 	"image/png"
 	"math"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -57,6 +59,10 @@ type entityOut struct {
 	notes []string
 	err   string
 	one   bool // the plan's only part draws the same as whole, which was made that part's model
+	// varBy and vars are the other skins the render controller picks (Entity.Variants): value ->
+	// texture; skins of another size than the default's are left out.
+	varBy string
+	vars  map[int]texInfo
 }
 
 func (b *builder) entities() {
@@ -129,7 +135,9 @@ func (b *builder) entities() {
 			b.res.Stats.miss("entity %s: texture %q not found", id, texPath)
 			continue
 		}
-		work = append(work, &entityOut{def: d, geo: g, tex: tex})
+		o := &entityOut{def: d, geo: g, tex: tex}
+		b.entityVariants(o, texPath)
+		work = append(work, o)
 		animated = animated || len(d.scripts.Animate) > 0 || len(d.scripts.Scale) > 0
 	}
 	var lib *anim.Library
@@ -219,6 +227,7 @@ func (b *builder) entities() {
 				b.unplaced = append(b.unplaced, fmt.Sprintf("entity %s: particle effect %s not found, not shown", id, o.def.effects[n]))
 			}
 		}
+		b.variantModels(o, safe, look, &e)
 		b.res.Entities[id] = e
 		b.res.Stats.Entities++
 		o.whole, o.parts = nil, nil
@@ -606,4 +615,74 @@ func animLibrary(packs []*Source) *anim.Library {
 		}
 	}
 	return lib
+}
+
+// entityVariants finds the other skins of an entity, as its first render controller picks them
+// by q.variant or q.mark_variant.
+func (b *builder) entityVariants(o *entityOut, def string) {
+	paths, index := b.entityTextures(o.def)
+	by := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(index), "q.", "query."))
+	switch by {
+	case "query.variant":
+		by = "variant"
+	case "query.mark_variant":
+		by = "mark_variant"
+	default:
+		return
+	}
+	for i, p := range paths {
+		if p == "" || p == def {
+			continue
+		}
+		t, ok := b.texture("item", p)
+		if !ok || t.size != o.tex.size || t.id == o.tex.id {
+			continue
+		}
+		if o.vars == nil {
+			o.vars = map[int]texInfo{}
+		}
+		o.vars[i] = t
+	}
+	if len(o.vars) > 0 {
+		o.varBy = by
+	}
+}
+
+// variantModels writes the models of an entity's other skins: each a model with the default's
+// shape and the skin's texture (a few bytes: entityModel makes it a child of the default's), and
+// item definitions like the default's.
+func (b *builder) variantModels(o *entityOut, safe string, look entityLook, e *Entity) {
+	if len(o.vars) == 0 {
+		return
+	}
+	suffix := map[string]string{} // texture -> suffix
+	e.VariantBy, e.Variants = o.varBy, map[int]string{}
+	keys := make([]int, 0, len(o.vars))
+	for v := range o.vars {
+		keys = append(keys, v)
+	}
+	slices.Sort(keys)
+	for _, v := range keys {
+		t := o.vars[v]
+		if sfx, ok := suffix[t.id]; ok {
+			e.Variants[v] = sfx
+			continue
+		}
+		sfx := "_v" + strconv.Itoa(len(suffix)+1)
+		suffix[t.id] = sfx
+		e.Variants[v] = sfx
+		vl := entityLook{tex: t.id, tint: look.tint}
+		if e.Model != "" && o.whole != nil {
+			b.json("assets/"+Namespace+"/items/entity/"+safe+sfx+".json", map[string]any{"model": b.entityModel("entity/"+safe+sfx, o.whole, vl)})
+		}
+		if !o.one && len(o.plan) > 0 && o.src != nil && len(o.parts) == len(o.plan) {
+			entries := make([]any, 0, len(o.plan))
+			for i := range o.plan {
+				entries = append(entries, map[string]any{"threshold": i, "model": b.entityModel(fmt.Sprintf("entity/%s/p%d%s", safe, i, sfx), o.parts[i], vl)})
+			}
+			b.json("assets/"+Namespace+"/items/entity/"+safe+"/parts"+sfx+".json", map[string]any{"model": map[string]any{
+				"type": "minecraft:range_dispatch", "property": "minecraft:custom_model_data", "index": 0, "entries": entries,
+			}})
+		}
+	}
 }
