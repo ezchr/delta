@@ -38,7 +38,7 @@ func TestDrawScreensPreview(t *testing.T) {
 	if g := os.Getenv("DELTA_UI_GAME"); g != "" {
 		game, _ = ReadDir(g)
 	}
-	in := &Input{Packs: []*Source{src}, DrawScreens: true, FormIcons: true, GameUI: game}
+	in := &Input{Packs: []*Source{src}, DrawScreens: true, FormIcons: true, GameUI: game, FineOffsets: os.Getenv("DELTA_UI_COARSE") == ""}
 	res, err := Convert(in)
 	if err != nil {
 		t.Fatal(err)
