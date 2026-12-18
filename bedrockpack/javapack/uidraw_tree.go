@@ -591,13 +591,12 @@ func (lib *uiLib) LayoutForm(d *DrawData) (dl *DrawList, ok bool) {
 	return dl, ok
 }
 
-// SmallWidth and SmallHeight are what the small layout fits, in GUI pixels: the dialog's room in
-// the smallest usual Java window, a 2560 x 1440 one at the automatic GUI scale (6, 426 x 240), less
-// the dialog's title above and button below (about 105).
-const (
-	SmallWidth  = 410
-	SmallHeight = 135
-)
+// SmallWidth is how wide the small layout makes a screen, in GUI pixels. Its height is not
+// limited: at smaller steps the small font's lines run into each other.
+const SmallWidth = 400
+
+// SmallHeight leaves the small layout's height free.
+const SmallHeight = 1 << 20
 
 // OriginalWidth and OriginalHeight are what the original size fits, in GUI pixels: the dialog's
 // room in a 1920 x 1080 Java window at GUI scale 3 (640 x 360, less the title above and the
