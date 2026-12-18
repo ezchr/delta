@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/sandertv/gophertunnel/minecraft"
@@ -26,8 +27,23 @@ func loginTraceOn() bool {
 	return err == nil
 }
 
-// traceOn is looked up on every call (a stat), so the file can be added while the plugin runs.
-var traceOn = loginTraceOn
+// traceOn is loginTraceOn looked up at most every 5 seconds (a stat), so the file can be added
+// or removed while the plugin runs without a stat on every packet.
+func traceOn() bool {
+	now := time.Now().UnixNano()
+	if last := traceAt.Load(); now-last < int64(5*time.Second) && last != 0 {
+		return traceVal.Load()
+	}
+	v := loginTraceOn()
+	traceVal.Store(v)
+	traceAt.Store(now)
+	return v
+}
+
+var (
+	traceAt  atomic.Int64
+	traceVal atomic.Bool
+)
 
 // With debug_packets set, every packet a Bedrock connection receives before it is spawned is
 // logged with its id, size and time since the first one, so a login that stalls shows the last
