@@ -376,7 +376,13 @@ func (p *Player) run() {
 		case <-ka.C:
 			timedOut := false
 			if !p.locked("keep-alive", func() {
-				if p.keepAlive != 0 && time.Since(p.keepAliveAt) > keepAliveTimeout {
+				limit := keepAliveTimeout
+				if p.packPending() {
+					// The client answers nothing while it loads a resource pack (a big pack on a
+					// slow machine or a profiled one: a minute and more).
+					limit = 5 * time.Minute
+				}
+				if p.keepAlive != 0 && time.Since(p.keepAliveAt) > limit {
 					timedOut = true
 					return
 				}
