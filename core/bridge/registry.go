@@ -66,6 +66,7 @@ func OnJavaStop(id int32, h JavaHandler) { javaHandlers[id] = append(javaHandler
 
 // dispatchBedrock runs the handlers of pk. p.mu must be held.
 func (p *Player) dispatchBedrock(pk packet.Packet) {
+	p.traceBedrock("bds>delta", pk) // gametrace.go
 	hs, ok := bedrockHandlers[pk.ID()]
 	if !ok {
 		if debugPackets {
@@ -82,6 +83,7 @@ func (p *Player) dispatchBedrock(pk packet.Packet) {
 
 // dispatchJava runs the handlers of a Java packet. p.mu must be held.
 func (p *Player) dispatchJava(id int32, body []byte) error {
+	p.traceJava(id, body) // gametrace.go
 	for _, h := range javaHandlers[id] {
 		// Every handler reads the body from the start.
 		stop, err := h(p, wire.NewReader(body))

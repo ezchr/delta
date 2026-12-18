@@ -188,6 +188,7 @@ func (r *Remote) write(pk packet.Packet) {
 		r.testOut = append(r.testOut, pk)
 		return
 	}
+	r.p.traceBedrock("delta>bds", pk) // gametrace.go
 	if err := r.conn.WritePacket(pk); err != nil {
 		r.log.Debug("write", "packet", fmt.Sprintf("%T", pk), "err", err)
 	}
