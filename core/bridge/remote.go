@@ -168,6 +168,7 @@ func (p *Player) dial(ctx context.Context, target string) (*minecraft.Conn, erro
 		_ = conn.Close()
 		return nil, fmt.Errorf("spawn: %w", err)
 	}
+	loginSpawned(conn) // logintrace.go
 	// Where a join's time goes: when each step of the login arrived, counted from the dial.
 	if minecraft.LoginChunkRadius < fullChunkRadius {
 		// The login asked for a few chunks only, to be let in sooner: now the rest.
