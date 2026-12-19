@@ -250,11 +250,16 @@ func (lib *uiLib) formRoot(kind string) string {
 	if root == "" {
 		return ""
 	}
-	root = lib.fullName("server_form", root)
-	if lib.defs[root] == nil {
+	full := lib.fullName("server_form", root)
+	if lib.defs[full] == nil {
+		// A control the factory names some other way (a $variable, a binding): which one shows
+		// is settled on the engine with the form's data; the content is the screen's root.
+		if lib.defs[content] != nil && root != content {
+			return content
+		}
 		return ""
 	}
-	return root
+	return full
 }
 
 // npcScreen is the NPC dialogue screen as one panel (the screen's $screen_content and its own

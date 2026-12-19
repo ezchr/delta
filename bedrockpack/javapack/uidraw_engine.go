@@ -325,6 +325,9 @@ func (lib *uiLib) engineLayout(d *DrawData, scale float64) (*DrawList, bool) {
 			}
 		})
 		if top == nil {
+			top = formTop(s)
+		}
+		if top == nil {
 			return &DrawList{Missing: []string{"form control " + rootName + " not shown"}}, false
 		}
 	}
@@ -373,6 +376,26 @@ func (lib *uiLib) engineLayout(d *DrawData, scale float64) (*DrawList, bool) {
 	}
 	out.finish()
 	return out, true
+}
+
+// formTop is the control the form screen shows as the engine built it: what server_form_factory
+// made for the form, or the content around it when the factory shares it with other controls.
+func formTop(s *jsonui.Screen) *jsonui.Control {
+	var top *jsonui.Control
+	s.Root.Walk(func(c *jsonui.Control) {
+		if top != nil || !c.IsFactory("server_form_factory") {
+			return
+		}
+		for _, k := range c.Children {
+			if k.FromFactory && k.Visible {
+				top = k
+			}
+		}
+		if p := c.Parent; top != nil && p != nil && len(p.Children) > 1 {
+			top = p
+		}
+	})
+	return top
 }
 
 type engineConv struct {

@@ -43,6 +43,9 @@ type Player struct {
 	// hudMarkers are the current server pack's HUD markers (javapack.Result.HudMarkers): titles
 	// holding one are not shown. Set when the server is dialled.
 	hudMarkers []string
+	// hudView is the current server pack's HUD on the JSON UI engine (javapack.HudView): whether
+	// Bedrock shows a title, subtitle or action bar text.
+	hudView *javapack.HudView
 	// hudPanels are those whose text the pack writes on screen (javapack.Result.HudPanels):
 	// shown as a sidebar (hudpanel.go).
 	hudPanels []string

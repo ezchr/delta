@@ -129,6 +129,7 @@ type Entity struct {
 
 // Result is a converted pack.
 type Result struct {
+	hud  *HudView // the packs' HUD on the engine (HudView)
 	Zip  []byte
 	SHA1 string // hex
 
@@ -266,6 +267,8 @@ func Convert(in *Input) (*Result, error) {
 		res: &Result{ItemModels: map[string]string{}, ItemNames: map[string]string{}, HiddenRiding: map[string]bool{}, ItemEquip: map[string]Equip{}, Blocks: map[string]int{},
 			Entities: map[string]Entity{}, StandIns: map[string]StandIn{}}}
 	b.res.Stats.Packs = len(in.Packs)
+	packs, game := in.Packs, in.GameUI
+	b.res.hud = lazyHudView(func() ([]*Source, *Source) { return packs, game })
 	for _, s := range in.Packs {
 		b.readLang(s)
 		b.readTextureList(s, "textures/item_texture.json", b.itemTex)

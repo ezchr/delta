@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // The control tree and its frame loop, as the game runs a screen:
@@ -69,6 +70,12 @@ func newBinding(b map[string]any) *Binding {
 		t = 1
 	}
 	sc := strings.TrimSpace(str(b, "source_control_name"))
+	if strings.HasPrefix(sc, "(") && strings.ContainsAny(sc, "'\"") {
+		// An expression of $variables (put in as quoted values): its value is the name.
+		if r, ok := Eval(sc, func(string) any { return nil }).(string); ok {
+			sc = r
+		}
+	}
 	for strings.HasPrefix(sc, "(") && strings.HasSuffix(sc, ")") {
 		sc = strings.TrimSpace(sc[1 : len(sc)-1])
 	}
@@ -219,6 +226,7 @@ type Control struct {
 	initVisible    bool
 	FromFactory    bool
 	GridPos        [2]int
+	gridIndex      int
 	// Ref is the definition the control was built from ("ns.name"), "" for an inline one.
 	Ref string
 
@@ -434,6 +442,9 @@ func subst(v any, sc *scope) any {
 			}
 			return t
 		}
+		if strings.HasPrefix(strings.TrimSpace(t), "(") {
+			return exprSubst(t, sc)
+		}
 		if strings.Contains(t, "$") {
 			return reVar.ReplaceAllStringFunc(t, func(k string) string {
 				if r, ok := sc.get(k); ok {
@@ -457,6 +468,81 @@ func subst(v any, sc *scope) any {
 		return o
 	}
 	return v
+}
+
+// exprSubst puts a $variable's value into an expression as the one value it is (UIEval looks a
+// $name token up as a whole value): a string quoted, so an empty or spaced string stays one
+// operand ("'a' + $style)" with $style "" is 'a' + ''), a number or bool as its word. Quoted
+// parts of the expression are left alone; an unknown $name stays for a later scope.
+func exprSubst(t string, sc *scope) string {
+	if !strings.Contains(t, "$") {
+		return t
+	}
+	var b strings.Builder
+	rs := []rune(t)
+	for i := 0; i < len(rs); {
+		c := rs[i]
+		if c == '\'' || c == '"' {
+			j := i + 1
+			for j < len(rs) && rs[j] != c {
+				j++
+			}
+			if j < len(rs) {
+				j++
+			}
+			b.WriteString(string(rs[i:j]))
+			i = j
+			continue
+		}
+		if c == '$' {
+			j := i + 1
+			for j < len(rs) && (rs[j] == '_' || unicode.IsLetter(rs[j]) || unicode.IsDigit(rs[j])) {
+				j++
+			}
+			name := string(rs[i:j])
+			end := j
+			if j < len(rs) && rs[j] == '|' { // $name|default
+				k := j + 1
+				for k < len(rs) && (rs[k] == '_' || unicode.IsLetter(rs[k]) || unicode.IsDigit(rs[k])) {
+					k++
+				}
+				end = k
+			}
+			if v, ok := sc.get(name); ok && j > i+1 {
+				b.WriteString(exprLiteral(v))
+				i = end
+				continue
+			}
+			b.WriteString(string(rs[i:end]))
+			i = end
+			continue
+		}
+		b.WriteRune(c)
+		i++
+	}
+	return b.String()
+}
+
+// exprLiteral is a value written as one expression operand.
+func exprLiteral(v any) string {
+	switch t := v.(type) {
+	case bool:
+		if t {
+			return "true"
+		}
+		return "false"
+	case float64:
+		return strconv.FormatFloat(t, 'f', -1, 64)
+	case string:
+		if strings.HasPrefix(strings.TrimSpace(t), "(") {
+			return t // an expression inside an expression
+		}
+		if !strings.Contains(t, "'") {
+			return "'" + t + "'"
+		}
+		return "\"" + t + "\""
+	}
+	return Text(v)
 }
 
 var reExprish = regexp.MustCompile(`[()=<>+*/]|\bnot\b|\band\b|\bor\b`)
@@ -561,6 +647,15 @@ func (s *Screen) create(name string, props map[string]any, parent *Control, ps *
 			p[k] = v
 		} else {
 			p[k] = subst(v, sc)
+		}
+	}
+	// A property written as an expression of $variables only ("texture": "('a/' + $kind)") is
+	// a value once the definition is resolved; one that reads #properties is left to bindings.
+	for k, v := range p {
+		if st, ok := v.(string); ok && strings.HasPrefix(strings.TrimSpace(st), "(") && !strings.Contains(st, "#") && !strings.Contains(st, "$") {
+			if r := Eval(st, func(string) any { return nil }); r != nil {
+				p[k] = r
+			}
 		}
 	}
 	ctype, _ := p["type"].(string)
@@ -861,7 +956,7 @@ func (s *Screen) gridShape(c *Control, itemW, gridW float64) (cols, rows, n int)
 	}
 	cols = 1
 	if itemW > 0 && gridW > 0 {
-		cols = max(1, int(gridW/itemW))
+		cols = max(1, int(gridW/itemW+1e-6))
 	}
 	return cols, (n + cols - 1) / cols, n
 }
@@ -914,6 +1009,7 @@ func (s *Screen) gridCreateItems(c *Control, clip *[4]float64) []*Control {
 			it.HasItem = false
 		}
 		it.GridPos = [2]int{col, row}
+		it.gridIndex = i
 		g.items[i] = it
 		it.Walk(s.resolveSourceControls)
 		made = append(made, it)
@@ -942,6 +1038,11 @@ func (s *Screen) factoryCreate(fc *Control, id string, bag map[string]any, vars 
 		return nil
 	}
 	ref = strings.TrimLeft(ref, "@")
+	name := id
+	if n, r, ok := strings.Cut(ref, "@"); ok && r != "" {
+		// "name@ns.control": the control made under that name.
+		name, ref = n, r
+	}
 	if !strings.Contains(ref, ".") {
 		ref = fc.NS + "." + ref
 	}
@@ -955,7 +1056,7 @@ func (s *Screen) factoryCreate(fc *Control, id string, bag map[string]any, vars 
 		sc.set(k, v, sc.isDflt(k))
 	}
 	rns, _, _ := strings.Cut(ref, ".")
-	child := s.create(id, props, fc, sc, rns, false, bag, ref)
+	child := s.create(name, props, fc, sc, rns, false, bag, ref)
 	if child == nil {
 		return nil
 	}
@@ -1475,6 +1576,15 @@ func (s *Screen) collect(root *Control) {
 		}
 		c.Registered = true
 	})
+	// A factory sizes itself from its bag's #collection_length in this pass, whether a binding
+	// wrote it or the definition's property_bag set it (a count or a list of control ids).
+	s.walkLive(root, func(c *Control) {
+		if c.factory != nil && !c.IsTemplate {
+			if v, ok := c.Bag["#collection_length"]; ok {
+				s.factoryResize(c, v)
+			}
+		}
+	})
 }
 
 func (s *Screen) walkLive(c *Control, f func(*Control)) {
@@ -1778,4 +1888,9 @@ func Enabled(c *Control) bool {
 		}
 	}
 	return true
+}
+
+// IsFactory reports whether the control is the factory of that name.
+func (c *Control) IsFactory(name string) bool {
+	return c.factory != nil && (c.factory.name == name || c.Name == name)
 }

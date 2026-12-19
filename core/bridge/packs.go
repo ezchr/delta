@@ -270,6 +270,8 @@ func (p *Player) javaPackFor(conn *minecraft.Conn, gd minecraft.GameData, pal *b
 	rememberPacks(packs, info.stack, gd) // packwarm.go: converted again at the next start
 	p.hudMarkers, p.hudPanels, p.hudPlaces = b.res.HudMarkers, b.res.HudPanels, b.res.HudPlaces
 	p.hudSlots = b.res.HudSlots
+	p.hudView = b.res.HudView()
+	go p.hudView.Shown(javapack.HudTitle, "") // built ahead, not at the first title
 	p.sideMarkers = b.res.SideMarkers
 	p.formScreens = b.res.FormScreens
 	p.packEffects = b.res.Particles

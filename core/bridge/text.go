@@ -4,8 +4,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ezchr/go-mcjava/text"
+	"github.com/ezchr/delta/bedrockpack/javapack"
 	"github.com/ezchr/go-mcjava/latest"
+	"github.com/ezchr/go-mcjava/text"
 	"github.com/google/uuid"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
@@ -130,14 +131,36 @@ func (p *Player) bedrockTitle(pk *packet.SetTitle) {
 		t = rawText(t)
 	}
 	p.overlayTitle(pk, t)
-	// A Bedrock pack with its own HUD gets its data in titles that hold its marker and never
-	// shows them: on Java they would flash on screen as text.
-	for _, m := range p.hudMarkers {
-		if t != "" && strings.Contains(t, m) {
-			if slices.Contains(p.hudPanels, m) {
-				p.setHudPanel(m, strings.ReplaceAll(t, m, ""))
+	// A Bedrock pack with its own HUD gets its data in titles it never shows: on Java they would
+	// flash on screen as text. Whether Bedrock shows one is the pack's HUD's answer on the
+	// engine; without it (no game pack given), a text holding a marker the pack tests for.
+	kind := ""
+	switch pk.ActionType {
+	case packet.TitleActionSetTitle, packet.TitleActionTitleTextObject:
+		kind = javapack.HudTitle
+	case packet.TitleActionSetSubtitle, packet.TitleActionSubtitleTextObject:
+		kind = javapack.HudSubtitle
+	case packet.TitleActionSetActionBar, packet.TitleActionActionbarTextObject:
+		kind = javapack.HudActionbar
+	}
+	if v := p.hudView; v != nil && v.Ready() && kind != "" && t != "" {
+		if shown, _ := v.Shown(kind, t); !shown {
+			for _, m := range p.hudMarkers {
+				if strings.Contains(t, m) && slices.Contains(p.hudPanels, m) {
+					p.setHudPanel(m, strings.ReplaceAll(t, m, ""))
+					break
+				}
 			}
 			return
+		}
+	} else {
+		for _, m := range p.hudMarkers {
+			if t != "" && strings.Contains(t, m) {
+				if slices.Contains(p.hudPanels, m) {
+					p.setHudPanel(m, strings.ReplaceAll(t, m, ""))
+				}
+				return
+			}
 		}
 	}
 	if p.slotTitle(pk, t) {

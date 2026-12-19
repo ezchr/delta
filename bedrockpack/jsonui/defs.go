@@ -274,7 +274,80 @@ func LoadDefs(packs []Pack, extraFiles ...string) *Defs {
 			d.FromPack[ns+"."+name] = lastPack[name]
 		}
 	}
+	d.applyPathOverrides()
 	return d
+}
+
+// applyPathOverrides applies elements named with a path ("hud_title_text/title_frame": {...})
+// to the control they name inside the element: its properties replace that control's, as a
+// pack changes one control of the game's screen without copying the screen.
+func (d *Defs) applyPathOverrides() {
+	for ns, tab := range d.NS {
+		var paths []string
+		for name := range tab {
+			if strings.Contains(name, "/") {
+				paths = append(paths, name)
+			}
+		}
+		sort.Slice(paths, func(i, j int) bool {
+			ci, cj := strings.Count(paths[i], "/"), strings.Count(paths[j], "/")
+			return ci < cj || ci == cj && paths[i] < paths[j]
+		})
+		for _, name := range paths {
+			parts := strings.Split(name, "/")
+			root, ok := tab[parts[0]]
+			if !ok {
+				continue
+			}
+			np, ok := setPath(root.props, parts[1:], tab[name].props)
+			if !ok {
+				continue
+			}
+			root.props = np
+			tab[parts[0]] = root
+			if d.FromPack[ns+"."+name] > d.FromPack[ns+"."+parts[0]] {
+				d.FromPack[ns+"."+parts[0]] = d.FromPack[ns+"."+name]
+			}
+		}
+	}
+}
+
+// setPath is props with the control at path (names of nested controls) given over's properties.
+func setPath(props map[string]any, path []string, over map[string]any) (map[string]any, bool) {
+	ctrls, _ := props["controls"].([]any)
+	for i, e := range ctrls {
+		em, _ := e.(map[string]any)
+		if len(em) != 1 {
+			continue
+		}
+		for k, v := range em {
+			if n, _, _ := SplitKey(k); n != path[0] {
+				continue
+			}
+			cv, _ := v.(map[string]any)
+			if cv == nil {
+				cv = map[string]any{}
+			}
+			var nv map[string]any
+			if len(path) == 1 {
+				nv = applyProps(cv, over)
+			} else {
+				var ok bool
+				if nv, ok = setPath(cv, path[1:], over); !ok {
+					return nil, false
+				}
+			}
+			nc := append([]any{}, ctrls...)
+			nc[i] = map[string]any{k: nv}
+			out := make(map[string]any, len(props))
+			for kk, vv := range props {
+				out[kk] = vv
+			}
+			out["controls"] = nc
+			return out, true
+		}
+	}
+	return nil, false
 }
 
 // Has reports whether ref ("ns.name") is defined.

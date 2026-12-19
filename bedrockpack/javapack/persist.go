@@ -183,6 +183,7 @@ func DecodeResult(b []byte, sources func() (packs []*Source, gameUI *Source)) (*
 		return nil, err
 	}
 	r := s.Res
+	r.hud = lazyHudView(sources)
 	var once sync.Once
 	var lib *uiLib
 	libFn := func() *uiLib {

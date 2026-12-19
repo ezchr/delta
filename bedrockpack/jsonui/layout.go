@@ -620,6 +620,9 @@ func (l *Layout) gridItemSize(c *Control, ax int, fallback bool) (float64, bool)
 }
 
 func (l *Layout) gridSize(c *Control, ax int, fallback bool) (float64, bool) {
+	if ax == 1 && !c.sizeOK[0] && !fallback && c.grid.dims == nil {
+		return 0, false // the rows follow the columns, which follow the grid's width
+	}
 	it, ok := l.gridItemSize(c, ax, fallback)
 	if !ok {
 		return 0, false
@@ -651,7 +654,13 @@ func (l *Layout) place(c *Control, x, y float64) {
 		px := x + af[0]*c.Rect[2] - at[0]*kw + ox
 		py := y + af[1]*c.Rect[3] - at[1]*kh + oy
 		if c.grid != nil && k.IsGridItem {
-			px, py = x+float64(k.GridPos[0])*kw, y+float64(k.GridPos[1])*kh
+			// The cell from the item's index and the columns the laid-out width holds (the
+			// items may have been made before the grid had its width).
+			col, row := k.GridPos[0], k.GridPos[1]
+			if cols, _, _ := l.screen.gridShape(c, kw, c.size[0]); cols > 0 && kw > 0 && c.grid.dims == nil {
+				col, row = k.gridIndex%cols, k.gridIndex/cols
+			}
+			px, py = x+float64(col)*kw, y+float64(row)*kh
 		} else if sa >= 0 {
 			// stack children follow each other; anchors and offset are not read, except with
 			// use_child_anchors: against the parent across, against the child's own size along
