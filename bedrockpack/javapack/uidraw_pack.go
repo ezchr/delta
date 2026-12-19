@@ -906,9 +906,41 @@ func staticImageSizesDirs(lib *uiLib, scales []float64) (map[string]map[[2]int]b
 			}
 		}
 	}
+	// From the screens' roots: a control no screen shows (a pack's spare definitions, the
+	// game's screens no form uses) makes no pictures. A control a factory or a variable names
+	// by string is reached through those names below.
+	roots := []string{lib.root, lib.croot}
 	for full := range lib.defs {
+		if lib.game[full] {
+			continue
+		}
+		if raw, err := json.Marshal(lib.defs[full]); err == nil && (strings.Contains(string(raw), "control_ids") || strings.Contains(string(raw), "factory")) {
+			roots = append(roots, full)
+		}
+	}
+	if lib.root == "" && lib.croot == "" {
+		for full := range lib.defs {
+			roots = append(roots, full)
+		}
+	}
+	walked := map[string]bool{}
+	for _, full := range roots {
+		if full == "" || walked[full] {
+			continue
+		}
+		walked[full] = true
 		d, _ := lib.resolved(full, 0)
 		walk(d, -1, -1, 0)
+	}
+	for _, f := range factoryNames(lib) {
+		if !walked[f] {
+			walked[f] = true
+			d, _ := lib.resolved(f, 0)
+			walk(d, -1, -1, 0)
+		}
+	}
+	if lib.npc != nil {
+		walk(lib.npc, -1, -1, 0)
 	}
 	return sizes, dynamic, boundDirs
 }
@@ -1148,4 +1180,36 @@ func textureDir2(key string) string {
 		return key[:i+1]
 	}
 	return ""
+}
+
+// factoryNames are the controls the packs name in factories' control_ids and in string
+// variables that hold a control's name ("namespace.name"): made by name, not by a tree.
+func factoryNames(lib *uiLib) []string {
+	var out []string
+	seen := map[string]bool{}
+	var scan func(v any)
+	scan = func(v any) {
+		switch t := v.(type) {
+		case map[string]any:
+			for _, x := range t {
+				scan(x)
+			}
+		case []any:
+			for _, x := range t {
+				scan(x)
+			}
+		case string:
+			n := strings.TrimPrefix(t, "@")
+			if _, ok := lib.defs[n]; ok && !seen[n] && !lib.game[n] {
+				seen[n] = true
+				out = append(out, n)
+			}
+		}
+	}
+	for full, d := range lib.defs {
+		if !lib.game[full] {
+			scan(d)
+		}
+	}
+	return out
 }
