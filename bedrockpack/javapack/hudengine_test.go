@@ -33,6 +33,21 @@ func TestHudViewPacks(t *testing.T) {
 		if v == nil {
 			continue
 		}
+		if res, err := Convert(&Input{Packs: packs, GameUI: game}); err == nil && res.HudOverlay != nil {
+			ov := res.HudOverlay
+			t.Logf("  overlay: engine %v, %d elements, report %q", ov.Engine, len(ov.Elems), ov.Report)
+			for _, m := range append([]string{""}, markers...) {
+				g := HudGlobals{"#hud_title_text_string": m + "12;34"}
+				var shown []string
+				vals := ov.eng.Overlay(g)
+				for _, e := range ov.Elems {
+					if hv := vals[e.Path]; hv.Shown {
+						shown = append(shown, e.Name+"="+strings.ReplaceAll(hv.Text, "\n", "|"))
+					}
+				}
+				t.Logf("  overlay with title %q: %d shown %q", m+"12;34", len(shown), shown)
+			}
+		}
 		texts := append([]string{"Hello there"}, markers...)
 		for _, m := range markers {
 			texts = append(texts, m+"12;34")

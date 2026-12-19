@@ -145,6 +145,9 @@ func (p *Player) bedrockTitle(pk *packet.SetTitle) {
 	}
 	if v := p.hudView; v != nil && v.Ready() && kind != "" && t != "" {
 		if shown, _ := v.Shown(kind, t); !shown {
+			if ov := p.hudOverlay(); ov != nil && ov.Engine {
+				return // the overlay draws whatever the pack shows of it
+			}
 			for _, m := range p.hudMarkers {
 				if strings.Contains(t, m) && slices.Contains(p.hudPanels, m) {
 					p.setHudPanel(m, strings.ReplaceAll(t, m, ""))

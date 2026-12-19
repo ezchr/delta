@@ -55,7 +55,10 @@ const (
 
 // HudOverlay is a pack's HUD as the bridge draws it.
 type HudOverlay struct {
-	Elems []HudElem
+	// Engine: built on the JSON UI engine; what the elements show is HudView.Overlay's.
+	Engine bool
+	eng    *HudView
+	Elems  []HudElem
 	// Report lists what of the pack's HUD is not drawn, or drawn otherwise than on Bedrock.
 	Report []string
 	// Panels are the HUD panel markers (hud.go) a label of the overlay writes: drawn here, not
@@ -65,6 +68,8 @@ type HudOverlay struct {
 
 // HudElem is one control of the HUD: a picture or a label.
 type HudElem struct {
+	// Path is the control's key in the engine's HUD (overlays built on the engine).
+	Path  string
 	Name  string
 	Image bool
 	// Font is the picture's font, or the prefix of a label's line fonts (Font + slot number).
@@ -202,8 +207,19 @@ type HudGlobals map[string]string
 // (the server's own action bar text, "" none) in the middle after it.
 func (o *HudOverlay) Pieces(g HudGlobals, bar string) []HudPiece {
 	var out []HudPiece
+	var vals map[string]HudVal
+	if o.Engine {
+		vals = o.eng.Overlay(g)
+	}
 	for _, e := range o.Elems {
-		txt, ok := e.value(g)
+		var txt string
+		var ok bool
+		if o.Engine {
+			hv := vals[e.Path]
+			txt, ok = hv.Text, hv.Shown
+		} else {
+			txt, ok = e.value(g)
+		}
 		if !ok {
 			continue
 		}
@@ -321,6 +337,9 @@ type hudUI struct {
 
 // hudOverlay converts the packs' HUD controls (b.res.HudOverlay).
 func (b *builder) hudOverlay() {
+	if b.hudOverlayEngine() {
+		return
+	}
 	var hud map[string]any
 	ui := &hudUI{b: b, defs: map[string]map[string]any{}, bases: map[string]string{}, ov: &HudOverlay{}, panels: map[string]bool{}, vars: map[string][]string{}}
 	for _, s := range b.in.Packs {
@@ -386,6 +405,13 @@ func (b *builder) hudOverlay() {
 		}
 		return
 	}
+	ui.finish()
+}
+
+// finish orders the elements, writes their fonts, the spaces and the shaders, and gives the
+// overlay to the result.
+func (ui *hudUI) finish() {
+	b := ui.b
 	// Draw order: the layers (a control's own on top of its parent's), then as listed.
 	idx := make([]int, len(ui.ov.Elems))
 	for i := range idx {

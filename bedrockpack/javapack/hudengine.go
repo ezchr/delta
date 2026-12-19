@@ -28,6 +28,7 @@ type HudView struct {
 	s       *jsonui.Screen
 	vals    map[string]any
 	cache   map[[2]string]hudShown
+	ovCache map[string]map[string]HudVal
 }
 
 type hudShown struct {

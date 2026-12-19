@@ -184,6 +184,9 @@ func DecodeResult(b []byte, sources func() (packs []*Source, gameUI *Source)) (*
 	}
 	r := s.Res
 	r.hud = lazyHudView(sources)
+	if r.HudOverlay != nil {
+		r.HudOverlay.eng = r.hud
+	}
 	var once sync.Once
 	var lib *uiLib
 	libFn := func() *uiLib {
