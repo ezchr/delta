@@ -209,6 +209,12 @@ func (a *DrawAtlas) boundEmit(im DrawImage, order int) *uiEmit {
 			size = s // the biggest that fits the box
 		}
 	}
+	if !gr.Fit && size < fit*2/3 {
+		// A box much bigger than the group's biggest glyph (a screen's frame picked by a
+		// binding, Cobblemon's Pokédex in its colour): drawn as the picture at its own size
+		// instead, asked for by the form (PicWants) and made with the next conversion.
+		return nil
+	}
 	// The lift whose glyph top lands nearest the one that centres it (the picture, not its
 	// cell, for a picture lower than its cell).
 	top2 := 2*im.Y + im.H - size

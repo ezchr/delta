@@ -408,7 +408,7 @@ type DrawData struct {
 	Small bool
 	// ItemTexture gives the picture (a texture path) of the item an item renderer shows, from
 	// its #item_id_aux (network id * 65536 + aux); nil or "": the renderer draws nothing.
-	ItemTexture func(idAux int) string
+	ItemTexture func(idAux int) string `json:"-"`
 	// NPC lays out the packs' NPC dialogue screen (npc_interact) instead of the form screen:
 	// Title is the NPC's name, Body the dialogue text, Buttons the NPC's buttons.
 	NPC bool

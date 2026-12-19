@@ -254,6 +254,7 @@ func (lib *uiLib) engineScreen(d *DrawData, sc float64) (*jsonui.Screen, error) 
 	uw, uh := uiCanvasW/sc, uiCanvasH/sc
 	s := jsonui.NewScreen(defs, jsonui.NewForm(engineForm(d)), uw, uh)
 	s.Data = data
+	s.DeferHidden = true
 	ts := (&uiBuild{scale: sc}).small()
 	s.Layout = &jsonui.Layout{Fonts: jsonui.Fonts{Default: engineFont{ts, sc}, GUIScale: 3, LineH: float64(sizedLineHeight(ts)) / sc},
 		Textures: engineTextures{lib}}
@@ -463,7 +464,7 @@ func (cv *engineConv) node(c *jsonui.Control, game bool, clip *[4]float64) *uiIn
 	switch c.Type {
 	case "label":
 		n.d["text"] = cv.s.LabelText(c)
-		if cv.s.Layout != nil {
+		if _, same := cv.labelSize(c); cv.s.Layout != nil && same {
 			runs, _, _, _ := cv.s.LabelLines(c)
 			base := jsonui.LabelColor(c)
 			n.lines = make([]string, 0, len(runs))
@@ -539,6 +540,41 @@ func (cv *engineConv) node(c *jsonui.Control, game bool, clip *[4]float64) *uiIn
 		cv.modalNode = n
 	}
 	return n
+}
+
+// labelSize is the text size emit draws a label in, and whether that text is as big as the text
+// the layout measured (the label's font scale at the screen's text size): when it is not (a label
+// at half size drawn in Java's smallest text), the layout's lines do not fit and emit wraps the
+// text again at the label's width.
+func (cv *engineConv) labelSize(c *jsonui.Control) (int, bool) {
+	ts := func(sc float64) float64 {
+		switch (&uiBuild{scale: sc}).small() {
+		case textSmall:
+			return smallText
+		case textLarge:
+			return largeText
+		}
+		return 1
+	}
+	size := (&uiBuild{scale: cv.scale}).small()
+	if f, ok := jsonui.TextProp(c, "font_scale_factor").(float64); ok && f > 0 && f != 1 {
+		switch eff := f * cv.scale; {
+		case eff < 0.85:
+			size = textSmall
+		case eff > 1.15:
+			size = textLarge
+		default:
+			size = textNormal
+		}
+	}
+	drawn := 1.0
+	switch size {
+	case textSmall:
+		drawn = smallText
+	case textLarge:
+		drawn = largeText
+	}
+	return size, math.Abs(jsonui.FontScale(c)*ts(cv.scale)-drawn) < 0.05
 }
 
 // toggle shows a toggle's checked or unchecked look, by the state the bridge or the form holds.

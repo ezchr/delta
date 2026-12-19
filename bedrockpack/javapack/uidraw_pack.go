@@ -119,11 +119,51 @@ type barKey struct {
 }
 
 // LayoutForm lays out the pack's screen for a form; see uiLib.LayoutForm.
+// Laid out forms are kept by their data (a menu opened again with the same data costs nothing);
+// the result is shared, so callers do not change it.
 func (a *DrawAtlas) LayoutForm(d *DrawData) (*DrawList, bool) {
 	if a == nil {
 		return nil, false
 	}
-	return a.uiLib().LayoutForm(d)
+	key, err := json.Marshal(d) // ItemTexture (json:"-") is the same for every form of this atlas
+	if err != nil || d.Side != nil || d.showAll {
+		return a.uiLib().LayoutForm(d)
+	}
+	k := string(key)
+	formCache.Lock()
+	if formCache.m == nil {
+		formCache.m = map[*DrawAtlas]map[string]formCached{}
+	}
+	if e, ok := formCache.m[a][k]; ok {
+		formCache.hits++
+		formCache.Unlock()
+		return e.dl, e.ok
+	}
+	formCache.Unlock()
+	dl, ok := a.uiLib().LayoutForm(d)
+	formCache.Lock()
+	m := formCache.m[a]
+	if m == nil || len(m) >= 512 {
+		if len(formCache.m) >= 16 {
+			formCache.m = map[*DrawAtlas]map[string]formCached{}
+		}
+		m = map[string]formCached{}
+		formCache.m[a] = m
+	}
+	m[k] = formCached{dl, ok}
+	formCache.Unlock()
+	return dl, ok
+}
+
+type formCached struct {
+	dl *DrawList
+	ok bool
+}
+
+var formCache struct {
+	sync.Mutex
+	m    map[*DrawAtlas]map[string]formCached
+	hits int
 }
 
 type uiGlyph struct {
