@@ -52,6 +52,7 @@ var gameUI struct {
 }
 
 func setGameUI(dir string, log *slog.Logger) {
+	javapack.JSONUILog = func(msg string) { log.Info(msg) }
 	if dir == gameUI.dir {
 		return
 	}

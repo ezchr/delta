@@ -303,15 +303,19 @@ func (lib *uiLib) engineLayout(d *DrawData, scale float64) (*DrawList, bool) {
 	if (rootName == "" && !d.NPC) || (d.NPC && lib.npc == nil) {
 		return nil, false
 	}
-	s, err := lib.engineScreen(d, scale)
-	if err != nil {
-		return &DrawList{Missing: []string{err.Error()}}, false
-	}
 	defs, game := lib.engineDefs()
-	cv := &engineConv{lib: lib, s: s, d: d, defs: defs, game: game, scale: scale, b: &uiBuild{lib: lib, data: d, elem: -1, scale: scale}}
+	cv := &engineConv{lib: lib, d: d, defs: defs, game: game, scale: scale, b: &uiBuild{lib: lib, data: d, elem: -1, scale: scale}}
 	// The screen drawn: the packs' form control (or content) where the client shows it.
 	var top *jsonui.Control
-	if d.NPC {
+	if ptop, labels, ok := lib.perlinScreen(d, scale, rootName == lib.formContent()); ok {
+		// Laid out by Perlin's jsonui (uidraw_perlin.go).
+		cv.labels, top, cv.textK = labels, ptop, perlinTextScale(scale)
+		if top == nil {
+			return &DrawList{Missing: []string{"form control " + rootName + " not shown"}}, false
+		}
+	} else if s, err := lib.engineScreen(d, scale); err != nil {
+		return &DrawList{Missing: []string{err.Error()}}, false
+	} else if cv.s = s; d.NPC {
 		top = s.Root
 	} else {
 		s.Root.Walk(func(c *jsonui.Control) {
@@ -387,6 +391,9 @@ type engineConv struct {
 	contentInst *uiInst
 	gameRef     string
 	barParts    map[*jsonui.Control]bool
+	// labels: the labels' texts and lines when Perlin's jsonui laid the screen out (s is nil then).
+	labels map[*jsonui.Control]perlinLabel
+	textK  float64 // the text's scale then (perlinTextScale)
 }
 
 func (cv *engineConv) miss(what string) {
@@ -462,6 +469,36 @@ func (cv *engineConv) node(c *jsonui.Control, game bool, clip *[4]float64) *uiIn
 	}
 	switch c.Type {
 	case "label":
+		if cv.labels != nil {
+			lb := cv.labels[c]
+			n.d["text"] = lb.text
+			// Java draws the label in the text size emit picks for it; the helper's lines (the
+			// game's wrapping) are kept when that text is as big as the game's, else emit wraps the
+			// text again in Java's text at the label's width.
+			size, fs := (&uiBuild{scale: cv.scale}).small(), jsonui.FontScale(c)
+			if f, ok := jsonui.TextProp(c, "font_scale_factor").(float64); ok && f > 0 && f != 1 {
+				switch eff := f * cv.scale; {
+				case eff < 0.85:
+					size = textSmall
+				case eff > 1.15:
+					size = textLarge
+				default:
+					size = textNormal
+				}
+			}
+			drawn := 1.0
+			switch size {
+			case textSmall:
+				drawn = smallText
+			case textLarge:
+				drawn = largeText
+			}
+			if math.Abs(fs*cv.textK-drawn) < 0.05 {
+				n.lines = lb.lines
+				n.lineStep = float64(sizedLineHeight(size)) + jsonui.LinePad(c)*cv.textK*fs
+			}
+			break
+		}
 		n.d["text"] = cv.s.LabelText(c)
 		if cv.s.Layout != nil {
 			runs, _, _, _ := cv.s.LabelLines(c)

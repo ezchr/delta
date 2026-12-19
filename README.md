@@ -67,7 +67,9 @@ in Beacon.
 
 1. Build it: `cd core && go build -trimpath -ldflags "-X main.version=<version>" -o delta-beacon ./cmd/beacon-plugin`.
 2. Make the folder `plugins/delta` next to `beacon.toml` and put in it `delta-beacon` and
-   [`plugin.toml`](core/cmd/beacon-plugin/plugin.toml).
+   [`plugin.toml`](core/cmd/beacon-plugin/plugin.toml), and for drawn screens the `delta-jsonui`
+   helper with its `jsonui-fonts/` ([jsonui-helper](jsonui-helper/README.md)); without it the Go
+   layout engine draws them.
 3. Add `[plugins.delta]` to `beacon.toml` (all keys optional):
 
    ```toml
@@ -183,7 +185,9 @@ Linux x86-64, Go 1.26+, Python 3: `VERSION=<version> ./build.sh` writes
 - [gophertunnel](https://github.com/Sandertv/gophertunnel) and parts of
   [Dragonfly](https://github.com/df-mc/dragonfly) (MIT): the Bedrock side.
 - [Geyser](https://github.com/GeyserMC/Geyser)'s mappings (MIT): sounds and particles.
-- See [THIRD_PARTY.md](docs/THIRD_PARTY.md).
+- [jsonui](https://github.com/theperlinproject/jsonui) by Perlin (MIT): the JSON UI layout of drawn
+  screens, through the `delta-jsonui` helper ([jsonui-helper](jsonui-helper/README.md)).
+- See [THIRD_PARTY.md](docs/THIRD_PARTY.md) and [NOTICE](NOTICE).
 
 ## License
 

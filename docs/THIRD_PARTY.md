@@ -23,6 +23,12 @@ Dragonfly is vendored under `core/third_party/dragonfly` and wired in with a `re
 The particle tables in `bedrockpack/particles/particles_gen.go` are made from the mappings of
 [Geyser](https://github.com/GeyserMC/Geyser) (MIT): the licence is next to them, `LICENSE-Geyser`.
 
+Drawn JSON UI screens are laid out by [jsonui](https://github.com/theperlinproject/jsonui) (MIT,
+Perlin) in the `delta-jsonui` helper (`jsonui-helper/`), a separate C++ program: Delta's Go binaries
+do not link it. CMake fetches jsonui at the commit pinned in `jsonui-helper/CMakeLists.txt`; its
+licence is `jsonui-helper/LICENSE-perlin-jsonui`. The Go engine it replaces stays in
+`bedrockpack/jsonui` and is used when the helper is missing or fails.
+
 ## Updating
 
 gophertunnel: point the `replace` at a newer commit of the fork (`go mod edit -replace
