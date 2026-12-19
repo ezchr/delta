@@ -92,7 +92,7 @@ func (b *builder) hudOverlayEngine() bool {
 	cs, keys := hudKeyed(s.Root)
 	own := map[*jsonui.Control]string{}
 	for i, c := range cs {
-		if !vanilla[keys[i]] && (c.Type == "image" || c.Type == "label") && !c.IsTemplate {
+		if !vanilla[keys[i]] && (c.Type == "image" || c.Type == "label") && !c.IsTemplate && !hudReadsScoreboard(c) {
 			own[c] = keys[i]
 		}
 	}
@@ -247,4 +247,21 @@ func (v *HudView) Overlay(g HudGlobals) map[string]HudVal {
 	}
 	v.ovCache[key] = out
 	return out
+}
+
+// hudReadsScoreboard reports whether a control or one it is in reads the scoreboard: the
+// sidebar's controls, which Java's sidebar shows (uidraw_side.go), not the overlay.
+func hudReadsScoreboard(c *jsonui.Control) bool {
+	for p := c; p != nil; p = p.Parent {
+		for _, l := range p.Bindings {
+			for _, b := range l {
+				for _, s := range []string{b.Name, b.Override, b.Coll, b.SrcProp, b.Target} {
+					if sideBinding.MatchString(s) || strings.Contains(s, "scoreboard") {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
 }
