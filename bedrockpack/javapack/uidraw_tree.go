@@ -157,11 +157,8 @@ func loadUILibOn(game *Source, packs []*Source) *uiLib {
 			}
 			lib.modifyInner(slash, isGame)
 		}
-		for _, n := range s.Files("textures/") {
+		for _, n := range uiPictureFiles(s) {
 			ext := path.Ext(n)
-			if ext != ".png" && ext != ".tga" && ext != ".json" {
-				continue
-			}
 			key := strings.TrimSuffix(n, ext)
 			t := lib.textures[key]
 			if t == nil {
@@ -1926,9 +1923,12 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 		}()
 	case "label":
 		func() {
-			t := b.labelText(n)
+			t := DropUnassigned(b.labelText(n))
 			if !visibleText(t) || !inClip(n.y, 8) {
 				return
+			}
+			if f, ok := b.val(n, "font_scale_factor").(float64); ok && f <= 0 {
+				return // a label at scale 0: Bedrock draws nothing (a button's name kept as data)
 			}
 			col := [3]float64{1, 1, 1}
 			if c, ok := b.val(n, "color").([]any); ok && len(c) >= 3 {
@@ -2124,4 +2124,31 @@ func (n *uiInst) vs() map[string]any {
 		n.vars = n.ctl.Scope()
 	}
 	return n.vars
+}
+
+// uiPictureFiles are a pack's files an image control may show: everything under textures/, and
+// the pictures anywhere else in the pack (with their .json next to them), as the client takes
+// any path in the pack ("pokedrock/ui/start_data").
+func uiPictureFiles(s *Source) []string {
+	var out []string
+	for _, n := range s.Files("") {
+		ext := path.Ext(n)
+		if ext != ".png" && ext != ".tga" && ext != ".json" {
+			continue
+		}
+		if !strings.HasPrefix(n, "textures/") {
+			if ext == ".json" {
+				k := strings.TrimSuffix(n, ext)
+				if _, ok := s.File(k + ".png"); !ok {
+					if _, ok := s.File(k + ".tga"); !ok {
+						continue
+					}
+				}
+			} else if n == "pack_icon.png" {
+				continue
+			}
+		}
+		out = append(out, n)
+	}
+	return out
 }

@@ -3,6 +3,7 @@ package javapack
 import (
 	"strings"
 	"sync"
+	"unicode"
 )
 
 // Text on drawn screens: measured with the Java client's own glyph widths (uidraw_font_gen.go),
@@ -239,4 +240,24 @@ func textRuns(s string, base uint32) []TextRun {
 	}
 	flush()
 	return out
+}
+
+// DropUnassigned removes the characters Unicode has not assigned (packs end texts with U+FB10
+// and the like as an invisible marker: Bedrock draws nothing for them, Java a box). Private use
+// characters stay: a pack's glyph sheets draw them.
+func DropUnassigned(s string) string {
+	keep := func(r rune) bool {
+		return r < 0x80 || unicode.Is(unicode.Co, r) || unicode.In(r, unicode.L, unicode.M, unicode.N, unicode.P, unicode.S, unicode.Z, unicode.Cc, unicode.Cf)
+	}
+	for _, r := range s {
+		if !keep(r) {
+			return strings.Map(func(r rune) rune {
+				if keep(r) {
+					return r
+				}
+				return -1
+			}, s)
+		}
+	}
+	return s
 }

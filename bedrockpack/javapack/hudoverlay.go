@@ -212,7 +212,7 @@ func (o *HudOverlay) Pieces(g HudGlobals, bar string) []HudPiece {
 				HudPiece{Text: HudSpace(-e.Advance), Font: HudSpaceFont})
 			continue
 		}
-		lines := strings.Split(strings.ReplaceAll(txt, "\r", ""), "\n")
+		lines := strings.Split(strings.ReplaceAll(DropUnassigned(txt), "\r", ""), "\n")
 		if len(lines) > e.Lines {
 			lines = lines[:e.Lines]
 		}
