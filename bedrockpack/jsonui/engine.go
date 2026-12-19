@@ -1,8 +1,8 @@
 package jsonui
 
 import (
-	"math"
 	"fmt"
+	"math"
 	"reflect"
 	"regexp"
 	"sort"
@@ -199,24 +199,26 @@ type Control struct {
 	EffVisible  bool
 	Layer       float64
 	Alpha       float64
-	Bindings    [3][]*Binding
-	ItemIndex   int
-	HasItem     bool
-	CollName    string
-	factory     *factory
-	IsTemplate  bool
-	IsGridItem  bool
-	grid        *grid
-	Registered  bool
-	Rect        [4]float64 // x, y, w, h in UI units
-	listeners   map[string][]listener
-	CreatedIn   int
-	flatScope   map[string]any
-	scope       *scope
-	NS          string
-	initVisible bool
-	FromFactory bool
-	GridPos     [2]int
+	// PriorityHidden: hidden by its use_priority stack panel for lack of room (layout only).
+	PriorityHidden bool
+	Bindings       [3][]*Binding
+	ItemIndex      int
+	HasItem        bool
+	CollName       string
+	factory        *factory
+	IsTemplate     bool
+	IsGridItem     bool
+	grid           *grid
+	Registered     bool
+	Rect           [4]float64 // x, y, w, h in UI units
+	listeners      map[string][]listener
+	CreatedIn      int
+	flatScope      map[string]any
+	scope          *scope
+	NS             string
+	initVisible    bool
+	FromFactory    bool
+	GridPos        [2]int
 	// Ref is the definition the control was built from ("ns.name"), "" for an inline one.
 	Ref string
 

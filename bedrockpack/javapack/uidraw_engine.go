@@ -425,7 +425,7 @@ func (cv *engineConv) node(c *jsonui.Control, game bool, clip *[4]float64) *uiIn
 	}
 	sc := cv.scale
 	n := &uiInst{name: c.Name, key: c.Path(), d: map[string]any{}, ctl: c, typ: c.Type, props: map[string]string{},
-		visible: c.Visible, x: c.Rect[0] * sc, y: c.Rect[1] * sc, w: c.Rect[2] * sc, h: c.Rect[3] * sc,
+		visible: c.Visible && !c.PriorityHidden, x: c.Rect[0] * sc, y: c.Rect[1] * sc, w: c.Rect[2] * sc, h: c.Rect[3] * sc,
 		layer: int(c.Layer), game: game, elem: -1, coll: itemOf(c), clip: clip}
 	for k, v := range c.Props {
 		n.d[k] = v
@@ -433,7 +433,7 @@ func (cv *engineConv) node(c *jsonui.Control, game bool, clip *[4]float64) *uiIn
 	for k, v := range c.Bag {
 		n.props[k] = jsonui.Text(v)
 	}
-	if !c.Visible {
+	if !n.visible {
 		return n
 	}
 	ref := cv.lib.norm(c.Ref)

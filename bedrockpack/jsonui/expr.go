@@ -22,6 +22,22 @@ type token struct {
 	kind string // num, str, name, word, op
 	s    string
 	f    float64
+	dec  bool // a float token (".5"); digit-prefixed numbers are whole
+}
+
+// decimal is a float value inside an expression. The game keeps ints and floats apart
+// (ExprToken): int op int stays an int (so / truncates), anything with a float is a float. Bag
+// values that are whole numbers count as ints, others as floats. Eval hands back float64.
+type decimal float64
+
+func isDec(v any) bool {
+	switch t := v.(type) {
+	case decimal:
+		return true
+	case float64:
+		return t != math.Trunc(t)
+	}
+	return false
 }
 
 func isWord(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) }
@@ -110,7 +126,7 @@ func wordToken(w string) token {
 			j++
 		}
 		f, _ := strconv.ParseFloat(w[:j], 64)
-		return token{kind: "num", f: f}
+		return token{kind: "num", f: f, dec: true}
 	}
 	return token{kind: "str", s: w}
 }
@@ -159,6 +175,8 @@ func Truthy(v any) bool {
 		return t
 	case float64:
 		return t != 0
+	case decimal:
+		return t != 0
 	case int:
 		return t != 0
 	case []any:
@@ -181,6 +199,8 @@ func Num(v any) float64 {
 		return 0
 	case float64:
 		return t
+	case decimal:
+		return float64(t)
 	case int:
 		return float64(t)
 	case string:
@@ -212,6 +232,8 @@ func Text(v any) string {
 		return strconv.FormatFloat(t, 'g', -1, 64)
 	case int:
 		return strconv.Itoa(t)
+	case decimal:
+		return Text(float64(t))
 	case string:
 		return t
 	}
@@ -256,6 +278,9 @@ func (p *parser) atom() any {
 	case t.kind == "word" && (t.s == "true" || t.s == "false"):
 		return t.s == "true"
 	case t.kind == "num":
+		if t.dec {
+			return decimal(t.f)
+		}
 		return t.f
 	case t.kind == "str":
 		return t.s
@@ -265,7 +290,11 @@ func (p *parser) atom() any {
 		}
 		return nil
 	case t.kind == "op" && t.s == "-":
-		return -Num(p.atom())
+		v := p.atom()
+		if isDec(v) {
+			return decimal(-Num(v))
+		}
+		return -Num(v)
 	case t.kind == "op" && t.s == "+":
 		return p.atom()
 	case t.kind == "op":
@@ -329,7 +358,7 @@ func apply(op string, a, b any, look Lookup) any {
 		if as || bs {
 			return reread(Text(a)+Text(b), look)
 		}
-		return Num(a) + Num(b)
+		return numOut(Num(a)+Num(b), a, b)
 	case "-":
 		if as && bs {
 			if b.(string) == "" {
@@ -340,7 +369,7 @@ func apply(op string, a, b any, look Lookup) any {
 		if as || bs {
 			return a // string - number is the string, number - string the number
 		}
-		return Num(a) - Num(b)
+		return numOut(Num(a)-Num(b), a, b)
 	case "*":
 		if as {
 			if m := reFmt.FindStringSubmatch(a.(string)); m != nil {
@@ -359,18 +388,26 @@ func apply(op string, a, b any, look Lookup) any {
 		if bs {
 			return a
 		}
-		return Num(a) * Num(b)
+		return numOut(Num(a)*Num(b), a, b)
 	case "/":
 		d := Num(b)
 		if d == 0 {
-			return Num(a)
+			return a
 		}
-		if x := Num(a); x == math.Trunc(x) && d == math.Trunc(d) {
-			return math.Trunc(x / d) // whole numbers divide as ints (truncating)
+		if !isDec(a) && !isDec(b) {
+			return math.Trunc(Num(a) / d) // int / int truncates
 		}
-		return Num(a) / d
+		return decimal(Num(a) / d)
 	}
 	return nil
+}
+
+// numOut is a numeric result: a float when either side was one.
+func numOut(v float64, a, b any) any {
+	if isDec(a) || isDec(b) {
+		return decimal(v)
+	}
+	return v
 }
 
 func validTail(s string) bool { return strings.ToValidUTF8(s, "\x00") == s }
@@ -378,7 +415,18 @@ func validTail(s string) bool { return strings.ToValidUTF8(s, "\x00") == s }
 // Eval evaluates an expression.
 func Eval(src string, look Lookup) any {
 	p := &parser{t: tokens(src), look: look}
-	return p.expr(0)
+	v := p.expr(0)
+	for p.i < len(p.t) && p.t[p.i].kind == "op" && p.t[p.i].s == ")" {
+		p.i++ // a stray ")" is not reported
+	}
+	if p.i < len(p.t) {
+		// UiExpression::evaluate: not exactly one value left -> "Invalid expression", null.
+		return nil
+	}
+	if d, ok := v.(decimal); ok {
+		return float64(d)
+	}
+	return v
 }
 
 // NamesIn lists the #properties an expression reads.

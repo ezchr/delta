@@ -100,3 +100,32 @@ func TestSizeDanglingNumber(t *testing.T) {
 		t.Fatalf("terms %v", ts)
 	}
 }
+
+func TestOffsetPercentXIsOwnSize(t *testing.T) {
+	l := &Layout{}
+	parent := &Control{Props: map[string]any{}, size: [2]float64{200, 100}, sizeOK: [2]bool{true, true}, Visible: true}
+	k := &Control{Parent: parent, Visible: true, Props: map[string]any{"offset": []any{"50%x", "10% + 2px"}},
+		size: [2]float64{40, 20}, sizeOK: [2]bool{true, true}}
+	parent.Children = []*Control{k}
+	if v := l.off(k, 0, parent); v != 20 {
+		t.Fatalf("50%%x of own width 40 = 20, got %v", v)
+	}
+	if v := l.off(k, 1, parent); v != 12 {
+		t.Fatalf("10%% of parent height + 2 = 12, got %v", v)
+	}
+}
+
+func TestUsePriorityStackHidesWhatDoesNotFit(t *testing.T) {
+	c := &Control{Type: "stack_panel", Props: map[string]any{"use_priority": true}, Bag: map[string]any{}, size: [2]float64{0, 50}}
+	a := &Control{Name: "a", Props: map[string]any{"priority": 0.0}, size: [2]float64{0, 30}, Visible: true}
+	b := &Control{Name: "b", Props: map[string]any{"priority": 2.0}, size: [2]float64{0, 30}, Visible: true}
+	d := &Control{Name: "d", Props: map[string]any{"priority": 1.0}, size: [2]float64{0, 15}, Visible: true}
+	got := priorityFit(c, []*Control{a, b, d}, 1)
+	if len(got) != 2 || got[0] != a || got[1] != d || !b.PriorityHidden || c.Bag["b_invisible"] != true {
+		t.Fatalf("kept %v", got)
+	}
+	c.size[1] = 100
+	if got := priorityFit(c, []*Control{a, b, d}, 1); len(got) != 3 || b.PriorityHidden {
+		t.Fatal("everything fits: nothing hidden")
+	}
+}

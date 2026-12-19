@@ -37,3 +37,25 @@ func TestExprGameRules(t *testing.T) {
 		}
 	}
 }
+
+func TestExprIntsAndFloats(t *testing.T) {
+	bag := map[string]any{"#h": 1.5, "#w": 7.0}
+	look := func(k string) any { return bag[k] }
+	cases := []struct {
+		src  string
+		want any
+	}{
+		{"7 / 2", 3.0},          // int / int truncates
+		{".5 * 4 / 8", 0.25},    // a float stays a float through the chain
+		{"#w / 2", 3.0},         // a whole bag number is an int
+		{"#h * 2 / 4", 0.75},    // a decimal bag number is a float
+		{"1 2", nil},            // two values left: invalid, null
+		{"(1 + 2))", 3.0},       // a stray ) is not reported
+		{"-.5 * 2", -1.0},       //
+	}
+	for _, c := range cases {
+		if got := Eval(c.src, look); got != c.want {
+			t.Errorf("%s = %#v, want %#v", c.src, got, c.want)
+		}
+	}
+}

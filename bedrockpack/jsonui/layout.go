@@ -3,6 +3,7 @@ package jsonui
 import (
 	"math"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -639,10 +640,14 @@ func (l *Layout) place(c *Control, x, y float64) {
 	c.Rect = [4]float64{x, y, c.size[0], c.size[1]}
 	sa := stackAxis(c)
 	cursor := 0.0
-	for _, k := range liveChildren(c) {
+	kids := liveChildren(c)
+	if sa >= 0 && Truthy(c.Props["use_priority"]) {
+		kids = priorityFit(c, kids, sa)
+	}
+	for _, k := range kids {
 		kw, kh := k.size[0], k.size[1]
 		af, at := Anchor(k.PropStr("anchor_from")), Anchor(k.PropStr("anchor_to"))
-		ox, oy := l.off(k.Props["offset"], 0, c), l.off(k.Props["offset"], 1, c)
+		ox, oy := l.off(k, 0, c), l.off(k, 1, c)
 		px := x + af[0]*c.Rect[2] - at[0]*kw + ox
 		py := y + af[1]*c.Rect[3] - at[1]*kh + oy
 		if c.grid != nil && k.IsGridItem {
@@ -678,13 +683,56 @@ func (l *Layout) place(c *Control, x, y float64) {
 	}
 }
 
+// priorityFit is a use_priority stack panel's overflow rule (LayoutRuleTerm::compute, the
+// stack term): when the visible children's sizes along the axis add up to more than the panel's
+// own size, the children are walked by their layout priority, lowest first (a stable sort), and
+// one with a priority above 0 that does not fit in what is left is hidden, its parent's bag
+// getting "<name>_invisible" = true; children at priority 0 or below always stay. The rest keep
+// their order.
+func priorityFit(c *Control, kids []*Control, ax int) []*Control {
+	own := c.size[ax]
+	sum := 0.0
+	for _, k := range kids {
+		k.PriorityHidden = false
+		sum += k.size[ax]
+	}
+	for _, k := range kids {
+		delete(c.Bag, k.Name+"_invisible")
+	}
+	if own <= 0 || sum <= own {
+		return kids
+	}
+	order := append([]*Control{}, kids...)
+	sort.SliceStable(order, func(i, j int) bool { return Num(order[i].Props["priority"]) < Num(order[j].Props["priority"]) })
+	left := own
+	for _, k := range order {
+		if Num(k.Props["priority"]) > 0 && k.size[ax] > left {
+			k.PriorityHidden = true
+			c.Bag[k.Name+"_invisible"] = true
+			continue
+		}
+		left -= k.size[ax]
+	}
+	out := kids[:0:0]
+	for _, k := range kids {
+		if !k.PriorityHidden {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // Move shifts a control and everything below it.
 func Move(c *Control, dx, dy float64) {
 	c.Walk(func(n *Control) { n.Rect[0] += dx; n.Rect[1] += dy })
 }
 
-func (l *Layout) off(o any, ax int, parent *Control) float64 {
-	ol, ok := o.([]any)
+// off is a control's offset on one axis. LayoutRule::addAxisOffsetTerms builds offsets with the
+// same terms as sizes (setRelativeLayoutRule passes the control and its parent alike for both):
+// % is of the parent's size on that axis, %x / %y of the control's own width / height, %c / %cm
+// of its children, %sm of its largest sibling.
+func (l *Layout) off(k *Control, ax int, parent *Control) float64 {
+	ol, ok := k.Props["offset"].([]any)
 	if !ok || len(ol) != 2 {
 		return 0
 	}
@@ -695,10 +743,9 @@ func (l *Layout) off(o any, ax int, parent *Control) float64 {
 			t += tm.v
 		case kPct:
 			t += tm.v * parent.size[ax]
-		case kPctX:
-			t += tm.v * parent.size[0]
-		case kPctY:
-			t += tm.v * parent.size[1]
+		case kPctX, kPctY, kPctC, kPctCM, kPctSM:
+			v, _ := l.evalTerms(k, ax, []term{tm}, true)
+			t += v
 		}
 	}
 	return t
