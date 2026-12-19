@@ -49,3 +49,14 @@ func TestPictureStackOrder(t *testing.T) {
 		t.Fatal("inside one pack .tga comes before .png")
 	}
 }
+
+func TestNearestPictureKeepsShape(t *testing.T) {
+	pi := &plainInfo{sizes: map[[2]int][]bandPiece{
+		{482, 72}: {{g: glyphRef{r: 'a', advance: 482}}},
+		{230, 67}: {{g: glyphRef{r: 'b', advance: 230}}},
+	}}
+	es := plainEmits(pi, DrawImage{Tex: "t", X: 0, Y: 0, W: 247, H: 72}, 0, true)
+	if len(es) == 0 || es[0].text != "b" {
+		t.Fatal("a fitted 247x72 picture must take the 230x67 one of its shape, not the 482x72 rect one")
+	}
+}

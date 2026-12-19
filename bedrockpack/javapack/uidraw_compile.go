@@ -1,6 +1,7 @@
 package javapack
 
 import (
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -247,10 +248,18 @@ func plainEmits(pi *plainInfo, im DrawImage, order int, fine bool) []*uiEmit {
 	gs, ok := pi.sizes[[2]int{im.W, im.H}]
 	w, h := im.W, im.H
 	if !ok {
-		// The nearest size there is, centred.
+		// The nearest size there is, centred; one of the same shape first (a keep_ratio
+		// picture made at its control's whole rect must not stand in for its fitted size: it
+		// would draw stretched over the rect).
 		bd := 1 << 30
 		for sz, g := range pi.sizes {
 			d := abs(sz[0]-im.W) + 2*abs(sz[1]-im.H)
+			if im.H > 0 && sz[1] > 0 {
+				a, b := float64(sz[0])/float64(sz[1]), float64(im.W)/float64(im.H)
+				if math.Abs(a-b) > 0.1*b {
+					d += 1 << 20
+				}
+			}
 			if d < bd {
 				gs, w, h, bd = g, sz[0], sz[1], d
 			}
