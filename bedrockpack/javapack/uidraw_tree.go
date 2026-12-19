@@ -63,6 +63,7 @@ type uiLib struct {
 type uiTexture struct {
 	data   []byte
 	tga    bool
+	rank   int    // picRank+1 of the file data came from (0: none yet); a lower rank replaces it
 	nine   [4]int // left, top, right, bottom; all 0 when not nine-sliced
 	isNine bool
 	game   bool   // from the game's own pack: made only when a screen is seen to draw it
@@ -168,11 +169,11 @@ func loadUILibOn(game *Source, packs []*Source) *uiLib {
 			t.game = isGame
 			f, _ := s.File(n)
 			switch ext {
-			case ".png":
-				t.data, t.tga = f, false
-			case ".tga":
-				if t.data == nil || t.tga {
-					t.data, t.tga = f, true
+			case ".png", ".tga", ".jpg", ".jpeg":
+				// One picture per path, by extension precedence (picExts); a later pack in the
+				// stack replaces an earlier one's file of the same or a lower precedence.
+				if r := picRank(ext) + 1; t.data == nil || r <= t.rank {
+					t.data, t.tga, t.rank = f, ext == ".tga", r
 				}
 			case ".json":
 				var meta struct {
@@ -1471,7 +1472,7 @@ func dimS(v any, pct float64, kids func() float64, def float64, sc float64) (flo
 		if s == "default" || s == "" {
 			return def, true
 		}
-		total, sign := 0.0, 1.0
+		total, sign, terms := 0.0, 1.0, 0
 		for _, tok := range strings.Fields(dimSpacer.Replace(s)) {
 			switch tok {
 			case "+":
@@ -1493,10 +1494,13 @@ func dimS(v any, pct float64, kids func() float64, def float64, sc float64) (flo
 				x, _ = strconv.ParseFloat(strings.TrimSuffix(tok, "px"), 64)
 				x *= sc
 			default:
-				x, _ = strconv.ParseFloat(tok, 64)
-				x *= sc
+				continue // a dangling number (no % or px) adds no term (ui::parseLayoutAxis)
 			}
 			total += sign * x
+			terms++
+		}
+		if terms == 0 {
+			return def, true // no term: as "default"
 		}
 		return total, true
 	}
@@ -1848,6 +1852,10 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 	if !n.visible {
 		return
 	}
+	if n.ctl != nil && jsonui.EffAlpha(n.ctl) <= 0 {
+		// Bedrock draws a control at alpha 0 (and everything under it) fully transparent.
+		return
+	}
 	if n.modal {
 		start := len(out.Texts)
 		defer func() { b.modalTexts = [2]int{start, len(out.Texts)} }()
@@ -1879,7 +1887,7 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 			if t, ok := n.props["#texture"]; ok && (tex == "" || strings.HasPrefix(tex, "#")) {
 				tex = t
 			}
-			tex = strings.ToLower(strings.TrimSuffix(strings.TrimSuffix(tex, ".png"), ".tga"))
+			tex = strings.ToLower(trimPicExt(tex))
 			if tex == "" || tex == "loading" || n.w < 1 || n.h < 1 {
 				return
 			}
@@ -1917,7 +1925,11 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 					return
 				}
 			}
-			out.Images = append(out.Images, DrawImage{Tex: tex, X: round(n.x), Y: round(y), W: round(n.w), H: round(h), Tint: tint})
+			x, w := n.x, n.w
+			if t := b.lib.textures[tex]; t != nil && !t.isNine && y == n.y && h == n.h {
+				x, y, w, h = keepRatio(b, n, tex, x, y, w, h)
+			}
+			out.Images = append(out.Images, DrawImage{Tex: tex, X: round(x), Y: round(y), W: round(w), H: round(h), Tint: tint})
 			*acc = append(*acc, uiDraw{layer, len(*acc), len(out.Images) - 1})
 			return
 		}()
@@ -2133,16 +2145,21 @@ func uiPictureFiles(s *Source) []string {
 	var out []string
 	for _, n := range s.Files("") {
 		ext := path.Ext(n)
-		if ext != ".png" && ext != ".tga" && ext != ".json" {
+		if picRank(ext) < 0 && ext != ".json" {
 			continue
 		}
 		if !strings.HasPrefix(n, "textures/") {
 			if ext == ".json" {
 				k := strings.TrimSuffix(n, ext)
-				if _, ok := s.File(k + ".png"); !ok {
-					if _, ok := s.File(k + ".tga"); !ok {
-						continue
+				found := false
+				for _, e := range picExts {
+					if _, ok := s.File(k + e); ok {
+						found = true
+						break
 					}
+				}
+				if !found {
+					continue
 				}
 			} else if n == "pack_icon.png" {
 				continue
@@ -2151,4 +2168,38 @@ func uiPictureFiles(s *Source) []string {
 		out = append(out, n)
 	}
 	return out
+}
+
+// keepRatio is where a picture without nine-slice is drawn in its rect. keep_ratio is on by
+// default (_populateSpriteComponent): SpriteComponent::_drawKeepRatio scales the picture's
+// uv_size (the whole picture when none is given) by the smaller of the two axis ratios and
+// centres it, unless both ratios already match. fill: true (SpriteComponent::_drawFilled) covers
+// the rect and cuts the overhang from the picture, and a tiled picture repeats: both keep the rect.
+func keepRatio(b *uiBuild, n *uiInst, tex string, x, y, w, h float64) (float64, float64, float64, float64) {
+	if v, ok := b.val(n, "keep_ratio").(bool); ok && !v {
+		return x, y, w, h
+	}
+	if f, _ := b.val(n, "fill").(bool); f {
+		return x, y, w, h
+	}
+	if t := b.val(n, "tiled"); t != nil && t != false {
+		return x, y, w, h
+	}
+	var tw, th float64
+	if uv, ok := b.val(n, "uv_size").([]any); ok && len(uv) == 2 {
+		tw, _ = uv[0].(float64)
+		th, _ = uv[1].(float64)
+	} else if iw, ih, ok := (engineTextures{b.lib}).Size(tex); ok {
+		tw, th = float64(iw), float64(ih)
+	}
+	if tw <= 0 || th <= 0 || w <= 0 || h <= 0 {
+		return x, y, w, h
+	}
+	sx, sy := w/tw, h/th
+	if math.Abs(sx-sy) <= 1.1920929e-07 {
+		return x, y, w, h
+	}
+	s := math.Min(sx, sy)
+	dw, dh := s*tw, s*th
+	return x + (w-dw)*0.5, y + (h-dh)*0.5, dw, dh
 }

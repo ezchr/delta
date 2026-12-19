@@ -46,7 +46,7 @@ func (p mapPack) File(name string) ([]byte, bool) { b, ok := p[strings.ToLower(n
 type engineTextures struct{ lib *uiLib }
 
 func (t engineTextures) Size(path string) (int, int, bool) {
-	tex := t.lib.textures[strings.ToLower(strings.TrimSuffix(strings.TrimSuffix(path, ".png"), ".tga"))]
+	tex := t.lib.textures[strings.ToLower(trimPicExt(path))]
 	if tex == nil {
 		return 0, 0, false
 	}
@@ -457,9 +457,17 @@ func (cv *engineConv) node(c *jsonui.Control, game bool, clip *[4]float64) *uiIn
 		cv.miss("control type " + c.Type)
 		return n
 	}
+	if col := jsonui.ColorValue(c); col != nil && (c.Type == "label" || c.Type == "image") {
+		n.d["color"] = col // a bound #color or a color naming a property, as the client applies it
+	}
 	switch c.Type {
 	case "label":
 		n.d["text"] = cv.s.LabelText(c)
+		for _, k := range []string{"font_type", "font_scale_factor", "text_alignment"} {
+			if v := jsonui.TextProp(c, k); v != nil {
+				n.d[k] = v
+			}
+		}
 	case "image":
 		n.d["texture"] = jsonui.TexturePath(c)
 	case "custom":
@@ -487,8 +495,14 @@ func (cv *engineConv) node(c *jsonui.Control, game bool, clip *[4]float64) *uiIn
 	skip := map[string]bool{}
 	if c.Type == "button" || c.Type == "slider_box" || c.Type == "slider" || c.Type == "tooltip_trigger" {
 		def, _ := c.Props["default_control"].(string)
-		for _, k := range []string{"hover_control", "pressed_control", "locked_control", "indent_control"} {
-			if s, ok := c.Props[k].(string); ok && s != "" && s != def {
+		show := def
+		// ButtonComponent::_updateControlVisibility: a disabled button shows its locked control
+		// when it has one (the default otherwise); an enabled one its default here.
+		if lk, _ := c.Props["locked_control"].(string); lk != "" && c.Type == "button" && !jsonui.Enabled(c) && findKid(c, lk) {
+			show = lk
+		}
+		for _, k := range []string{"default_control", "hover_control", "pressed_control", "locked_control", "indent_control"} {
+			if s, ok := c.Props[k].(string); ok && s != "" && s != show {
 				skip[s] = true
 			}
 		}
@@ -746,13 +760,23 @@ func (cv *engineConv) modalTexts(out *DrawList) [2]int {
 func ownPictures(lib *uiLib, d *DrawData, out *DrawList) bool {
 	buttons := map[string]bool{}
 	for _, b := range d.Buttons {
-		buttons[strings.ToLower(strings.TrimSuffix(strings.TrimSuffix(b.Image, ".png"), ".tga"))] = true
+		buttons[strings.ToLower(trimPicExt(b.Image))] = true
 	}
 	for _, im := range out.Images {
 		if im.W <= 0 || im.H <= 0 || buttons[im.Tex] {
 			continue
 		}
 		if t := lib.textures[im.Tex]; t != nil && !t.game {
+			return true
+		}
+	}
+	return false
+}
+
+// findKid reports whether a control has a direct child of that name.
+func findKid(c *jsonui.Control, name string) bool {
+	for _, k := range c.Children {
+		if k.Name == name {
 			return true
 		}
 	}

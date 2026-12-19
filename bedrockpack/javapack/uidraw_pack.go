@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
+	_ "image/jpeg" // .jpg/.jpeg textures (picExts)
 	"image/png"
 	"math"
 	"os"
@@ -494,7 +495,7 @@ func (t *uiTexture) decode() *image.NRGBA {
 	if t.tga {
 		img, err = decodeTGA(t.data)
 	} else {
-		img, err = png.Decode(bytes.NewReader(t.data))
+		img, _, err = image.Decode(bytes.NewReader(t.data))
 	}
 	if err != nil || img.Bounds().Dx() > 2048 || img.Bounds().Dy() > 2048 {
 		return nil
