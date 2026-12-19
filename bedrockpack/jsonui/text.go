@@ -493,3 +493,50 @@ func asciiOnly(s string) bool {
 }
 
 var _ = asciiOnly
+
+// LabelLineStep is how far apart a label's lines are, in UI units: (line height + line_padding)
+// times its font scale, as the layout measures the label.
+func (s *Screen) LabelLineStep(c *Control) float64 {
+	return (s.Layout.Fonts.lineH() + LinePad(c)) * FontScale(c)
+}
+
+// LineString writes one wrapped line back as text with § codes, so a drawer that reads § codes
+// draws the runs as the engine formatted them: each change of colour or format starts a code
+// (§r and the formats again when one is switched off), the label's own colour being no code.
+func LineString(runs []Run, base [3]uint8) string {
+	rev := map[[3]uint8]rune{}
+	for k, v := range Colors {
+		if old, ok := rev[v]; !ok || k < old {
+			rev[v] = k
+		}
+	}
+	var b strings.Builder
+	col, bold, ital, obf := base, false, false, false
+	for _, r := range runs {
+		if (bold && !r.Bold) || (ital && !r.Italic) || (obf && !r.Obf) || (r.Color != col && r.Color == base) {
+			b.WriteString("§r")
+			col, bold, ital, obf = base, false, false, false
+		}
+		if r.Color != col {
+			if k, ok := rev[r.Color]; ok {
+				b.WriteRune('§')
+				b.WriteRune(k)
+			}
+			col = r.Color
+		}
+		if r.Bold && !bold {
+			b.WriteString("§l")
+			bold = true
+		}
+		if r.Italic && !ital {
+			b.WriteString("§o")
+			ital = true
+		}
+		if r.Obf && !obf {
+			b.WriteString("§k")
+			obf = true
+		}
+		b.WriteRune(r.R)
+	}
+	return b.String()
+}

@@ -492,6 +492,8 @@ type uiInst struct {
 	d        map[string]any
 	vars     map[string]any // vs(): made from ctl's scope when first needed
 	ctl      *jsonui.Control
+	lines    []string // a label's lines as the engine wrapped them (§ codes kept); nil: wrap here
+	lineStep float64  // and how far apart they are, in drawn pixels
 	typ      string
 	props    map[string]string
 	coll     int
@@ -1973,7 +1975,15 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 			}
 			lines := wrapText(t, n.w, size)
 			lh := float64(sizedLineHeight(size))
-			if n.h > 0 {
+			if n.lines != nil {
+				// One text path: the engine's lines (words, hyphens, ellipsis, max lines and
+				// § formats as the layout measured them) at the engine's line step.
+				lh = n.lineStep
+				lines = lines[:0:0]
+				for _, l := range n.lines {
+					lines = append(lines, DropUnassigned(l))
+				}
+			} else if n.h > 0 {
 				if most := int((n.h + 1) / lh); most >= 1 && len(lines) > most {
 					lines = lines[:most]
 				}

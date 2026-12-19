@@ -129,3 +129,19 @@ func TestUsePriorityStackHidesWhatDoesNotFit(t *testing.T) {
 		t.Fatal("everything fits: nothing hidden")
 	}
 }
+
+func TestLineStringRoundTrip(t *testing.T) {
+	base := [3]uint8{255, 255, 255}
+	for _, s := range []string{"plain", "§cred §lbold§r back", "§o§eit"} {
+		r := Runs(s, base)
+		back := Runs(LineString(r, base), base)
+		if len(back) != len(r) {
+			t.Fatalf("%q: %d runs, want %d", s, len(back), len(r))
+		}
+		for i := range r {
+			if r[i] != back[i] {
+				t.Fatalf("%q: run %d %v != %v", s, i, back[i], r[i])
+			}
+		}
+	}
+}

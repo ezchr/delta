@@ -463,6 +463,15 @@ func (cv *engineConv) node(c *jsonui.Control, game bool, clip *[4]float64) *uiIn
 	switch c.Type {
 	case "label":
 		n.d["text"] = cv.s.LabelText(c)
+		if cv.s.Layout != nil {
+			runs, _, _, _ := cv.s.LabelLines(c)
+			base := jsonui.LabelColor(c)
+			n.lines = make([]string, 0, len(runs))
+			for _, r := range runs {
+				n.lines = append(n.lines, jsonui.LineString(r, base))
+			}
+			n.lineStep = cv.s.LabelLineStep(c) * sc
+		}
 		for _, k := range []string{"font_type", "font_scale_factor", "text_alignment"} {
 			if v := jsonui.TextProp(c, k); v != nil {
 				n.d[k] = v
