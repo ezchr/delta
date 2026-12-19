@@ -71,6 +71,16 @@ func option(key, def string) string {
 	return def
 }
 
+// optionOn: key is set to something other than an off word ("", 0, false, off, no), so
+// debug_packets = "false" leaves the trace off.
+func optionOn(key string) bool {
+	switch strings.ToLower(strings.TrimSpace(option(key, ""))) {
+	case "", "0", "false", "off", "no":
+		return false
+	}
+	return true
+}
+
 // running is what Run started, for Stop.
 var running struct {
 	mu      sync.Mutex
@@ -94,7 +104,7 @@ func Run(c Config, l *jserver.Listener) {
 	resetPackConfig()
 	prewarmPacks()
 	debugChunks = option("debug_chunks", "") == "1"
-	debugPackets = option("debug_packets", "") != ""
+	debugPackets = optionOn("debug_packets")
 	debugAnim = option("debug_anim", "") != ""
 	animOff = option("animations", "on") == "off"
 	hurtFlashTicks = hurtTicks

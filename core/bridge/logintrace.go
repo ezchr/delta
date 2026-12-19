@@ -13,18 +13,27 @@ import (
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
 
-// loginTraceOn: debug_packets, or a file named debug_login in the plugin's data folder (so a
-// plugin restart can turn it on without changing Beacon's settings).
+// loginTraceOn: debug_packets, or a file named debug_login in the plugin's data folder (so it
+// turns on without changing Beacon's settings). The file counts only while it is fresh
+// (debugLoginFor since it was last touched): a file left behind after a debugging session once
+// traced every packet of every player into Beacon's log for a day. Touch it again to keep going.
 func loginTraceOn() bool {
 	if debugPackets {
 		return true
 	}
-	d := os.Getenv("BEACON_PLUGIN_DATA")
-	if d == "" {
+	return debugLoginFresh(os.Getenv("BEACON_PLUGIN_DATA"), time.Now())
+}
+
+// debugLoginFor is how long a touched debug_login file keeps the trace on.
+const debugLoginFor = 2 * time.Hour
+
+// debugLoginFresh: dir holds a debug_login file touched within debugLoginFor of now.
+func debugLoginFresh(dir string, now time.Time) bool {
+	if dir == "" {
 		return false
 	}
-	_, err := os.Stat(filepath.Join(d, "debug_login"))
-	return err == nil
+	st, err := os.Stat(filepath.Join(dir, "debug_login"))
+	return err == nil && now.Sub(st.ModTime()) < debugLoginFor
 }
 
 // traceOn is loginTraceOn looked up at most every 5 seconds (a stat), so the file can be added
