@@ -28,6 +28,12 @@ func isWord(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsD
 
 var exprTokCache = map[string][]token{}
 
+// tokens splits an expression as UIEval::evalExpression does: ( and ) group, the one-character
+// operators * + - / < = > stand alone, '...' and "..." are strings, and every other run of
+// characters up to a space, $, a bracket or an operator is one word, classified by
+// ExprToken::createStringToken: and/or/not are operators, a leading # makes a property, a digit
+// prefix is a whole number ("64x" reads 64, "0.5" reads 0), ".5" is a float, true/false a bool,
+// anything else a plain string. $name|default stays a name for the caller's scope.
 func tokens(src string) []token {
 	if t, ok := exprTokCache[src]; ok {
 		return t
@@ -35,76 +41,43 @@ func tokens(src string) []token {
 	var out []token
 	rs := []rune(src)
 	n := len(rs)
+	end := func(r rune) bool {
+		return unicode.IsSpace(r) || r == '$' || r == '(' || r == ')' || strings.ContainsRune("*+-/<=>", r)
+	}
 	pos := 0
 	for pos < n {
-		for pos < n && unicode.IsSpace(rs[pos]) {
+		c := rs[pos]
+		if unicode.IsSpace(c) {
 			pos++
-		}
-		if pos >= n {
-			break
-		}
-		matched := false
-		for _, w := range []string{"not", "and", "or", "true", "false"} {
-			wl := len(w)
-			if pos+wl <= n && string(rs[pos:pos+wl]) == w && (pos+wl == n || !isWord(rs[pos+wl])) {
-				out = append(out, token{kind: "word", s: w})
-				pos += wl
-				matched = true
-				break
-			}
-		}
-		if matched {
 			continue
 		}
-		c := rs[pos]
 		switch {
-		case c >= '0' && c <= '9' || (c == '.' && pos+1 < n && rs[pos+1] >= '0' && rs[pos+1] <= '9'):
-			j := pos
-			if c == '.' {
-				j++
-				for j < n && rs[j] >= '0' && rs[j] <= '9' {
-					j++
-				}
-				f, _ := strconv.ParseFloat(string(rs[pos:j]), 64)
-				out = append(out, token{kind: "num", f: f})
-			} else {
-				for j < n && rs[j] >= '0' && rs[j] <= '9' {
-					j++
-				}
-				f, _ := strconv.ParseFloat(string(rs[pos:j]), 64)
-				if j < n && rs[j] == '.' {
-					j++
-					for j < n && rs[j] >= '0' && rs[j] <= '9' {
-						j++
-					}
-				}
-				out = append(out, token{kind: "num", f: f})
-			}
-			pos = j
-		case c == '\'' && strings.ContainsRune(string(rs[pos+1:]), '\''):
+		case c == '(' || c == ')' || strings.ContainsRune("*+-/<=>", c):
+			out = append(out, token{kind: "op", s: string(c)})
+			pos++
+		case c == '\'' || c == '"':
 			j := pos + 1
-			for rs[j] != '\'' {
+			for j < n && rs[j] != c {
 				j++
 			}
+			// An unterminated string logs "Unterminated string in expression" in the game; the
+			// rest of the expression is read as the string here.
 			out = append(out, token{kind: "str", s: string(rs[pos+1 : j])})
 			pos = j + 1
-		case (c == '#' || c == '$') && pos+1 < n && (isWord(rs[pos+1]) || (c == '#' && rs[pos+1] == '.') || (c == '$' && rs[pos+1] == '|')):
+		case c == '$':
 			j := pos + 1
-			for j < n && (isWord(rs[j]) || (c == '#' && rs[j] == '.') || (c == '$' && rs[j] == '|')) {
+			for j < n && !end(rs[j]) {
 				j++
 			}
 			out = append(out, token{kind: "name", s: string(rs[pos:j])})
 			pos = j
-		case !strings.ContainsRune("()*+/<=>'#$%-", c) && !unicode.IsSpace(c):
-			j := pos + 1
-			for j < n && !unicode.IsSpace(rs[j]) && !strings.ContainsRune("()*+/<=>'-", rs[j]) {
+		default:
+			j := pos
+			for j < n && !end(rs[j]) {
 				j++
 			}
-			out = append(out, token{kind: "str", s: string(rs[pos:j])})
+			out = append(out, wordToken(string(rs[pos:j])))
 			pos = j
-		default:
-			out = append(out, token{kind: "op", s: string(c)})
-			pos++
 		}
 	}
 	if len(exprTokCache) > 20000 {
@@ -112,6 +85,34 @@ func tokens(src string) []token {
 	}
 	exprTokCache[src] = out
 	return out
+}
+
+// wordToken classifies an unquoted word (ExprToken::createStringToken).
+func wordToken(w string) token {
+	switch w {
+	case "and", "or", "not", "true", "false":
+		return token{kind: "word", s: w}
+	}
+	if strings.HasPrefix(w, "#") && len(w) > 1 {
+		return token{kind: "name", s: w}
+	}
+	if w[0] >= '0' && w[0] <= '9' {
+		j := 0
+		for j < len(w) && w[j] >= '0' && w[j] <= '9' {
+			j++
+		}
+		f, _ := strconv.ParseFloat(w[:j], 64)
+		return token{kind: "num", f: f}
+	}
+	if w[0] == '.' && len(w) > 1 && w[1] >= '0' && w[1] <= '9' {
+		j := 1
+		for j < len(w) && (w[j] >= '0' && w[j] <= '9') {
+			j++
+		}
+		f, _ := strconv.ParseFloat(w[:j], 64)
+		return token{kind: "num", f: f}
+	}
+	return token{kind: "str", s: w}
 }
 
 var (
@@ -265,6 +266,8 @@ func (p *parser) atom() any {
 		return nil
 	case t.kind == "op" && t.s == "-":
 		return -Num(p.atom())
+	case t.kind == "op" && t.s == "+":
+		return p.atom()
 	case t.kind == "op":
 		return 0.0 // an invalid expression gives 0
 	}
@@ -297,16 +300,30 @@ func apply(op string, a, b any, look Lookup) any {
 	case "or":
 		return Truthy(a) || Truthy(b)
 	case "=":
-		if as || bs {
-			if (as && bs) || a == nil || b == nil {
-				return Text(a) == Text(b)
-			}
-			return false
+		// UiExpression reducer: strings compare as bytes, a bool compares as bool, else as
+		// numbers; a string against a number is equal only when both are falsy.
+		_, ab := a.(bool)
+		_, bb := b.(bool)
+		switch {
+		case as && bs:
+			return a.(string) == b.(string)
+		case ab || bb:
+			return Truthy(a) == Truthy(b)
+		case (as || bs) && (a == nil || b == nil):
+			return Text(a) == Text(b)
+		case as || bs:
+			return !Truthy(a) && !Truthy(b)
 		}
 		return Num(a) == Num(b)
 	case "<":
+		if as && bs {
+			return a.(string) < b.(string)
+		}
 		return Num(a) < Num(b)
 	case ">":
+		if as && bs {
+			return a.(string) > b.(string)
+		}
 		return Num(a) > Num(b)
 	case "+":
 		if as || bs {
@@ -320,8 +337,8 @@ func apply(op string, a, b any, look Lookup) any {
 			}
 			return reread(strings.ReplaceAll(a.(string), b.(string), ""), look)
 		}
-		if as {
-			return a
+		if as || bs {
+			return a // string - number is the string, number - string the number
 		}
 		return Num(a) - Num(b)
 	case "*":
@@ -337,12 +354,19 @@ func apply(op string, a, b any, look Lookup) any {
 				}
 				return reread(s, look)
 			}
+			return b // any other string on the left gives the right side
+		}
+		if bs {
+			return a
 		}
 		return Num(a) * Num(b)
 	case "/":
 		d := Num(b)
 		if d == 0 {
 			return Num(a)
+		}
+		if x := Num(a); x == math.Trunc(x) && d == math.Trunc(d) {
+			return math.Trunc(x / d) // whole numbers divide as ints (truncating)
 		}
 		return Num(a) / d
 	}
