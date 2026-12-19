@@ -1,6 +1,7 @@
 package jsonui
 
 import (
+	"math"
 	"fmt"
 	"reflect"
 	"regexp"
@@ -1731,4 +1732,33 @@ func (s *Screen) signature() string {
 		fmt.Fprintf(&b, "%d %t %.2f %.2f %.2f %.2f\n", c.ID, c.Visible, c.Rect[0], c.Rect[1], c.Rect[2], c.Rect[3])
 	})
 	return b.String()
+}
+
+// EffAlpha is the alpha a control is drawn with: its own alpha times its parent's, clamped to
+// [0, 1] (ScreenRenderBatch::_populateRenderControlsCollection multiplies down the tree whatever
+// propagate_alpha says, and writes the clamped product into every renderer of the control).
+func EffAlpha(c *Control) float64 {
+	a := 1.0
+	for p := c; p != nil; p = p.Parent {
+		a *= p.Alpha
+	}
+	return math.Max(0, math.Min(1, a))
+}
+
+// Enabled is whether a control is enabled: its own enabled (default true, _populateControl), a
+// bound #enabled replacing it (UIControl::setEnabled from the bound-property applier), and a
+// disabled ancestor disabling it (UIControl::addChild takes the parent's lock state).
+func Enabled(c *Control) bool {
+	for p := c; p != nil; p = p.Parent {
+		if v, ok := p.Bag["#enabled"]; ok {
+			if !Truthy(v) {
+				return false
+			}
+			continue
+		}
+		if v, ok := p.Props["enabled"]; ok && v != nil && !Truthy(v) {
+			return false
+		}
+	}
+	return true
 }

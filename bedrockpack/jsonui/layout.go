@@ -60,10 +60,13 @@ func parseAxis(v any) []term {
 			}
 			val, _ := strconv.ParseFloat(s[pos+m[4]:pos+m[5]], 64)
 			val *= sign
-			suf := "px"
-			if m[6] >= 0 {
-				suf = s[pos+m[6] : pos+m[7]]
+			if m[6] < 0 {
+				// ui::parseLayoutAxis: a number with no % or px is dropped ("Dangling number
+				// (no %% or px in Size)"), it adds no term.
+				pos += m[1]
+				continue
 			}
+			suf := s[pos+m[6] : pos+m[7]]
 			k := map[string]int{"%": kPct, "%c": kPctC, "%cm": kPctCM, "%sm": kPctSM, "%x": kPctX, "%y": kPctY, "px": kPx}[suf]
 			if k != kPx {
 				val /= 100
@@ -72,7 +75,8 @@ func parseAxis(v any) []term {
 			pos += m[1]
 		}
 		if len(out) == 0 {
-			return []term{{kPx, 0}}
+			// No term: the axis keeps type 0, the same as "default" (ui::parseLayoutAxis).
+			return []term{{kDefault, 1}}
 		}
 		return out
 	}

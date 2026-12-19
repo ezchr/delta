@@ -44,7 +44,7 @@ func (f *Fonts) lineH() float64 {
 }
 
 func (f *Fonts) of(c *Control) Font {
-	if c.PropStr("font_type") == "smooth" && f.GUIScale > 1 && f.Smooth != nil {
+	if Text(TextProp(c, "font_type")) == "smooth" && f.GUIScale > 1 && f.Smooth != nil {
 		return f.Smooth
 	}
 	return f.Default
@@ -340,10 +340,20 @@ func (s *Screen) loc(c *Control, t string) string {
 	return Localize(t, s.Lang)
 }
 
+// TextProp is a text setting of a label: the bound-property applier writes #font_type,
+// #font_scale_factor and #text_alignment straight into the text component, so a bound value
+// beats the control's own.
+func TextProp(c *Control, k string) any {
+	if v, ok := c.Bag["#"+k]; ok && v != nil {
+		return v
+	}
+	return c.Props[k]
+}
+
 // FontScale is a label's text scale.
 func FontScale(c *Control) float64 {
 	sc := 1.0
-	switch v := c.Props["font_scale_factor"].(type) {
+	switch v := TextProp(c, "font_scale_factor").(type) {
 	case float64:
 		sc = v
 	case string:
@@ -368,7 +378,7 @@ func LinePad(c *Control) float64 { f, _ := c.Props["line_padding"].(float64); re
 
 // LabelColor is a label's colour.
 func LabelColor(c *Control) [3]uint8 {
-	if v, ok := c.Props["color"].([]any); ok && len(v) >= 3 {
+	if v := ColorValue(c); v != nil {
 		var o [3]uint8
 		for i := 0; i < 3; i++ {
 			f, ok := v[i].(float64)
@@ -426,11 +436,43 @@ func (s *Screen) LabelLines(c *Control) ([][]Run, bool, float64, float64) {
 	return lines, f.NeedsUnicode(txt), sc, pad
 }
 
+// ColorValue is the colour a label or image is drawn with: a bound #color (the bound-property
+// applier writes it into the sprite and the text component), else the control's color, which may
+// name a property ("#my_color"); nil when none is a colour array.
+func ColorValue(c *Control) []any {
+	if v, ok := c.Bag["#color"].([]any); ok && len(v) >= 3 {
+		return v
+	}
+	switch v := c.Props["color"].(type) {
+	case []any:
+		if len(v) >= 3 {
+			return v
+		}
+	case string:
+		if strings.HasPrefix(v, "#") {
+			if b, ok := c.Bag[v].([]any); ok && len(b) >= 3 {
+				return b
+			}
+		}
+	}
+	return nil
+}
+
+// maxTexturePath: the bound-property applier copies a #texture into a 1024-byte buffer and drops
+// a longer path (the sprite keeps the texture it had).
+const maxTexturePath = 1023
+
 // TexturePath is the texture an image shows.
 func TexturePath(c *Control) string {
 	if v, ok := c.Bag["#texture"]; ok {
-		s, _ := v.(string)
-		return s
+		if s, _ := v.(string); len(s) <= maxTexturePath {
+			return s
+		}
+		t, _ := c.Props["texture"].(string)
+		if strings.HasPrefix(t, "#") {
+			return ""
+		}
+		return t
 	}
 	t, _ := c.Props["texture"].(string)
 	if strings.HasPrefix(t, "#") {
