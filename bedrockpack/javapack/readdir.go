@@ -20,7 +20,8 @@ func ReadDir(dir string) (*Source, error) {
 		if err != nil {
 			return err
 		}
-		name := strings.ToLower(filepath.ToSlash(rel))
+		own := filepath.ToSlash(rel)
+		name := strings.ToLower(own)
 		if unusedFile(name) {
 			return nil
 		}
@@ -32,6 +33,7 @@ func ReadDir(dir string) (*Source, error) {
 			return err
 		}
 		s.files[name] = b
+		s.keep(name, own)
 		return nil
 	})
 	if err != nil {

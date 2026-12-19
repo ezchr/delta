@@ -25,7 +25,7 @@ The particle tables in `bedrockpack/particles/particles_gen.go` are made from th
 
 Drawn JSON UI screens are laid out by [jsonui](https://github.com/theperlinproject/jsonui) (MIT,
 Perlin) in the `delta-jsonui` helper (`jsonui-helper/`), a separate C++ program: Delta's Go binaries
-do not link it. CMake fetches jsonui at the commit pinned in `jsonui-helper/CMakeLists.txt`; its
+do not link it. CMake fetches jsonui from the fork [ezchr/jsonui](https://github.com/ezchr/jsonui) (Delta's fixes on top of upstream, as separate commits) at the commit pinned in `jsonui-helper/CMakeLists.txt`; its
 licence is `jsonui-helper/LICENSE-perlin-jsonui`. The Go engine it replaces stays in
 `bedrockpack/jsonui` and is used when the helper is missing or fails.
 

@@ -67,5 +67,8 @@ func loadBuild(k string, sources func() ([]*javapack.Source, *javapack.Source)) 
 		return nil
 	}
 	touchJavaPack(kb.SHA)
+	if res.Draw != nil {
+		go res.Draw.Warm() // the layout helper loads the packs and prebuilds their screens now
+	}
 	return &packBuild{res: res, sha: kb.SHA, id: kb.ID, slots: kb.Slots, state: kb.State}
 }

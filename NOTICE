@@ -4,6 +4,7 @@ Copyright (c) ezchr. MIT License (see README).
 This product includes software developed by others:
 
 - jsonui (https://github.com/theperlinproject/jsonui), Copyright (c) 2026 Perlin, MIT License.
-  Built into the delta-jsonui helper (jsonui-helper/), which lays out drawn JSON UI screens.
+  Built into the delta-jsonui helper (jsonui-helper/), which lays out drawn JSON UI screens,
+  from the fork https://github.com/ezchr/jsonui.
   Its license: jsonui-helper/LICENSE-perlin-jsonui.
 - gophertunnel, Dragonfly and Geyser's mappings: see docs/THIRD_PARTY.md.

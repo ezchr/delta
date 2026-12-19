@@ -365,6 +365,10 @@ type Data struct {
 
 // Screen builds and runs one screen. Log collects the content log lines the game would write.
 type Screen struct {
+	// DeferHidden leaves the children of a hidden control unbound until it is shown (its own
+	// bindings, #visible among them, still run; SetVisible queues it when it shows): packs that
+	// keep all their form screens in one tree, picked by the title, bind the shown one only.
+	DeferHidden      bool
 	Defs             *Defs
 	Form             *Form
 	Size             [2]float64
@@ -1553,6 +1557,9 @@ func (s *Screen) walkBind(c *Control, which int) {
 	if which == listStruct && (s.structPending || len(s.collectQueue) > 0) {
 		return
 	}
+	if s.DeferHidden && !c.Visible && c != s.Root {
+		return
+	}
 	if c.IsGridItem && s.gridSkip {
 		return
 	}
@@ -1605,11 +1612,19 @@ func (s *Screen) Open() { s.collectQueue = append([]*Control{s.Root}, s.collectQ
 func (s *Screen) RenderFrame() {
 	s.frame++
 	s.settle()
-	s.Root.Walk(func(c *Control) {
+	var frame func(c *Control)
+	frame = func(c *Control) {
 		if c.Registered && len(c.Bindings[listFrame]) > 0 {
 			s.bind(c, listFrame, c.EffVisible)
 		}
-	})
+		if s.DeferHidden && !c.Visible && c != s.Root {
+			return
+		}
+		for _, k := range c.Children {
+			frame(k)
+		}
+	}
+	frame(s.Root)
 	var made []*Control
 	s.visibleWalkClip(s.Root, nil, func(c *Control, clip *[4]float64) {
 		if c.grid != nil && c.grid.tref != "" {

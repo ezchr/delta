@@ -1,0 +1,29 @@
+{
+ "format_version": 2,
+ "header": {
+  "name": "Delta custom form test",
+  "description": "Draws the custom form on a picture of its own",
+  "uuid": "5e3c1b0a-6d1e-4c51-9a77-1f2d3e4c5b6a",
+  "version": [
+   1,
+   0,
+   0
+  ],
+  "min_engine_version": [
+   1,
+   21,
+   0
+  ]
+ },
+ "modules": [
+  {
+   "type": "resources",
+   "uuid": "8a1f2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+   "version": [
+    1,
+    0,
+    0
+   ]
+  }
+ ]
+}

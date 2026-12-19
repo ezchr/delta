@@ -18,7 +18,9 @@
 #include <cstdio>
 #include <fstream>
 #include <iostream>
+#include <algorithm>
 #include <memory>
+#include <unordered_map>
 #include <string>
 #ifdef _WIN32
 #include <fcntl.h>
@@ -64,12 +66,53 @@ std::vector<std::filesystem::path> paths(const value* a) {
     return out;
 }
 
+// The words a pack's ui files compare a form's title with: the quoted strings of expressions
+// that read #title_text ("(#title_text - 'cbm:pc')", "('§j§l:' + ...)").
+std::vector<std::string> titleWords(const std::vector<std::filesystem::path>& packs) {
+    std::vector<std::string> out;
+    for (const auto& root : packs) {
+        std::error_code ec;
+        for (auto it = std::filesystem::recursive_directory_iterator(root / "ui", ec);
+             !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
+            if (!it->is_regular_file(ec) || it->path().extension() != ".json")
+                continue;
+            std::ifstream f(it->path(), std::ios::binary);
+            std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+            for (std::size_t at = text.find("#title_text"); at != std::string::npos; at = text.find("#title_text", at + 1)) {
+                const auto lineStart = text.rfind('"', at), lineEnd = text.find('"', at);
+                if (lineStart == std::string::npos || lineEnd == std::string::npos)
+                    continue;
+                const auto expr = text.substr(lineStart + 1, lineEnd - lineStart - 1);
+                for (std::size_t q = expr.find('\''); q != std::string::npos; q = expr.find('\'', q + 1)) {
+                    const auto e = expr.find('\'', q + 1);
+                    if (e == std::string::npos)
+                        break;
+                    auto word = expr.substr(q + 1, e - q - 1);
+                    q = e;
+                    if (word.size() >= 2 && word.size() <= 64 && std::ranges::find(out, word) == out.end())
+                        out.push_back(word);
+                }
+            }
+            if (out.size() > 400)
+                return out;
+        }
+    }
+    return out;
+}
+
 struct helper {
     std::unique_ptr<jsonui::context> ctx;
+    std::unordered_map<std::string, std::unique_ptr<jsonui::screen>> screens;
+    std::unordered_map<std::string, std::vector<std::string>> globalsSet, collectionsSet;
+    std::unordered_map<std::string, std::unordered_map<std::string, int>> radioChoice;
 
     std::string load(const value& req) {
         auto packs = paths(get(req, "packs"));
         auto assets = paths(get(req, "assets"));
+        screens.clear();
+        radioChoice.clear();
+        globalsSet.clear();
+        collectionsSet.clear();
         ctx = std::make_unique<jsonui::context>();
         ctx->set_platform(jsonui::platform::windows_desktop);
         ctx->set_locale(get(req, "locale") ? get(req, "locale")->StringOrEmpty() : "en_US");
@@ -77,7 +120,49 @@ struct helper {
         auto roots = assets;
         roots.insert(roots.end(), packs.begin(), packs.end());
         ctx->set_asset_roots(roots);
+        // Prebuild: the form screen evaluated once with every hidden screen of the packs too
+        // (and a form of each factory kind), so their definitions are compiled now and a form
+        // later only binds its data.
+        double prebuildMs = 0;
+        std::size_t prebuilt = 0;
+        if (ok && (!get(req, "prebuild") || get(req, "prebuild")->BoolOr(true))) {
+            const auto t = std::chrono::steady_clock::now();
+            try {
+                const std::string ref = "server_form.third_party_server_screen";
+                auto& slot = screens[ref];
+                slot = std::make_unique<jsonui::screen>(ctx->create(ref));
+                for (const char* kind : {"custom_form", "long_form"}) {
+                    jsonui::factory_item fi;
+                    fi.id = kind;
+                    slot->set_factory("server_form_factory", {fi});
+                    slot->layout({640, 360});
+                }
+                jsonui::services svc;
+                svc.deferHiddenSubtrees = true;
+                slot->set_services(std::move(svc));
+                slot->fire("screen.entrance");
+                slot->layout({640, 360});
+                // Each screen a form title selects (the quoted words the packs' bindings test
+                // #title_text against), laid out once with that title.
+                jsonui::factory_item fi;
+                fi.id = "long_form";
+                slot->set_factory("server_form_factory", {fi});
+                for (const auto& title : titleWords(packs)) {
+                    slot->set("#title_text", jsonui::value(title));
+                    slot->layout({640, 360});
+                    slot->update(30);
+                    slot->layout({640, 360});
+                }
+                slot->unset("#title_text");
+                prebuilt = titleWords(packs).size();
+            } catch (const std::exception&) {
+                screens.clear();
+            }
+            prebuildMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+        }
         std::string o = ok ? "{\"ok\":true" : "{\"ok\":false,\"error\":\"load_packs failed\"";
+        o += ",\"prebuilt\":" + std::to_string(prebuilt) + ",\"prebuild_ms\":";
+        num(o, prebuildMs);
         o += ",\"fonts\":";
         esc(o, ctx->fonts() ? ctx->fonts()->description() : "");
         o += ",\"diagnostics\":[";
@@ -99,17 +184,39 @@ struct helper {
         const float w = static_cast<float>(get(req, "w") ? get(req, "w")->NumberOr(640) : 640);
         const float h = static_cast<float>(get(req, "h") ? get(req, "h")->NumberOr(360) : 360);
         const float scale = static_cast<float>(get(req, "scale") ? get(req, "scale")->NumberOr(1) : 1);
-        auto screen = ctx->create(ref);
-        screen.set_gui_scale(scale);
+        // One screen per reference is kept across requests: a new form only rebinds its data
+        // (globals, factories, collections) and the engine reuses what did not change.
+        auto& slot = screens[ref];
+        const bool fresh = !slot;
+        if (fresh) {
+            slot = std::make_unique<jsonui::screen>(ctx->create(ref));
+            slot->set_gui_scale(scale);
+            // A pack's form screens hang in one tree, chosen by the title: the hidden ones are
+            // not evaluated until a form shows them.
+            jsonui::services svc;
+            svc.deferHiddenSubtrees = true;
+            slot->set_services(std::move(svc));
+        }
+        auto& screen = *slot;
+        auto& last = globalsSet[ref];
+        std::vector<std::string> now;
         if (auto* g = get(req, "globals"))
             for (const auto& [k, v] : g->ObjectOrEmpty()) {
+                now.push_back(k);
                 if (k.starts_with('$'))
                     screen.set_variable(k, v);
                 else
                     screen.set(k, v);
             }
+        for (const auto& k : last)
+            if (std::find(now.begin(), now.end(), k) == now.end())
+                k.starts_with('$') ? (void)screen.unset_variable(k) : (void)screen.unset(k);
+        last = now;
+        auto& lastColl = collectionsSet[ref];
+        std::vector<std::string> nowColl;
         if (auto* c = get(req, "collections"))
             for (const auto& [name, rows] : c->ObjectOrEmpty()) {
+                nowColl.push_back(name);
                 std::vector<jsonui::bindings> out;
                 for (const auto& r : rows.ArrayOrEmpty()) {
                     jsonui::bindings b;
@@ -119,6 +226,10 @@ struct helper {
                 }
                 screen.set_collection(name, std::move(out));
             }
+        for (const auto& k : lastColl)
+            if (std::find(nowColl.begin(), nowColl.end(), k) == nowColl.end())
+                screen.set_collection(k, {});
+        lastColl = nowColl;
         if (auto* f = get(req, "factories"))
             for (const auto& [name, items] : f->ObjectOrEmpty()) {
                 std::vector<jsonui::factory_item> out;
@@ -136,13 +247,35 @@ struct helper {
                 }
                 screen.set_factory(name, std::move(out));
             }
-        screen.fire("screen.entrance");
-        // Entrance animations (the screen's slide and fade) run to their end: the settled screen.
-        const double settle = get(req, "time") ? get(req, "time")->NumberOr(1) : 1;
+        const auto tBind = std::chrono::steady_clock::now();
+        if (fresh)
+            screen.fire("screen.entrance");
+        // Animations run to their end: the settled screen (one long step after the layout that
+        // starts them, then the layout that shows where they ended).
+        const double settle = get(req, "time") ? get(req, "time")->NumberOr(30) : 30;
         screen.layout({w, h});
-        for (double t = 0; t < settle; t += 0.25) {
-            screen.update(0.25);
+        const auto tLayout = std::chrono::steady_clock::now();
+        if (settle > 0 && screen.animating()) {
+            screen.update(settle);
             screen.layout({w, h});
+        }
+        // Radio groups (a dropdown's options): the host's choice per collection, by the
+        // group name the laid-out toggles of that collection carry.
+        if (auto* radio = get(req, "radio"); radio && !radio->ObjectOrEmpty().empty()) {
+            const auto& first = screen.layout({w, h});
+            std::unordered_map<std::string, int> chosen;
+            for (const auto& c : first.controls)
+                if (c.type == "toggle")
+                    if (auto* want = radio->Find(c.collection))
+                        if (auto* name = c.properties.Find("toggle_name"); name && name->IsString())
+                            chosen[name->StringOrEmpty()] = static_cast<int>(want->NumberOr(0));
+            if (chosen != radioChoice[ref]) {
+                radioChoice[ref] = std::move(chosen);
+                jsonui::services svc;
+                svc.deferHiddenSubtrees = true;
+                svc.radioSelection = &radioChoice[ref];
+                screen.set_services(std::move(svc));
+            }
         }
         const auto& fr = screen.layout({w, h});
         const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -150,6 +283,13 @@ struct helper {
         o.reserve(fr.controls.size() * 400);
         o += "{\"ok\":true,\"ms\":";
         num(o, ms);
+        const auto d = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+        o += ",\"bind_ms\":";
+        num(o, d(t0, tBind));
+        o += ",\"layout_ms\":";
+        num(o, d(tBind, tLayout));
+        o += ",\"compiled\":" + std::to_string(screen.compilation_count()) + ",\"evals\":" + std::to_string(screen.evaluation_count());
+        o += ",\"reused\":" + std::to_string(screen.last_evaluation().reused) + ",\"rebuilt\":" + std::to_string(screen.last_evaluation().rebuilt);
         o += ",\"controls\":[";
         for (std::size_t i = 0; i < fr.controls.size(); ++i) {
             const auto& c = fr.controls[i];

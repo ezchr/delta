@@ -1,0 +1,5 @@
+{
+  "namespace": "server_form",
+  "custom_form": { "$custom_background": "server_form.delta_bg" },
+  "delta_bg": { "type": "image", "texture": "textures/delta_test/Panel_BG", "size": ["100%", "100%"] }
+}

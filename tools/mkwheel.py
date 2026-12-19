@@ -33,6 +33,7 @@ def main() -> None:
     ap.add_argument("--src", default="plugin/src")
     ap.add_argument("--native", action="append", default=[])
     ap.add_argument("--out", default="dist")
+    ap.add_argument("--helper", default="", help="the delta-jsonui helper binary (drawn screens' layout)")
     a = ap.parse_args()
 
     files: dict[str, bytes] = {}
@@ -48,6 +49,11 @@ def main() -> None:
         files[p.relative_to(a.src).as_posix()] = p.read_bytes()
     for n in a.native:
         files[f"{DIST}/native/{Path(n).name}"] = Path(n).read_bytes()
+    executable = set()
+    if a.helper:
+        name = f"{DIST}/native/{Path(a.helper).name}"
+        files[name] = Path(a.helper).read_bytes()
+        executable.add(name)
 
     info = f"{DIST}-{a.version}.dist-info"
     files[f"{info}/METADATA"] = (
@@ -72,7 +78,7 @@ def main() -> None:
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for k in sorted(files):
             zi = zipfile.ZipInfo(k, STAMP)
-            zi.external_attr = (0o755 if k.endswith((".so", ".dll")) else 0o644) << 16
+            zi.external_attr = (0o755 if k.endswith((".so", ".dll")) or k in executable else 0o644) << 16
             zi.compress_type = zipfile.ZIP_DEFLATED
             z.writestr(zi, files[k])
     print(out)

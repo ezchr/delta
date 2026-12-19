@@ -890,6 +890,9 @@ func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, ite
 		}
 		b = &packBuild{res: res, sha: res.SHA1, id: serverPackID,
 			slots: in.Slots, state: state, took: time.Since(start)}
+		if res.Draw != nil {
+			go res.Draw.Warm() // the layout helper loads the packs and prebuilds their screens now
+		}
 		if !res.Empty() {
 			if err := storeJavaPack(res.SHA1, res.Zip); err != nil {
 				log.Warn("could not store the java pack", "err", err)

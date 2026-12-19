@@ -254,6 +254,7 @@ func (lib *uiLib) engineScreen(d *DrawData, sc float64) (*jsonui.Screen, error) 
 	uw, uh := uiCanvasW/sc, uiCanvasH/sc
 	s := jsonui.NewScreen(defs, jsonui.NewForm(engineForm(d)), uw, uh)
 	s.Data = data
+	s.DeferHidden = true
 	ts := (&uiBuild{scale: sc}).small()
 	s.Layout = &jsonui.Layout{Fonts: jsonui.Fonts{Default: engineFont{ts, sc}, GUIScale: 3, LineH: float64(sizedLineHeight(ts)) / sc},
 		Textures: engineTextures{lib}}
@@ -309,7 +310,7 @@ func (lib *uiLib) engineLayout(d *DrawData, scale float64) (*DrawList, bool) {
 	var top *jsonui.Control
 	if ptop, labels, ok := lib.perlinScreen(d, scale, rootName == lib.formContent()); ok {
 		// Laid out by Perlin's jsonui (uidraw_perlin.go).
-		cv.labels, top, cv.textK = labels, ptop, perlinTextScale(scale)
+		cv.labels, top = labels, ptop
 		if top == nil {
 			return &DrawList{Missing: []string{"form control " + rootName + " not shown"}}, false
 		}
@@ -393,7 +394,6 @@ type engineConv struct {
 	barParts    map[*jsonui.Control]bool
 	// labels: the labels' texts and lines when Perlin's jsonui laid the screen out (s is nil then).
 	labels map[*jsonui.Control]perlinLabel
-	textK  float64 // the text's scale then (perlinTextScale)
 }
 
 func (cv *engineConv) miss(what string) {
@@ -475,39 +475,21 @@ func (cv *engineConv) node(c *jsonui.Control, game bool, clip *[4]float64) *uiIn
 			// Java draws the label in the text size emit picks for it; the helper's lines (the
 			// game's wrapping) are kept when that text is as big as the game's, else emit wraps the
 			// text again in Java's text at the label's width.
-			size, fs := (&uiBuild{scale: cv.scale}).small(), jsonui.FontScale(c)
-			if f, ok := jsonui.TextProp(c, "font_scale_factor").(float64); ok && f > 0 && f != 1 {
-				switch eff := f * cv.scale; {
-				case eff < 0.85:
-					size = textSmall
-				case eff > 1.15:
-					size = textLarge
-				default:
-					size = textNormal
-				}
-			}
-			drawn := 1.0
-			switch size {
-			case textSmall:
-				drawn = smallText
-			case textLarge:
-				drawn = largeText
-			}
-			if math.Abs(fs*cv.textK-drawn) < 0.05 {
+			if size, same := cv.labelSize(c); same {
 				n.lines = lb.lines
-				n.lineStep = float64(sizedLineHeight(size)) + jsonui.LinePad(c)*cv.textK*fs
+				n.lineStep = float64(sizedLineHeight(size)) + jsonui.LinePad(c)*perlinTextScale(cv.scale)*jsonui.FontScale(c)
 			}
-			break
-		}
-		n.d["text"] = cv.s.LabelText(c)
-		if cv.s.Layout != nil {
-			runs, _, _, _ := cv.s.LabelLines(c)
-			base := jsonui.LabelColor(c)
-			n.lines = make([]string, 0, len(runs))
-			for _, r := range runs {
-				n.lines = append(n.lines, jsonui.LineString(r, base))
+		} else {
+			n.d["text"] = cv.s.LabelText(c)
+			if _, same := cv.labelSize(c); cv.s.Layout != nil && same {
+				runs, _, _, _ := cv.s.LabelLines(c)
+				base := jsonui.LabelColor(c)
+				n.lines = make([]string, 0, len(runs))
+				for _, r := range runs {
+					n.lines = append(n.lines, jsonui.LineString(r, base))
+				}
+				n.lineStep = cv.s.LabelLineStep(c) * sc
 			}
-			n.lineStep = cv.s.LabelLineStep(c) * sc
 		}
 		for _, k := range []string{"font_type", "font_scale_factor", "text_alignment"} {
 			if v := jsonui.TextProp(c, k); v != nil {
@@ -576,6 +558,32 @@ func (cv *engineConv) node(c *jsonui.Control, game bool, clip *[4]float64) *uiIn
 		cv.modalNode = n
 	}
 	return n
+}
+
+// labelSize is the text size emit draws a label in, and whether that text is as big as the text
+// the layout measured (the label's font scale at the screen's text size): when it is not (a label
+// at half size drawn in Java's smallest text), the layout's lines do not fit and emit wraps the
+// text again at the label's width.
+func (cv *engineConv) labelSize(c *jsonui.Control) (int, bool) {
+	size := (&uiBuild{scale: cv.scale}).small()
+	if f, ok := jsonui.TextProp(c, "font_scale_factor").(float64); ok && f > 0 && f != 1 {
+		switch eff := f * cv.scale; {
+		case eff < 0.85:
+			size = textSmall
+		case eff > 1.15:
+			size = textLarge
+		default:
+			size = textNormal
+		}
+	}
+	drawn := 1.0
+	switch size {
+	case textSmall:
+		drawn = smallText
+	case textLarge:
+		drawn = largeText
+	}
+	return size, math.Abs(jsonui.FontScale(c)*perlinTextScale(cv.scale)-drawn) < 0.05
 }
 
 // toggle shows a toggle's checked or unchecked look, by the state the bridge or the form holds.

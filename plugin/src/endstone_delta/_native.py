@@ -143,6 +143,16 @@ def load(cache_dir: str | os.PathLike) -> Native:
                 old.unlink()
             except OSError:
                 pass
+    # The drawn screens' layout helper ships beside the library; the Go side runs it as a
+    # subprocess (found by DELTA_JSONUI_HELPER: os.Executable is the server here).
+    helper = src.with_name("delta-jsonui.exe" if sys.platform == "win32" else "delta-jsonui")
+    if helper.exists() and not os.environ.get("DELTA_JSONUI_HELPER"):
+        if sys.platform != "win32":
+            try:
+                helper.chmod(helper.stat().st_mode | 0o111)
+            except OSError:
+                pass
+        os.environ["DELTA_JSONUI_HELPER"] = str(helper)
     native = Native(ctypes.CDLL(str(dst)), str(dst), digest)
     native.stale = False
     setattr(sys, _SYS_KEY, native)

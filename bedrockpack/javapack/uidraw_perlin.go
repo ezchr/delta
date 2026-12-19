@@ -145,6 +145,20 @@ func perlinCacheDir() string {
 // perlinPackDir writes the files of a pack the helper reads (ui, textures, fonts, texts) to a
 // folder of its own, once per pack content.
 func perlinPackDir(s *Source) (string, error) {
+	if d, ok := perlinDirs.Load(s); ok {
+		return d.(string), nil // written already (a Source does not change)
+	}
+	d, err := perlinWritePack(s)
+	if err == nil {
+		perlinDirs.Store(s, d)
+	}
+	return d, err
+}
+
+// perlinDirs are the folders the packs were written to, by Source.
+var perlinDirs sync.Map
+
+func perlinWritePack(s *Source) (string, error) {
 	h := sha256.New()
 	fmt.Fprintf(h, "%s\x00%s\x00%s\x00%d\x00", s.UUID, s.Version, s.Name, s.Len())
 	var names []string
@@ -155,7 +169,7 @@ func perlinPackDir(s *Source) (string, error) {
 	for _, n := range names {
 		b, _ := s.File(n)
 		size += len(b)
-		fmt.Fprintf(h, "%s\x00%d\x00", n, len(b))
+		fmt.Fprintf(h, "%s\x00%d\x00", s.OwnName(n), len(b))
 	}
 	dir := filepath.Join(perlinCacheDir(), hex.EncodeToString(h.Sum(nil))[:24])
 	if _, err := os.Stat(filepath.Join(dir, ".done")); err == nil {
@@ -168,7 +182,9 @@ func perlinPackDir(s *Source) (string, error) {
 			continue
 		}
 		b, _ := s.File(n)
-		p := filepath.Join(tmp, filepath.FromSlash(n))
+		// The pack's own spelling: the helper finds a path in another case only when the exact
+		// one is missing, as the game does.
+		p := filepath.Join(tmp, filepath.FromSlash(s.OwnName(n)))
 		if !strings.HasPrefix(p, tmp) {
 			continue
 		}
@@ -402,6 +418,15 @@ func (lib *uiLib) perlinScreen(d *DrawData, sc float64, content bool) (top *json
 		}
 		JSONUILog("delta: jsonui helper: " + err.Error() + "; starting it again")
 	}
+	if dir := os.Getenv("DELTA_JSONUI_DUMP"); dir != "" {
+		// Each request and the helper's answer, for looking into a screen drawn wrong.
+		os.MkdirAll(dir, 0o755)
+		n := strconv.FormatInt(time.Now().UnixNano(), 36)
+		b, _ := json.MarshalIndent(req, "", " ")
+		os.WriteFile(filepath.Join(dir, n+"_req.json"), b, 0o644)
+		b, _ = json.MarshalIndent(fr, "", " ")
+		os.WriteFile(filepath.Join(dir, n+"_frame.json"), b, 0o644)
+	}
 	if !fr.OK {
 		perlinWarn("layout:"+fr.Error, "layout failed, the Go engine lays this screen out: "+fr.Error)
 		return nil, nil, false
@@ -422,6 +447,29 @@ func perlinTextScale(sc float64) float64 {
 	return 1
 }
 
+// Warm starts the layout helper with the atlas's packs (it prebuilds their form screens), so the
+// first form drawn does not wait for it. Nothing happens without the helper.
+func (a *DrawAtlas) Warm() {
+	if a == nil {
+		return
+	}
+	lib := a.uiLib()
+	path, fonts := perlinFind()
+	if lib == nil || path == "" || lib.gameSrc == nil {
+		return
+	}
+	packs, err := lib.perlinPacks(fonts)
+	if err != nil {
+		return
+	}
+	t := time.Now()
+	if _, err := perlinProcFor(path, packs); err != nil {
+		perlinWarn("warm:"+err.Error(), "starting it failed: "+err.Error())
+		return
+	}
+	perlinWarn("warm:"+strings.Join(packs, ","), fmt.Sprintf("packs loaded and form screens prebuilt in %s", time.Since(t).Round(time.Millisecond)))
+}
+
 // perlinRequest is the layout request for a form: the screen's globals, the form's factories and
 // its collections, as the client hosts a form.
 func (lib *uiLib) perlinRequest(d *DrawData, sc float64) map[string]any {
@@ -430,6 +478,7 @@ func (lib *uiLib) perlinRequest(d *DrawData, sc float64) map[string]any {
 		"#submit_button_visible": true, "#close_button_visible": true, "#is_using_gamepad": false}
 	factories := map[string]any{}
 	collections := map[string]any{}
+	radio := map[string]any{}
 	formProps := map[string]any{"#title_text": d.Title, "#form_text": d.Body}
 	if d.Custom == nil {
 		factories["server_form_factory"] = []any{map[string]any{"id": "long_form", "properties": formProps}}
@@ -462,6 +511,9 @@ func (lib *uiLib) perlinRequest(d *DrawData, sc float64) map[string]any {
 		}
 		factories["buttons"] = items
 		collections["custom_form"] = rows
+		if drop >= 0 && d.Custom[drop].Type == "dropdown" {
+			radio["custom_dropdown"] = d.Custom[drop].Index
+		}
 		if drop >= 0 {
 			// The options of the open dropdown (else the first): the list the client fills when it opens.
 			b.elem = drop
@@ -475,7 +527,7 @@ func (lib *uiLib) perlinRequest(d *DrawData, sc float64) map[string]any {
 		}
 	}
 	return map[string]any{"op": "layout", "ref": "server_form.third_party_server_screen",
-		"w": uiCanvasW / sc, "h": uiCanvasH / sc, "scale": 1, "globals": globals, "factories": factories, "collections": collections}
+		"w": uiCanvasW / sc, "h": uiCanvasH / sc, "scale": 1, "globals": globals, "factories": factories, "collections": collections, "radio": radio}
 }
 
 // perlinControls makes the helper's controls the Go engine's: names, types, resolved properties,

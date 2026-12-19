@@ -25,6 +25,25 @@ import (
 type Source struct {
 	UUID, Version, Name string
 	files               map[string][]byte // lower-case path -> content
+	names               map[string]string // lower-case path -> the path as the pack has it, when different
+}
+
+// keep records a file's own spelling of its path (lower is the key it is stored under).
+func (s *Source) keep(lower, own string) {
+	if own != lower {
+		if s.names == nil {
+			s.names = map[string]string{}
+		}
+		s.names[lower] = own
+	}
+}
+
+// OwnName is a file's path as the pack spells it (the lower-case path when not known).
+func (s *Source) OwnName(lower string) string {
+	if n, ok := s.names[lower]; ok {
+		return n
+	}
+	return lower
 }
 
 // maxPackFiles and maxFileSize bound what is read from a pack (a hostile server could send a zip
@@ -61,7 +80,8 @@ func ReadSource(r io.ReaderAt, size int64, uuid, version, contentKey string) (*S
 	s := &Source{UUID: uuid, Version: version, files: map[string][]byte{}}
 	total := 0
 	for _, f := range zr.File {
-		name := strings.ToLower(strings.ReplaceAll(f.Name, "\\", "/"))
+		own := strings.ReplaceAll(f.Name, "\\", "/")
+		name := strings.ToLower(own)
 		if f.FileInfo().IsDir() || !strings.HasPrefix(name, root) {
 			continue
 		}
@@ -82,6 +102,7 @@ func ReadSource(r io.ReaderAt, size int64, uuid, version, contentKey string) (*S
 			return nil, fmt.Errorf("pack is larger than %d bytes unpacked", maxPackBytes)
 		}
 		s.files[strings.TrimPrefix(name, root)] = b
+		s.keep(strings.TrimPrefix(name, root), own[len(root):])
 	}
 	if contentKey != "" {
 		if err := s.decrypt(contentKey); err != nil {

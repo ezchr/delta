@@ -158,6 +158,13 @@ func Run(c Config, l *jserver.Listener) {
 			gameDir = filepath.Join(cfg.DataDir, "game_ui")
 		}
 	}
+	if os.Getenv("DELTA_JSONUI_FONTS") == "" && cfg.DataDir != "" {
+		// The game's fonts for the layout helper, from the data folder when they are there
+		// (beside the helper otherwise).
+		if _, err := os.Stat(filepath.Join(cfg.DataDir, "jsonui-fonts", "font", "default8.png")); err == nil {
+			os.Setenv("DELTA_JSONUI_FONTS", filepath.Join(cfg.DataDir, "jsonui-fonts"))
+		}
+	}
 	setGameUI(gameDir, cfg.Log)
 	ampColoursOn = !strings.EqualFold(strings.TrimSpace(option("java_colour_codes", "on")), "off")
 	loadFormLayouts()

@@ -1,7 +1,7 @@
 # delta-jsonui
 
 The JSON UI layout helper of Delta's drawn screens: [Perlin's jsonui](https://github.com/theperlinproject/jsonui)
-(MIT, `LICENSE-perlin-jsonui`, pinned in `CMakeLists.txt`) behind newline-delimited JSON on
+(MIT, `LICENSE-perlin-jsonui`; built from the fork [ezchr/jsonui](https://github.com/ezchr/jsonui) at the commit pinned in `CMakeLists.txt`) behind newline-delimited JSON on
 stdin/stdout. Delta (pure Go) starts it as a subprocess, loads the packs once and asks for a laid-out
 control tree per form; see `main.cpp` for the protocol and `bedrockpack/javapack/uidraw_perlin.go` for the
 Go side. Without the helper, Delta lays screens out with its own Go engine (`bedrockpack/jsonui`).
