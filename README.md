@@ -3,7 +3,7 @@
 **Delta plugin for Endstone: allows Java players to play on Endstone BDS servers.**
 
 > **Linux and Windows.** Delta runs on Linux x86-64 servers (glibc 2.34 or newer, as on Ubuntu
-> 22.04, Debian 12 and later) and Windows x64 servers (BDS 1.26.70.3, Endstone 0.11.17).
+> 22.04, Debian 12 and later) and Windows x64 servers (BDS 1.26.71.1 with Endstone 0.11.18, or BDS 1.26.70.3 with Endstone 0.11.17).
 
 Delta is one [Endstone](https://github.com/EndstoneMC/endstone) plugin. Drop the wheel into
 `plugins/`, start the server, and Java Edition players can join it next to Bedrock players. There
@@ -31,8 +31,8 @@ BDS, so commands, permissions, ops and other plugins work on them.
 
 ## Install
 
-1. A Linux x86-64 or Windows x64 server with Endstone 0.11.17 running BDS 1.26.70.3 (Bedrock
-   protocol 2259). Delta speaks one Bedrock protocol: for Endstone 0.11.15 or 0.11.16 (BDS 1.26.60.6
+1. A Linux x86-64 or Windows x64 server with Endstone 0.11.18 running BDS 1.26.71.1, or Endstone
+   0.11.17 running BDS 1.26.70.3 (both Bedrock protocol 2259). Delta speaks one Bedrock protocol: for Endstone 0.11.15 or 0.11.16 (BDS 1.26.60.6
    or 1.26.65.1, protocol 2225) use Delta 0.3.9.
 2. Put the wheel for your system in the server's `plugins/` folder:
    `endstone_delta-<version>-py3-none-linux_x86_64.whl` on Linux,
@@ -161,8 +161,8 @@ Delta includes [xuidforward](https://github.com/ezchr/xuidforward). If you use i
 - Add-on particles are shown as the closest vanilla Java particle (coloured ones as dust), not with their
   own texture; a few Bedrock-only ones are skipped.
 - Skin lookups for cracked players' names can hit Mojang's rate limit and fall back to Steve.
-- Tested on Endstone 0.11.17 with BDS 1.26.70.3 (earlier releases on 0.11.15 / 1.26.60.6 and
-  0.11.16 / 1.26.65.1). A new BDS
+- Tested on Endstone 0.11.18 with BDS 1.26.71.1 and on 0.11.17 with BDS 1.26.70.3 (earlier releases
+  on 0.11.15 / 1.26.60.6 and 0.11.16 / 1.26.65.1). A new BDS
   build also needs a new profile for the identity hook; until then players join without stable XUIDs.
 
 ## Documentation

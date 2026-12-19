@@ -247,6 +247,20 @@ class DeltaPlugin(Plugin):
         except Exception:  # noqa: BLE001
             return None
 
+    @staticmethod
+    def _tcp_listening(port: int) -> bool:
+        """True when something accepts TCP on this machine's loopback at port (BDS's NetherNet
+        signaling server; a RakNet-only BDS listens on UDP only)."""
+        import socket
+
+        for host in ("127.0.0.1", "::1"):
+            try:
+                with socket.create_connection((host, port), timeout=1):
+                    return True
+            except OSError:
+                continue
+        return False
+
     def _bedrock_target(self, transport: str, port: int) -> str:
         """The core's Bedrock target for this server: "127.0.0.1:<port>" (RakNet), or
         "nethernet:<host>:<port>" when this BDS runs transport=nethernet (it then has no RakNet
@@ -257,7 +271,13 @@ class DeltaPlugin(Plugin):
             self.logger.warning(f'[bedrock] transport = "{transport}" is not auto/raknet/nethernet; using auto')
             transport = "auto"
         if transport == "auto":
-            transport = "nethernet" if props.get("transport", "").lower() == "nethernet" else "raknet"
+            # BDS 1.26.71 serves NetherNet without a transport key in server.properties (and even
+            # with transport=raknet), so look at what it actually opened: NetherNet's signaling is
+            # a TCP listener on server-port, RakNet opens none.
+            if self._tcp_listening(port):
+                transport = "nethernet"
+            else:
+                transport = "nethernet" if props.get("transport", "").lower() == "nethernet" else "raknet"
         if transport != "nethernet":
             return f"127.0.0.1:{port}"
         # server-ip binds NetherNet's signaling server (it is ignored for RakNet). Unset or a

@@ -104,8 +104,9 @@ Each Java player is one loopback Bedrock connection to this server. BDS has two 
   machine and the player's address is `127.0.0.1` (the online-identity hook's loopback check
   works unchanged).
 
-`transport = "auto"` (the default, also when the key is missing) reads `server.properties` and
-picks the right one; `"raknet"` / `"nethernet"` force it. On NetherNet, `server-ip` (if set to a
+`transport = "auto"` (the default, also when the key is missing) picks NetherNet when BDS has a TCP
+listener on its loopback `server-port` (NetherNet's signaling; BDS 1.26.71 serves NetherNet even
+without a `transport` key), otherwise it follows `server.properties`; `"raknet"` / `"nethernet"` force it. On NetherNet, `server-ip` (if set to a
 specific address) is used as the signaling host instead of `127.0.0.1`.
 
 Keep the NetherNet `server-port` (TCP) and the UDP ports reachable on loopback; firewalling them

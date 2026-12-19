@@ -870,6 +870,16 @@ What a Java client does by itself for a living mob, and cannot for one drawn wit
   installed), ran commands and got items; a self-signed loopback Bedrock login with an XUID claim
   kept its XUID through xuidforward.
 
+## BDS 1.26.71.1 / Endstone 0.11.18 (2026-12-19)
+
+- Endstone 0.11.18 pins BDS 1.26.71.1, still Bedrock protocol 2259: the 1.26.70 client works.
+- The server comes up on NetherNet only (TCP signaling on server-port, no RakNet socket), with no
+  `transport` key in server.properties and also with `transport=raknet`. `[bedrock] transport =
+  "auto"` now checks for the TCP listener on loopback instead of trusting the properties.
+- Identity hook: the 1.26.70.3 signatures match once in both builds. Linux site 0x87d1de6, helper
+  0x6d76d50; Windows site 0x1211950, helper 0x12105c0. The code around the site and the helper is
+  unchanged apart from displacements, so the offsets are the same.
+
 ## How BDS decides to correct (ServerCorrectionPolicy::shouldCorrectMovement)
 
 Read from the 26.63 client, which has the same code (BDS twin, identical body). Defaults from
