@@ -2,10 +2,11 @@ package javapack
 
 import "strings"
 
-// Picture files the client takes for a texture path written without its extension. The 26.70
-// client keeps ".png", ".jpg" and ".jpeg" side by side as one list of image extensions, with
-// ".tga" read by its own loader. A .png wins, then a .tga (as before), then .jpg and .jpeg.
-var picExts = []string{".png", ".tga", ".jpg", ".jpeg"}
+// Picture files the client takes for a texture path written without its extension, in the order
+// it tries them: the image list of aih_get_file_extension_list_by_kind is .tga, .png, .jpg, .jpeg
+// (then .hdr and .ktx, which UI pictures do not use), and ResourcePackLoader::load returns the
+// first one the pack has.
+var picExts = []string{".tga", ".png", ".jpg", ".jpeg"}
 
 // picRank is the precedence of a picture extension (lower wins), -1 when it is no picture.
 func picRank(ext string) int {

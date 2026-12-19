@@ -64,6 +64,7 @@ type uiTexture struct {
 	data   []byte
 	tga    bool
 	rank   int    // picRank+1 of the file data came from (0: none yet); a lower rank replaces it
+	pack   int    // index in the pack stack of the pack data came from
 	nine   [4]int // left, top, right, bottom; all 0 when not nine-sliced
 	isNine bool
 	game   bool   // from the game's own pack: made only when a screen is seen to draw it
@@ -93,7 +94,7 @@ func loadUILibOn(game *Source, packs []*Source) *uiLib {
 	if game != nil {
 		all = append([]*Source{game}, packs...)
 	}
-	for _, s := range all { // later packs are on top: their definitions win
+	for si, s := range all { // later packs are on top: their definitions win
 		isGame := s == game
 		for _, n := range s.Files("ui/") {
 			if strings.HasSuffix(n, "_global_variables.json") {
@@ -170,10 +171,11 @@ func loadUILibOn(game *Source, packs []*Source) *uiLib {
 			f, _ := s.File(n)
 			switch ext {
 			case ".png", ".tga", ".jpg", ".jpeg":
-				// One picture per path, by extension precedence (picExts); a later pack in the
-				// stack replaces an earlier one's file of the same or a lower precedence.
-				if r := picRank(ext) + 1; t.data == nil || r <= t.rank {
-					t.data, t.tga, t.rank = f, ext == ".tga", r
+				// ResourcePackManager::loadTexture / ResourcePackLoader::load: the top pack that
+				// has the path gives the picture, and inside that pack the first extension of the
+				// image list (.tga, .png, .jpg, .jpeg) that exists.
+				if r := picRank(ext) + 1; t.data == nil || si > t.pack || r < t.rank {
+					t.data, t.tga, t.rank, t.pack = f, ext == ".tga", r, si
 				}
 			case ".json":
 				var meta struct {
