@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -779,7 +780,7 @@ func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, ite
 	in := &javapack.Input{MaxParts: animParts, FullParts: animFullMobs > 0, FormIcons: formIconsOn, DrawScreens: formDrawOn, GameUI: gameUI.src}
 	var names []string
 	key := sha1.New()
-	fmt.Fprintf(key, "v%d|p%d,%v|i%v|d%v|g%s|", javapack.Version, in.MaxParts, in.FullParts, in.FormIcons, in.DrawScreens, gameUI.dir)
+	fmt.Fprintf(key, "v%d,%s|p%d,%v|i%v|d%v|g%s|", javapack.Version, converterBuild(), in.MaxParts, in.FullParts, in.FormIcons, in.DrawScreens, gameUI.dir)
 	in.IconWants, in.PicWants = iconWants(), picWants()
 	in.FineOffsets = strings.TrimSpace(option("drawn_offsets", "9")) == "18"
 	fmt.Fprintf(key, "o%v|", in.FineOffsets)
@@ -919,3 +920,28 @@ func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, ite
 	}
 	return b
 }
+
+// converterBuild is the build's source revision (with "+dirty" for a modified tree), part of a
+// conversion's key: a new Delta never serves a pack an older converter made. Empty when the
+// binary carries no revision (go test, go run): then javapack.Version alone tells.
+var converterBuild = sync.OnceValue(func() string {
+	bi, ok := debug.ReadBuildInfo()
+	if !ok {
+		return ""
+	}
+	var rev, dirty string
+	for _, s := range bi.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			rev = s.Value
+		case "vcs.modified":
+			if s.Value == "true" {
+				dirty = "+dirty"
+			}
+		}
+	}
+	if rev == "" {
+		return ""
+	}
+	return rev + dirty
+})

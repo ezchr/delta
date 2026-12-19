@@ -46,3 +46,33 @@ func TestDrawPackPicturesAnywhere(t *testing.T) {
 		t.Errorf("texts %q, want [Oak]", texts)
 	}
 }
+
+// TestBoundPicturesFirstOpen: a background a binding picks by path outside textures/
+// ('pkd/ui/' + the title) is in the first conversion's pack: the screen draws it whole the first
+// time it opens, with no second conversion.
+func TestBoundPicturesFirstOpen(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 64, 32))
+	for i := range img.Pix {
+		img.Pix[i] = 200
+	}
+	var buf bytes.Buffer
+	png.Encode(&buf, img)
+	ui := `{"namespace":"server_form","custom_form":{"type":"panel","size":[200,100],"controls":[
+	 {"bg":{"type":"image","texture":"#texture","size":["200px","100px"],"bindings":[{"binding_name":"#title_text"},
+	  {"binding_type":"view","source_property_name":"('pkd/ui/' + #title_text)","target_property_name":"#texture"}]}}]}}`
+	files := map[string][]byte{"ui/server_form.json": []byte(ui), "pkd/ui/start.png": buf.Bytes(), "pkd/ui/other.png": buf.Bytes()}
+	res, err := Convert(&Input{Packs: []*Source{{files: files}}, DrawScreens: true, FormIcons: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Draw == nil {
+		t.Fatal("no drawn screens")
+	}
+	dl, ok := res.Draw.LayoutForm(&DrawData{Title: "start", Custom: []FormElementIn{}, Toggles: map[string]bool{}, Scroll: map[string]int{}})
+	if !ok {
+		t.Fatalf("not drawn: %v", dl.Missing)
+	}
+	if c := res.Draw.Compile(dl); len(c.Missing) > 0 {
+		t.Errorf("pictures missing on the first open: %v", c.Missing)
+	}
+}

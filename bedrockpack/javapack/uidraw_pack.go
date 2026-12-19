@@ -257,6 +257,7 @@ func (b *builder) drawScreens() {
 		staticDirs[textureDir2(k)] = true
 	}
 	picWants := b.picWants()
+	bigBoundWants(lib, boundDirs, picWants)
 	for k, hs := range seen {
 		// A picture the screens were laid out with is made at the sizes it was seen at: the
 		// sizes its controls name (at every scale) are for the ones no layout reached.
@@ -822,6 +823,33 @@ func seenScales(seen map[string]map[[2]int]bool) []float64 {
 // boundDirRe finds the folder a binding builds a picture's path in ('textures/ui/x/' + ...).
 var boundDirRe = regexp.MustCompile(`'(textures/[A-Za-z0-9_./-]*/)'`)
 
+// boundPathRe: a path a binding starts a picture's path with, anywhere in the pack.
+var boundPathRe = regexp.MustCompile(`'([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]*)'`)
+
+// boundButtonDir stands for the pictures a form's button may name (boundMatch).
+const boundButtonDir = "\x00button"
+
+// boundMatch reports whether the picture key is one a binding of dir picks: a folder's own
+// pictures (dir ends in '/': not its subfolders'), the pictures whose path starts with dir, or
+// for boundButtonDir the pack's pictures outside textures/ (not entity, model or particle ones).
+func boundMatch(key, dir string) bool {
+	switch {
+	case dir == boundButtonDir:
+		if strings.HasPrefix(key, "textures/") {
+			return false
+		}
+		for _, d := range iconSkipDirs {
+			if strings.HasPrefix(key, d) || strings.Contains(key, "/"+d) {
+				return false
+			}
+		}
+		return true
+	case strings.HasSuffix(dir, "/"):
+		return textureDir2(key) == dir
+	}
+	return strings.HasPrefix(key, dir)
+}
+
 // staticImageSizes is the sizes the packs' controls name for their pictures; boundDirs those of
 // the pictures bindings pick from a folder, by folder.
 func staticImageSizes(lib *uiLib, scales []float64) (map[string]map[[2]int]bool, map[[2]int]bool) {
@@ -844,12 +872,12 @@ func staticImageSizesDirs(lib *uiLib, scales []float64) (map[string]map[[2]int]b
 			w, _ = dim(sz[0], pw, z, -1)
 			h, _ = dim(sz[1], ph, z, -1)
 			if pw < 0 {
-				if _, num := sz[0].(float64); !num {
+				if !absoluteDim(sz[0]) {
 					w = -1
 				}
 			}
 			if ph < 0 {
-				if _, num := sz[1].(float64); !num {
+				if !absoluteDim(sz[1]) {
 					h = -1
 				}
 			}
@@ -866,8 +894,23 @@ func staticImageSizesDirs(lib *uiLib, scales []float64) (map[string]map[[2]int]b
 				// folder's pictures at this control's sizes (made up front, so a first join shows
 				// them whole).
 				if raw, err := json.Marshal(d["bindings"]); err == nil {
+					var found []string
 					for _, m := range boundDirRe.FindAllStringSubmatch(string(raw), -1) {
-						dir := strings.ToLower(m[1])
+						found = append(found, strings.ToLower(m[1]))
+					}
+					// Paths outside textures/ ('pokedrock/ui/' + ..., 'pokedrock/pokede' + ...):
+					// the pictures whose path starts so.
+					for _, m := range boundPathRe.FindAllStringSubmatch(string(raw), -1) {
+						if l := strings.ToLower(m[1]); !strings.HasPrefix(l, "textures/") {
+							found = append(found, l)
+						}
+					}
+					// A form button's picture: any picture of the pack outside textures/ (those
+					// in it have their form icons).
+					if strings.Contains(string(raw), "#form_button_texture") {
+						found = append(found, boundButtonDir)
+					}
+					for _, dir := range found {
 						if boundDirs[dir] == nil {
 							boundDirs[dir] = map[[2]int]bool{}
 						}
@@ -1212,4 +1255,70 @@ func factoryNames(lib *uiLib) []string {
 		}
 	}
 	return out
+}
+
+// absoluteDim: a size that does not depend on the parent's (a number, or "446px").
+func absoluteDim(v any) bool {
+	switch t := v.(type) {
+	case float64:
+		return true
+	case string:
+		n, ok := strings.CutSuffix(strings.TrimSpace(t), "px")
+		_, err := strconv.ParseFloat(strings.TrimSpace(n), 64)
+		return ok && err == nil
+	}
+	return false
+}
+
+// bigBoundScales are the scales a bound background is made at up front; a screen at another
+// draws the nearest (and asks for its own, PicWants).
+var bigBoundScales = []float64{1, 0.8, 0.6}
+
+// bigBoundWants adds the pictures a binding picks outside textures/ and draws bigger than 64
+// (a screen's background: 'pokedrock/ui/' + ...) to the wanted pictures, each at the size of the
+// control whose shape is its own, so they are there the first time a screen opens.
+func bigBoundWants(lib *uiLib, dirs map[string]map[[2]int]bool, wants map[string]map[[2]int]bool) {
+	keys := make([]string, 0, len(lib.textures))
+	for k := range lib.textures {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for dir, szs := range dirs {
+		if strings.HasPrefix(dir, "textures/") || dir == boundButtonDir {
+			continue
+		}
+		var big [][2]int
+		for sz := range szs {
+			if sz[0] > 0 && max(sz[0], sz[1]) > 64 {
+				big = append(big, sz)
+			}
+		}
+		if len(big) == 0 || boundCount(lib, keys, dir) > boundBigMost {
+			continue
+		}
+		for _, key := range keys {
+			t := lib.textures[key]
+			if t.game || t.isNine || !boundMatch(key, dir) {
+				continue
+			}
+			img := t.decode()
+			if img == nil || img.Bounds().Dy() == 0 {
+				continue
+			}
+			aspect := float64(img.Bounds().Dx()) / float64(img.Bounds().Dy())
+			best, bestErr := big[0], math.Inf(1)
+			for _, sz := range big {
+				e := math.Abs(math.Log(aspect * float64(sz[1]) / float64(sz[0])))
+				if e < bestErr || e == bestErr && (sz[0] > best[0] || sz[0] == best[0] && sz[1] > best[1]) {
+					best, bestErr = sz, e
+				}
+			}
+			if wants[key] == nil {
+				wants[key] = map[[2]int]bool{}
+			}
+			for _, f := range bigBoundScales {
+				wants[key][[2]int{scaledDim(best[0], f), scaledDim(best[1], f)}] = true
+			}
+		}
+	}
 }

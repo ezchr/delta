@@ -22,12 +22,14 @@ type boundRef struct {
 	Group int  // the folder group (boundFont)
 	R     rune // its glyph
 	Adv   int  // its advance at the group's size, GUI pixels
+	W, H  int  // the picture in its cell at the group's size (Fit groups)
 }
 
 // boundGroup is a folder's pictures: their glyph size and the sizes they are drawn at.
 type boundGroup struct {
 	Size  int   // the glyphs' size (the biggest drawn)
 	Sizes []int // the sizes drawn, each a set of fonts (one per lift)
+	Fit   bool  // drawn at the biggest size whose picture (not cell) fits the box: paths outside textures/
 }
 
 // boundFont is the font of group g at size s and lift k.
@@ -49,6 +51,10 @@ func (b *builder) boundPictures(lib *uiLib, dirs map[string]map[[2]int]bool, at 
 		names = append(names, d)
 	}
 	sort.Strings(names)
+	// The button pictures last: a picture a folder's binding picks is made at that folder's sizes.
+	if len(names) > 0 && names[0] == boundButtonDir {
+		names = append(names[1:], boundButtonDir)
+	}
 	keys := make([]string, 0, len(lib.textures))
 	for k := range lib.textures {
 		keys = append(keys, k)
@@ -57,10 +63,26 @@ func (b *builder) boundPictures(lib *uiLib, dirs map[string]map[[2]int]bool, at 
 	for _, dir := range names {
 		sizes := map[int]bool{}
 		big := 0
+		// Paths outside textures/ (Pokédrock's screens: backgrounds of 446 x 223 and 2,400
+		// sprites): the size across the box's longer side, up to 256, a picture fitted into it.
+		fit := !strings.HasPrefix(dir, "textures/")
 		for sz := range dirs[dir] {
 			s := sz[1]
 			if sz[0] > 0 {
 				s = min(sz[0], sz[1])
+				if fit {
+					s = max(sz[0], sz[1])
+				}
+			}
+			if fit && s > 64 && boundCount(lib, keys, dir) > boundBigMost {
+				s = min(s, 256)
+				for _, l := range boundBigSizes {
+					if l <= s {
+						sizes[l] = true
+						big = max(big, l)
+					}
+				}
+				continue
 			}
 			if s >= 4 && s <= 64 {
 				// A short list of sizes: each one is a set of fonts, and every font holds its own
@@ -73,8 +95,11 @@ func (b *builder) boundPictures(lib *uiLib, dirs map[string]map[[2]int]bool, at 
 		if big == 0 {
 			continue
 		}
+		if fit && big > 64 {
+			big = 64 // many pictures (sprites): glyphs of 64, drawn bigger by their fonts
+		}
 		g := len(at.boundGroups)
-		group := boundGroup{Size: big}
+		group := boundGroup{Size: big, Fit: fit}
 		for s := range sizes {
 			group.Sizes = append(group.Sizes, s)
 		}
@@ -105,7 +130,10 @@ func (b *builder) boundPictures(lib *uiLib, dirs map[string]map[[2]int]bool, at 
 		}
 		for _, key := range keys {
 			t := lib.textures[key]
-			if textureDir2(key) != dir || t.isNine || t.game {
+			if !boundMatch(key, dir) || t.isNine || t.game {
+				continue
+			}
+			if _, done := at.bound[key]; done {
 				continue
 			}
 			img := t.decode()
@@ -133,7 +161,7 @@ func (b *builder) boundPictures(lib *uiLib, dirs map[string]map[[2]int]bool, at 
 			if at.bound == nil {
 				at.bound = map[string]boundRef{}
 			}
-			at.bound[key] = boundRef{Group: g, R: next, Adv: (big-w)/2 + opaqueWidth(cell) + 1}
+			at.bound[key] = boundRef{Group: g, R: next, Adv: (big-w)/2 + opaqueWidth(cell) + 1, W: w, H: h}
 			next++
 			if next == 0xF900 {
 				break // a font's private use area is full
@@ -172,12 +200,22 @@ func (a *DrawAtlas) boundEmit(im DrawImage, order int) *uiEmit {
 	fit := min(im.W, im.H)
 	size := gr.Sizes[0]
 	for _, s := range gr.Sizes {
-		if s <= fit || s == gr.Sizes[0] {
+		if gr.Fit {
+			// The picture at this size (its cell's bottom, centred across) inside the box.
+			if s == gr.Sizes[0] || ref.W*s <= im.W*gr.Size && ref.H*s <= im.H*gr.Size {
+				size = s
+			}
+		} else if s <= fit || s == gr.Sizes[0] {
 			size = s // the biggest that fits the box
 		}
 	}
-	// The lift whose glyph top lands nearest the one that centres it.
+	// The lift whose glyph top lands nearest the one that centres it (the picture, not its
+	// cell, for a picture lower than its cell).
 	top2 := 2*im.Y + im.H - size
+	if gr.Fit {
+		h := ref.H * size / gr.Size
+		top2 = 2*im.Y + im.H + h - 2*size
+	}
 	best, lift, line := 1<<30, iconLifts[0], 0
 	for _, k := range iconLifts {
 		l := max(0, (top2+2*(size+k-11)+uiRow)/(2*uiRow))
@@ -193,6 +231,14 @@ func (a *DrawAtlas) boundEmit(im DrawImage, order int) *uiEmit {
 // boundSizes are the sizes bound folder pictures are drawn at: a box gets the biggest that fits.
 var boundSizes = []int{12, 16, 24, 32, 48, 64}
 
+// boundBigSizes are the sizes above 64 a Fit group of more than boundBigMost pictures (sprites)
+// is drawn at: glyphs of 64, drawn bigger by their fonts. A smaller group's pictures drawn bigger
+// than 64 (screen backgrounds) are cut into line bands as the screens' own pictures are
+// (bigBoundWants), so the text over them stays on top.
+var boundBigSizes = []int{96, 128, 160, 192, 224, 256}
+
+const boundBigMost = 128
+
 func boundLadder(s int) int {
 	out := boundSizes[0]
 	for _, l := range boundSizes {
@@ -201,4 +247,15 @@ func boundLadder(s int) int {
 		}
 	}
 	return out
+}
+
+// boundCount is the number of pictures a binding of dir picks from.
+func boundCount(lib *uiLib, keys []string, dir string) int {
+	n := 0
+	for _, key := range keys {
+		if t := lib.textures[key]; boundMatch(key, dir) && !t.isNine && !t.game {
+			n++
+		}
+	}
+	return n
 }
