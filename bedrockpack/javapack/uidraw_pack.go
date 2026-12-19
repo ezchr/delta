@@ -259,6 +259,16 @@ func (b *builder) drawScreens() {
 	}
 	picWants := b.picWants()
 	bigBoundWants(lib, boundDirs, picWants)
+	// Picture variants (uv, fill, clip, grayscale, alpha, a control's nine-slice) the screens
+	// were seen to draw or forms asked for: made from their textures like pictures of their own.
+	vkeys := map[string]bool{}
+	for k := range seen {
+		vkeys[k] = true
+	}
+	for k := range picWants {
+		vkeys[k] = true
+	}
+	lib.addVariants(vkeys)
 	for k, hs := range seen {
 		// A picture the screens were laid out with is made at the sizes it was seen at: the
 		// sizes its controls name (at every scale) are for the ones no layout reached.

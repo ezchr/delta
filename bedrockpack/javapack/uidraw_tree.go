@@ -1933,6 +1933,12 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 			if t := b.lib.textures[tex]; t != nil && !t.isNine && y == n.y && h == n.h {
 				x, y, w, h = keepRatio(b, n, tex, x, y, w, h)
 			}
+			if n.ctl != nil && b.data.Side == nil {
+				var ok bool
+				if tex, x, y, w, h, ok = b.spriteVariant(n, tex, x, y, w, h); !ok {
+					return
+				}
+			}
 			out.Images = append(out.Images, DrawImage{Tex: tex, X: round(x), Y: round(y), W: round(w), H: round(h), Tint: tint})
 			*acc = append(*acc, uiDraw{layer, len(*acc), len(out.Images) - 1})
 			return
