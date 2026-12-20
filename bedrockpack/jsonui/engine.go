@@ -537,6 +537,9 @@ func exprLiteral(v any) string {
 		if strings.HasPrefix(strings.TrimSpace(t), "(") {
 			return t // an expression inside an expression
 		}
+		if strings.HasPrefix(t, "#") && !strings.ContainsAny(t, " '\"()") {
+			return t // a property's name: read as the property ("$name_binding": "#x")
+		}
 		if !strings.Contains(t, "'") {
 			return "'" + t + "'"
 		}
