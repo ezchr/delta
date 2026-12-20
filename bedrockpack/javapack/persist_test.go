@@ -46,6 +46,15 @@ func TestResultKept(t *testing.T) {
 	}
 	r1, r2 := *res, *got
 	r1.Zip, r1.Draw, r1.Side, r2.Draw, r2.Side = nil, nil, nil, nil, nil
+	// The HUD view is not kept: it is made again from the packs when read (DecodeResult).
+	r1.hud, r2.hud = nil, nil
+	for _, r := range []*Result{&r1, &r2} {
+		if r.HudOverlay != nil {
+			o := *r.HudOverlay
+			o.eng = nil
+			r.HudOverlay = &o
+		}
+	}
 	if !reflect.DeepEqual(r1, r2) {
 		t.Error("the kept result differs from the converted one")
 	}
@@ -73,7 +82,7 @@ func TestResultAllKept(t *testing.T) {
 	seen := map[reflect.Type]bool{}
 	var walk func(reflect.Type, string)
 	walk = func(ty reflect.Type, at string) {
-		if seen[ty] || ty == reflect.TypeOf(DrawAtlas{}) || ty == reflect.TypeOf(SideAtlas{}) {
+		if seen[ty] || ty == reflect.TypeOf(DrawAtlas{}) || ty == reflect.TypeOf(SideAtlas{}) || ty == reflect.TypeOf(HudView{}) {
 			return
 		}
 		seen[ty] = true
@@ -91,6 +100,9 @@ func TestResultAllKept(t *testing.T) {
 		case reflect.Struct:
 			for i := 0; i < ty.NumField(); i++ {
 				f := ty.Field(i)
+				if f.Type == reflect.TypeOf(&HudView{}) {
+					continue // made again from the packs when read (DecodeResult)
+				}
 				if !f.IsExported() {
 					t.Errorf("%s: %s.%s is not kept", at, ty, f.Name)
 					continue

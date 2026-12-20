@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"log/slog"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -77,10 +78,15 @@ const drawnSlack = 16
 // drawAction prefixes the id of a drawn dialog's click events: delta:fd/<form>/<area>.
 const drawAction = ProductName + ":fd/"
 
-// drawnCloseAfter is how long a clicked screen stays up waiting for the server's next form: a
-// script answers within a tick or two (measured 25-50 ms on BDS), so 5 ticks, not longer: the
-// screen hanging after every click feels slow.
-const drawnCloseAfter = 250 * time.Millisecond
+// drawnCloseAfter is how long a clicked screen waits for the server's next form when the server
+// does not answer NetworkStackLatency (BDS does not), plus the round trip (closeDrawnSoon): a
+// script's next form (show in the response's then) comes the tick after the server read the
+// answer, measured 25-100 ms after the click on BDS; 3 ticks leave a tick to spare.
+// drawnCloseMax caps it.
+const (
+	drawnCloseAfter = 150 * time.Millisecond
+	drawnCloseMax   = 250 * time.Millisecond
+)
 
 // drawnState is the drawn screen on the player's screen.
 type drawnState struct {
@@ -92,6 +98,9 @@ type drawnState struct {
 	title string
 	npc   bool // an NPC dialogue drawn (npc.go), not a form
 	text  int  // the custom form element whose text dialog is open, + 1 (0: none)
+	// wait is the NetworkStackLatency asked of the server after a click (closeDrawnSoon); -1
+	// when the screen waits for the timer only, 0 when it does not wait.
+	wait int64
 }
 
 // The buttons of a drawn custom form's text dialog (formClicked): its text taken, or not.
@@ -291,15 +300,7 @@ func (p *Player) drawnClicked(f uint32, a int) {
 			return
 		}
 		p.answerDrawnCustom(f)
-		seq := d.seq
-		d.shown = false
-		p.after(drawnCloseAfter, "drawn form close", func() {
-			p.mu.Lock()
-			defer p.mu.Unlock()
-			if p.drawn.seq == seq {
-				p.send(latest.ClientboundPlayClearDialog, p.pk())
-			}
-		})
+		p.closeDrawnSoon()
 	case javapack.HitClose:
 		d.shown = false
 		if d.npc {
@@ -317,15 +318,7 @@ func (p *Player) drawnClicked(f uint32, a int) {
 			return
 		}
 		p.answerDrawn(f, int32(h.Button))
-		seq := d.seq
-		d.shown = false
-		p.after(drawnCloseAfter, "drawn form close", func() {
-			p.mu.Lock()
-			defer p.mu.Unlock()
-			if p.drawn.seq == seq { // no form came: the screen closes as on Bedrock
-				p.send(latest.ClientboundPlayClearDialog, p.pk())
-			}
-		})
+		p.closeDrawnSoon()
 	}
 }
 
@@ -597,4 +590,56 @@ func dumpForm(d *javapack.DrawData) {
 	if os.MkdirAll(sub, 0o755) == nil {
 		_ = os.WriteFile(filepath.Join(sub, "sample.json"), b, 0o644)
 	}
+}
+
+// closeDrawnSoon closes the clicked screen once the server has handled the answer without
+// showing another form. The answer is followed by a NetworkStackLatency: the server answers it
+// after the packets it read before it, so a form the click opened (a script's next form) comes
+// first and replaces the screen in place (drawForm); when the answer comes the screen closes at
+// once, a round trip after the click instead of a fixed wait (drawnCloseMax at most). Servers
+// that do not answer them get 3 ticks and the round trip (drawnCloseAfter). A click sound plays at once, as on Bedrock. p.mu is held.
+func (p *Player) closeDrawnSoon() {
+	d := &p.drawn
+	seq := d.seq
+	d.shown = false
+	d.wait = -1
+	p.sendSoundEntity("ui.button.click", 0, SelfEntityID, 0.25, 1)
+	if p.rem != nil && p.ping.nslOK {
+		d.wait = rand.Int64N(1<<40) + 1
+		p.rem.write(&packet.NetworkStackLatency{Timestamp: d.wait, NeedsResponse: true})
+	}
+	wait := drawnCloseMax
+	if d.wait < 0 {
+		rtt, ok := p.ping.median()
+		if !ok && p.rem != nil {
+			rtt = connRTT(p.rem.conn)
+		}
+		wait = min(drawnCloseMax, drawnCloseAfter+rtt)
+	}
+	p.after(wait, "drawn form close", func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.closeDrawnNow(seq)
+	})
+}
+
+// closeDrawnNow closes the clicked screen when no form came since (seq). p.mu is held.
+func (p *Player) closeDrawnNow(seq uint64) {
+	if p.drawn.seq == seq && p.drawn.wait != 0 && !p.drawn.shown {
+		p.drawn.wait = 0
+		p.send(latest.ClientboundPlayClearDialog, p.pk())
+	}
+}
+
+func init() {
+	OnBedrock(packet.IDNetworkStackLatency, func(p *Player, pk *packet.NetworkStackLatency) {
+		w := p.drawn.wait
+		if pk.NeedsResponse || w <= 0 {
+			return
+		}
+		if t := pk.Timestamp; t == w || t == w*1000 || t == w/1000 {
+			p.log.Debug("drawn form: the server handled the click", "seq", p.drawn.seq)
+			p.closeDrawnNow(p.drawn.seq)
+		}
+	})
 }
