@@ -102,7 +102,6 @@ func Run(c Config, l *jserver.Listener) {
 		cfg.ViewDistance = 10
 	}
 	resetPackConfig()
-	prewarmPacks()
 	debugChunks = option("debug_chunks", "") == "1"
 	debugPackets = optionOn("debug_packets")
 	debugAnim = option("debug_anim", "") != ""
@@ -166,6 +165,10 @@ func Run(c Config, l *jserver.Listener) {
 		}
 	}
 	setGameUI(gameDir, cfg.Log)
+	// After the game's pack and the drawn-screen settings: the packs converted ahead of the
+	// first join are converted with them (before, they were converted without the game's pack
+	// and the forms fell back to the Go engine).
+	prewarmPacks()
 	ampColoursOn = !strings.EqualFold(strings.TrimSpace(option("java_colour_codes", "on")), "off")
 	loadFormLayouts()
 	captureDir = option("capture_dir", "")
