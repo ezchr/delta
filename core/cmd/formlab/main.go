@@ -18,6 +18,8 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/http"
+	_ "net/http/pprof"
 	"os"
 	"strconv"
 	"strings"
@@ -45,6 +47,8 @@ var (
 )
 
 func main() {
+	debug := flag.Bool("debug", false, "log debug records")
+	pprofAddr := flag.String("pprof", "", "serve net/http/pprof here (host:port)")
 	flag.Parse()
 	var forms []json.RawMessage
 	if *target != "" {
@@ -74,10 +78,14 @@ func main() {
 	}
 
 	logs := host.LogQueue()
+	logs.SetDebug(*debug)
+	if *pprofAddr != "" {
+		go func() { log.Println(http.ListenAndServe(*pprofAddr, nil)) }()
+	}
 	go func() {
 		for range time.Tick(200 * time.Millisecond) {
 			for _, r := range logs.Drain() {
-				fmt.Fprintln(os.Stderr, r.Level, r.Msg)
+				fmt.Fprintln(os.Stderr, time.Now().Format("15:04:05.000"), r.Level, r.Msg)
 			}
 		}
 	}()

@@ -369,10 +369,18 @@ func (b *uiBuild) modalHits(out *DrawList) {
 			t.Text = ""
 		}
 	}
+	// The list's own areas are its options (pick, multi); a control under the list (a slider
+	// below the dropdown) is covered: it takes no click there.
 	var outer, inner []DrawHit
 	for _, h := range out.Hits {
-		if inside(h) {
+		if h.Button == HitElement && h.Arg == b.data.Open-1 && (h.Key == "pick" || h.Key == "multi") {
 			inner = append(inner, h)
+			continue
+		}
+		if inside(h) {
+			if h.Button == HitScroll { // the list's own scrolling
+				inner = append(inner, h)
+			}
 			continue
 		}
 		outer = append(outer, DrawHit{X: h.X, Y: h.Y, W: h.W, H: h.H, Button: HitElement, Key: "open", Arg: b.data.Open - 1})

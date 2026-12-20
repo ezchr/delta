@@ -50,3 +50,12 @@ func ReadDir(dir string) (*Source, error) {
 	s.Name, s.UUID = m.Header.Name, m.Header.UUID
 	return s, nil
 }
+
+// AddMissing puts a file into the pack when it has none by that path (the game's texts for a
+// game_ui folder copied without them).
+func (s *Source) AddMissing(name string, b []byte) {
+	name = strings.ToLower(name)
+	if _, ok := s.files[name]; !ok {
+		s.files[name] = b
+	}
+}

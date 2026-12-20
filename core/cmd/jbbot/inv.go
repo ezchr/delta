@@ -233,6 +233,15 @@ func init() {
 		b.write(latest.ServerboundPlayPickItemFromBlock, w)
 		return 500 * time.Millisecond
 	}
+	// fdclick AREA: a click on area AREA of the drawn form screen shown last (delta:fd/<form>/<area>).
+	extraSteps["fdclick"] = func(b *bot, a []string) time.Duration {
+		w := &wire.Writer{}
+		w.String("delta:fd/" + strconv.Itoa(int(binv.formID)) + "/" + invArg(a, 1))
+		w.VarInt(0)
+		b.write(latest.ServerboundPlayCustomClickAction, w)
+		log.Printf("FDCLICK %s", invArg(a, 1))
+		return 0
+	}
 	extraSteps["form"] = func(b *bot, a []string) time.Duration {
 		btn, _ := strconv.Atoi(invArg(a, 1))
 		pl := &wire.Writer{}

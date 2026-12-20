@@ -65,6 +65,9 @@ func setGameUI(dir string, log *slog.Logger) {
 		log.Warn("game_ui: cannot read the folder", "dir", dir, "err", err)
 		return
 	}
+	// The game's texts: a game_ui folder copied with only ui/ and textures/ would show lang keys
+	// (gui.submit) on the drawn screens; the built-in English is used then.
+	src.AddMissing("texts/en_US.lang", embeddedLang)
 	gameUI.src = src
 }
 
@@ -74,8 +77,10 @@ const drawnSlack = 16
 // drawAction prefixes the id of a drawn dialog's click events: delta:fd/<form>/<area>.
 const drawAction = ProductName + ":fd/"
 
-// drawnCloseAfter is how long a clicked screen stays up waiting for the server's next form.
-const drawnCloseAfter = 600 * time.Millisecond
+// drawnCloseAfter is how long a clicked screen stays up waiting for the server's next form: a
+// script answers within a tick or two (measured 25-50 ms on BDS), so 5 ticks, not longer: the
+// screen hanging after every click feels slow.
+const drawnCloseAfter = 250 * time.Millisecond
 
 // drawnState is the drawn screen on the player's screen.
 type drawnState struct {

@@ -254,6 +254,7 @@ func (lib *uiLib) engineScreen(d *DrawData, sc float64) (*jsonui.Screen, error) 
 	uw, uh := uiCanvasW/sc, uiCanvasH/sc
 	s := jsonui.NewScreen(defs, jsonui.NewForm(engineForm(d)), uw, uh)
 	s.Data = data
+	s.Lang = lib.texts()
 	s.DeferHidden = true
 	ts := (&uiBuild{scale: sc}).small()
 	s.Layout = &jsonui.Layout{Fonts: jsonui.Fonts{Default: engineFont{ts, sc}, GUIScale: 3, LineH: float64(sizedLineHeight(ts)) / sc},
@@ -858,4 +859,19 @@ func findKid(c *jsonui.Control, name string) bool {
 		}
 	}
 	return false
+}
+
+// texts are the packs' English texts, the game's first (later packs win).
+func (lib *uiLib) texts() map[string]string {
+	lib.langOnce.Do(func() {
+		var packs []jsonui.Pack
+		if lib.gameSrc != nil {
+			packs = append(packs, lib.gameSrc)
+		}
+		for _, p := range lib.packSrc {
+			packs = append(packs, p)
+		}
+		lib.lang = jsonui.LoadLang(packs, "en_US")
+	})
+	return lib.lang
 }

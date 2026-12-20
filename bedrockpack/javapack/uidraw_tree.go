@@ -2,6 +2,7 @@ package javapack
 
 import (
 	"encoding/json"
+	"sync"
 
 	"github.com/ezchr/delta/bedrockpack/jsonui"
 	"math"
@@ -57,7 +58,11 @@ type uiLib struct {
 	packSrc []*Source
 	jdefs   *jsonui.Defs
 	jgame   int
-	jpacks  []jsonui.Pack
+	// lang is the packs' English texts (texts/en_US.lang, the game's below), for the engine's
+	// labels (gui.submit); made once.
+	langOnce sync.Once
+	lang     map[string]string
+	jpacks   []jsonui.Pack
 }
 
 type uiTexture struct {
