@@ -7,6 +7,12 @@
 //    "globals":{"#title_text":...},"factories":{"name":[{"id":..,"collection":..,"index":..,"properties":{..}}]},
 //    "collections":{"name":[{"#binding":value,...}]}}
 //
+// The HUD (Delta's HUD overlay) is a layout of "hud.hud_screen": factory items may carry "vars"
+// (factory variables such as $actionbar_text), "time":0 keeps animations at their first frame, and
+// "show_all":true lays every control out shown (where a pack's controls are, whatever their
+// bindings say now), "defer_hidden":false evaluates hidden subtrees too, "fresh":true starts the
+// screen anew (its animations from the start); else a screen is kept per reference and mode.
+//
 // A layout answers with the laid-out control tree in paint order: per control its parent index,
 // id, instance path, type, collection and index, layer, rect and clip (GUI units), alpha, enabled,
 // text and wrapped lines, resolved properties (texture, uv, uv_size, colour, ...) and property bag,
@@ -186,19 +192,34 @@ struct helper {
         const float scale = static_cast<float>(get(req, "scale") ? get(req, "scale")->NumberOr(1) : 1);
         // One screen per reference is kept across requests: a new form only rebinds its data
         // (globals, factories, collections) and the engine reuses what did not change.
-        auto& slot = screens[ref];
+        const bool showAll = get(req, "show_all") && get(req, "show_all")->BoolOr(false);
+        const bool deferHidden = !get(req, "defer_hidden") || get(req, "defer_hidden")->BoolOr(true);
+        const std::string key = showAll ? ref + "\x01all" : deferHidden ? ref : ref + "\x01eval";
+        auto& slot = screens[key];
+        if (get(req, "fresh") && get(req, "fresh")->BoolOr(false)) {
+            // A new screen: its animations start again from this request (a HUD frame).
+            slot.reset();
+            globalsSet.erase(key);
+            collectionsSet.erase(key);
+        }
         const bool fresh = !slot;
         if (fresh) {
             slot = std::make_unique<jsonui::screen>(ctx->create(ref));
             slot->set_gui_scale(scale);
-            // A pack's form screens hang in one tree, chosen by the title: the hidden ones are
-            // not evaluated until a form shows them.
             jsonui::services svc;
-            svc.deferHiddenSubtrees = true;
+            if (showAll) {
+                // Every control laid out shown (its #visible overridden after its bindings ran).
+                static const jsonui::bindings shown{{"#visible", value(true)}};
+                svc.controlOverrides = [](std::string_view) { return &shown; };
+            } else {
+                // A pack's form screens hang in one tree, chosen by the title: the hidden ones
+                // are not evaluated until a form shows them ("defer_hidden":false: all are).
+                svc.deferHiddenSubtrees = deferHidden;
+            }
             slot->set_services(std::move(svc));
         }
         auto& screen = *slot;
-        auto& last = globalsSet[ref];
+        auto& last = globalsSet[key];
         std::vector<std::string> now;
         if (auto* g = get(req, "globals"))
             for (const auto& [k, v] : g->ObjectOrEmpty()) {
@@ -212,7 +233,7 @@ struct helper {
             if (std::find(now.begin(), now.end(), k) == now.end())
                 k.starts_with('$') ? (void)screen.unset_variable(k) : (void)screen.unset(k);
         last = now;
-        auto& lastColl = collectionsSet[ref];
+        auto& lastColl = collectionsSet[key];
         std::vector<std::string> nowColl;
         if (auto* c = get(req, "collections"))
             for (const auto& [name, rows] : c->ObjectOrEmpty()) {
@@ -243,6 +264,9 @@ struct helper {
                     if (auto* p = get(it, "properties"))
                         for (const auto& [k, v] : p->ObjectOrEmpty())
                             fi.properties.insert_or_assign(k, v);
+                    if (auto* p = get(it, "vars"))
+                        for (const auto& [k, v] : p->ObjectOrEmpty())
+                            fi.vars.insert_or_assign(k, v);
                     out.push_back(std::move(fi));
                 }
                 screen.set_factory(name, std::move(out));
@@ -269,11 +293,11 @@ struct helper {
                     if (auto* want = radio->Find(c.collection))
                         if (auto* name = c.properties.Find("toggle_name"); name && name->IsString())
                             chosen[name->StringOrEmpty()] = static_cast<int>(want->NumberOr(0));
-            if (chosen != radioChoice[ref]) {
-                radioChoice[ref] = std::move(chosen);
+            if (chosen != radioChoice[key] && !showAll) {
+                radioChoice[key] = std::move(chosen);
                 jsonui::services svc;
                 svc.deferHiddenSubtrees = true;
-                svc.radioSelection = &radioChoice[ref];
+                svc.radioSelection = &radioChoice[key];
                 screen.set_services(std::move(svc));
             }
         }

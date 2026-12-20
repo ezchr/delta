@@ -27,6 +27,9 @@ type HudView struct {
 	mu      sync.Mutex
 	s       *jsonui.Screen
 	vals    map[string]any
+	// plib: the HUD is laid out on the layout helper (hud_perlin.go); the Go engine's screen s
+	// is the fallback when the helper fails.
+	plib    *uiLib
 	cache   map[[2]string]hudShown
 	ovCache map[string]map[string]HudVal
 }
@@ -70,6 +73,7 @@ func (v *HudView) build(packs []*Source, game *Source) bool {
 	if game == nil || !packsChangeHud(packs) {
 		return false
 	}
+	v.plib = perlinHudLib(game, packs)
 	lib := loadUILibOn(game, packs)
 	defs, _ := lib.engineDefs()
 	v.vals, v.cache = map[string]any{}, map[[2]string]hudShown{}
@@ -131,7 +135,15 @@ func (v *HudView) Shown(kind, text string) (bool, string) {
 	if r, ok := v.cache[key]; ok {
 		return r.shown, r.text
 	}
-	r := v.eval(kind, text)
+	r, ok := hudShown{}, false
+	if v.plib != nil {
+		if r, ok = v.perlinShown(kind, text); !ok {
+			v.plib = nil // the helper failed: the Go engine from now on
+		}
+	}
+	if !ok {
+		r = v.eval(kind, text)
+	}
 	if len(v.cache) > 512 {
 		v.cache = map[[2]string]hudShown{}
 	}

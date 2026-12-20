@@ -78,6 +78,9 @@ func gameHudKeys(game *Source) map[string]bool {
 // hudOverlayEngine builds the overlay on the engine; false when it cannot (no game pack, or the
 // packs add nothing to the HUD).
 func (b *builder) hudOverlayEngine() bool {
+	if b.hudOverlayPerlin() {
+		return true
+	}
 	game := b.in.GameUI
 	if game == nil || !packsChangeHud(b.in.Packs) {
 		return false
@@ -114,6 +117,22 @@ func (b *builder) hudOverlayEngine() bool {
 	}
 	s.Size = [2]float64{hudLayoutW2, hudLayoutH2}
 	s.Layout.Solve(s)
+	rect2 := map[*jsonui.Control][4]float64{}
+	for c := range own {
+		rect2[c] = c.Rect
+	}
+	ui := &hudUI{b: b, defs: map[string]map[string]any{}, bases: map[string]string{}, ov: &HudOverlay{Engine: true, eng: b.res.hud}, panels: map[string]bool{}, vars: map[string][]string{}}
+	ui.engineElems(cs, own, rect1, rect2)
+	if len(ui.ov.Elems) == 0 {
+		return false
+	}
+	ui.finish()
+	return true
+}
+
+// engineElems adds the overlay's elements: the controls own lists (by key), placed from their
+// boxes at the two layout sizes (rect1 at hudLayoutW1 x hudLayoutH1, rect2 at the other).
+func (ui *hudUI) engineElems(cs []*jsonui.Control, own map[*jsonui.Control]string, rect1, rect2 map[*jsonui.Control][4]float64) {
 	fit := func(a, b float64, ax int) lin {
 		d := [2]float64{hudLayoutW2 - hudLayoutW1, hudLayoutH2 - hudLayoutH1}[ax]
 		size1 := [2]float64{hudLayoutW1, hudLayoutH1}[ax]
@@ -123,14 +142,12 @@ func (b *builder) hudOverlayEngine() bool {
 		}
 		return lin{k, a - k*size1}
 	}
-	ui := &hudUI{b: b, defs: map[string]map[string]any{}, bases: map[string]string{}, ov: &HudOverlay{Engine: true, eng: b.res.hud}, panels: map[string]bool{}, vars: map[string][]string{}}
-	for i, c := range cs {
+	for _, c := range cs {
 		key, ok := own[c]
 		if !ok || len(ui.ov.Elems) >= hudMaxElems {
 			continue
 		}
-		_ = i
-		r1, r2 := rect1[c], c.Rect
+		r1, r2 := rect1[c], rect2[c]
 		x, y := fit(r1[0], r2[0], 0), fit(r1[1], r2[1], 1)
 		w, h := fit(r1[2], r2[2], 0), fit(r1[3], r2[3], 1)
 		layer := 0.0
@@ -176,11 +193,6 @@ func (b *builder) hudOverlayEngine() bool {
 			e.Path, e.Text, e.Prop = key, "", ""
 		}
 	}
-	if len(ui.ov.Elems) == 0 {
-		return false
-	}
-	ui.finish()
-	return true
 }
 
 // hudAutoSize reports whether a label's size on an axis follows its text.
@@ -205,6 +217,12 @@ type HudVal struct {
 
 // Overlay is what the packs' HUD controls show with these globals (by element path).
 func (v *HudView) Overlay(g HudGlobals) map[string]HudVal {
+	return v.overlay(g, true)
+}
+
+// overlay is Overlay; helper: an overlay built on the layout helper's HUD (its keys are the
+// helper's), else one built on the Go engine.
+func (v *HudView) overlay(g HudGlobals, helper bool) map[string]HudVal {
 	if v == nil {
 		return nil
 	}
@@ -220,9 +238,19 @@ func (v *HudView) Overlay(g HudGlobals) map[string]HudVal {
 	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	key := g["#hud_title_text_string"] + "\x00" + g["#hud_subtitle_text_string"] + "\x00" + g["#hud_actionbar_text_string"]
+	key := strconv.FormatBool(helper) + "\x00" + g["#hud_title_text_string"] + "\x00" + g["#hud_subtitle_text_string"] + "\x00" + g["#hud_actionbar_text_string"]
 	if r, ok := v.ovCache[key]; ok {
 		return r
+	}
+	if helper && v.plib != nil {
+		if out, ok := v.perlinOverlay(g); ok {
+			if v.ovCache == nil || len(v.ovCache) > 256 {
+				v.ovCache = map[string]map[string]HudVal{}
+			}
+			v.ovCache[key] = out
+			return out
+		}
+		v.plib = nil
 	}
 	for _, n := range []string{"#hud_title_text_string", "#hud_subtitle_text_string", "#hud_actionbar_text_string"} {
 		v.vals[n] = g[n]

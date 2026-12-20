@@ -57,6 +57,8 @@ const (
 type HudOverlay struct {
 	// Engine: built on the JSON UI engine; what the elements show is HudView.Overlay's.
 	Engine bool
+	// Perlin: built on the layout helper's HUD; its element keys are the helper's.
+	Perlin bool
 	eng    *HudView
 	Elems  []HudElem
 	// Report lists what of the pack's HUD is not drawn, or drawn otherwise than on Bedrock.
@@ -209,7 +211,7 @@ func (o *HudOverlay) Pieces(g HudGlobals, bar string) []HudPiece {
 	var out []HudPiece
 	var vals map[string]HudVal
 	if o.Engine {
-		vals = o.eng.Overlay(g)
+		vals = o.eng.overlay(g, o.Perlin)
 	}
 	for _, e := range o.Elems {
 		var txt string
