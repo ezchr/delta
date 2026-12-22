@@ -80,7 +80,7 @@ func sidebarTick(p *Player) {
 	st.dirty, st.display = false, false
 	var view *javapack.SideView
 	if at != nil {
-		if name, o := p.serverSidebar(); o != nil && len(p.panelText(javapack.HudSide, []string{""})) == 0 {
+		if name, o := p.serverSidebar(); o != nil && len(p.panelText([]string{""})) == 0 {
 			d := &javapack.SideData{Title: oneLine(o.title)}
 			for _, l := range p.sb.sideLines(name, o.ascending) {
 				l.Name = oneLine(l.Name)

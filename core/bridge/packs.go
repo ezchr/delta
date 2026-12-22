@@ -268,7 +268,7 @@ func (p *Player) javaPackFor(conn *minecraft.Conn, gd minecraft.GameData, pal *b
 		return nil
 	}
 	rememberPacks(packs, info.stack, gd) // packwarm.go: converted again at the next start
-	p.hudMarkers, p.hudPanels, p.hudPlaces = b.res.HudMarkers, b.res.HudPanels, b.res.HudPlaces
+	p.hudMarkers, p.hudPanels = b.res.HudMarkers, b.res.HudPanels
 	p.hudSlots = b.res.HudSlots
 	p.hudView = b.res.HudView()
 	go p.hudView.Shown(javapack.HudTitle, "") // built ahead, not at the first title
@@ -870,13 +870,7 @@ func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, ite
 			return nil
 		}
 		res.HudMarkers, res.HudPanels = javapack.HudOf(in.Packs)
-		var places []string
-		res.HudPlaces = map[string]javapack.HudPlace{}
 		res.HudSlots = javapack.HudSlotsOf(in.Packs)
-		for _, hp := range javapack.HudPanelsOf(in.Packs) {
-			res.HudPlaces[hp.Marker] = hp.Place
-			places = append(places, hp.Marker+" "+hp.Place.String())
-		}
 		if ov := res.HudOverlay; ov != nil {
 			// The panels the overlay draws where the pack has them are not sidebars.
 			res.HudPanels = slices.DeleteFunc(res.HudPanels, func(m string) bool { return slices.Contains(ov.Panels, m) })
@@ -894,7 +888,7 @@ func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, ite
 		}
 		if len(res.HudMarkers) > 0 {
 			log.Info("titles that are data for the pack's own HUD are not shown", "markers", strings.Join(res.HudMarkers, ", "),
-				"panels", strings.Join(places, ", "))
+				"panels", strings.Join(res.HudPanels, ", "))
 		}
 		b = &packBuild{res: res, sha: res.SHA1, id: serverPackID,
 			slots: in.Slots, state: state, took: time.Since(start)}

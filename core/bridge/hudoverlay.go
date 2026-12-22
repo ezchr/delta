@@ -12,16 +12,22 @@ import (
 // HUD overlays: the pictures and texts a pack adds to its HUD (ui/hud_screen.json), drawn on Java
 // where the pack has them (javapack/hudoverlay.go makes the fonts and the shader that places them).
 // The whole overlay is one line in the action bar: sent again whenever a value it shows changes and
-// every two seconds before Java fades it. A text of the server's own for the action bar (or a
-// bottom HUD panel's) is in the same line after the overlay, in the middle as usual, for as long as
+// every two seconds before Java fades it. A text of the server's own for the action bar is in the same line after the overlay, in the middle as usual, for as long as
 // Java would show it alone.
 //
 // The values are the server's: the last title, subtitle and action bar text it sent, which the
 // pack's bindings read (#hud_title_text_string ...), markers and all, as on Bedrock.
 
+// A Java action bar text stays 60 ticks, the last 20 fading: the overlay is sent again before it
+// fades, and a server's own text is in it for its whole time.
+const (
+	hudBarEvery = 40
+	hudBarReal  = 60
+)
+
 type hudOverlayState struct {
 	globals javapack.HudGlobals
-	bar     string // the server's (or a bottom panel's) action bar text
+	bar     string // the server's action bar text
 	barAge  int    // ticks since bar was sent
 	wait    int    // ticks until the line is sent again
 	last    []byte // the line last sent

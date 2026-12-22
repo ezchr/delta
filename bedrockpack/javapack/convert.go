@@ -155,9 +155,6 @@ type Result struct {
 	// HudPanels are the HUD markers whose title the pack writes on screen (less the marker): a
 	// sidebar or panel made of a title, which the bridge shows as a Java sidebar.
 	HudPanels []string
-	// HudPlaces is where the pack draws each of HudPanels (hudplace.go): at a side (a sidebar),
-	// at the top (boss bar lines) or at the bottom (the action bar).
-	HudPlaces map[string]HudPlace
 	// HudSlots are the vanilla title and action bar when a pack moves them to a side as a
 	// whole (hudslots.go): every such text is a sidebar.
 	HudSlots HudSlots

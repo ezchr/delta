@@ -49,9 +49,6 @@ type Player struct {
 	// hudPanels are those whose text the pack writes on screen (javapack.Result.HudPanels):
 	// shown as a sidebar (hudpanel.go).
 	hudPanels []string
-	// hudPlaces is where the pack draws each of them (javapack.Result.HudPlaces): a sidebar,
-	// boss bar lines or the action bar.
-	hudPlaces map[string]javapack.HudPlace
 	// hudSlots: the pack shows every title or action bar text as a sidebar (hudslot.go).
 	hudSlots javapack.HudSlots
 	hudPanel hudPanelState

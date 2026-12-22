@@ -91,7 +91,7 @@ func (p *Player) bedrockText(pk *packet.Text) {
 	}
 	switch pk.TextType {
 	case packet.TextTypePopup, packet.TextTypeJukeboxPopup, packet.TextTypeTip:
-		p.serverActionBar(msg)
+		p.sendActionBar(msg)
 	default:
 		p.Message(msg)
 	}
@@ -179,7 +179,7 @@ func (p *Player) bedrockTitle(pk *packet.SetTitle) {
 	case packet.TitleActionSetSubtitle, packet.TitleActionSubtitleTextObject:
 		p.sendSubtitle(t)
 	case packet.TitleActionSetActionBar, packet.TitleActionActionbarTextObject:
-		p.serverActionBar(t)
+		p.sendActionBar(t)
 	case packet.TitleActionSetDurations:
 		p.sendTitleTimes(pk.FadeInDuration, pk.RemainDuration, pk.FadeOutDuration)
 	}

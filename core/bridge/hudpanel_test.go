@@ -5,8 +5,6 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/ezchr/delta/bedrockpack/javapack"
-
 	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
@@ -23,7 +21,6 @@ func hudPlayer() (*Player, func() []outPacket) {
 	p.ents = newEntities(p)
 	p.hudMarkers = []string{"ab:", "sb:", "tb:"}
 	p.hudPanels = p.hudMarkers
-	p.hudPlaces = map[string]javapack.HudPlace{"sb:": javapack.HudSide, "tb:": javapack.HudTop, "ab:": javapack.HudBottom}
 	take := func() []outPacket {
 		p.java.outMu.Lock()
 		defer p.java.outMu.Unlock()
@@ -215,81 +212,26 @@ func TestHudSidebarWithServer(t *testing.T) {
 	}
 }
 
-// TestHudPlaces: a top panel is boss bars, a bottom panel the action bar, kept there, and
-// neither is in the sidebar.
-func TestHudPlaces(t *testing.T) {
+// TestHudPanelsAreSidebar: a panel no overlay draws is in the sidebar wherever the pack has it, never
+// in boss bars or the action bar, which stay the server's own.
+func TestHudPanelsAreSidebar(t *testing.T) {
 	p, take := hudPlayer()
 	st := &p.hudPanel
 	p.bedrockTitle(&packet.SetTitle{ActionType: packet.TitleActionSetTitle, Text: "tb:§dLevel 10\nSecond line"})
-	if out := take(); count(out, latest.ClientboundPlayBossEvent) != 2 || st.on || !reflect.DeepEqual(st.bars, []string{"§dLevel 10", "Second line"}) {
-		t.Errorf("top: %d boss events, bars %q, sidebar %v", count(out, latest.ClientboundPlayBossEvent), st.bars, st.on)
-	}
-	p.bedrockTitle(&packet.SetTitle{ActionType: packet.TitleActionSetTitle, Text: "tb:§dLevel 11"})
-	if out := take(); count(out, latest.ClientboundPlayBossEvent) != 2 || len(st.bars) != 1 { // a new title, a bar less
-		t.Errorf("top again: %d boss events, bars %q", count(out, latest.ClientboundPlayBossEvent), st.bars)
-	}
-
 	p.bedrockTitle(&packet.SetTitle{ActionType: packet.TitleActionSetTitle, Text: "ab:§aQuest: 3/5"})
-	if out := take(); count(out, latest.ClientboundPlaySetActionBarText) != 1 || st.bar != "§aQuest: 3/5" {
-		t.Errorf("bottom: %d action bars, %q", count(out, latest.ClientboundPlaySetActionBarText), st.bar)
+	out := take()
+	if n := count(out, latest.ClientboundPlayBossEvent) + count(out, latest.ClientboundPlaySetActionBarText); n != 0 {
+		t.Errorf("%d boss bar and action bar packets for panels", n)
 	}
-	for i := 0; i < hudBarEvery-1; i++ {
-		hudTick(p)
+	if want := textLines("", "§dLevel 10", "Second line"); st.title != "§aQuest: 3/5" || !reflect.DeepEqual(st.sent, want) {
+		t.Errorf("sidebar %q %q", st.title, st.sent)
 	}
-	if out := take(); len(out) != 0 {
-		t.Errorf("%d packets before the bar is due again", len(out))
-	}
-	hudTick(p)
-	if out := take(); count(out, latest.ClientboundPlaySetActionBarText) != 1 {
-		t.Error("the bar was not sent again")
-	}
-
-	// The server's own action bar text has the bar for its time: the bottom panel is in the
-	// sidebar meanwhile (alone there: its line is the title), and nothing of it in the bar.
 	p.bedrockTitle(&packet.SetTitle{ActionType: packet.TitleActionSetActionBar, Text: "§cYou are in combat"})
-	if out := take(); count(out, latest.ClientboundPlaySetActionBarText) != 1 || sidebarShown(out) != hudObjective ||
-		st.bar != "" || st.title != "§aQuest: 3/5" {
-		t.Errorf("server text: %d action bars, sidebar %q %q, bar %q", count(out, latest.ClientboundPlaySetActionBarText), sidebarShown(out), st.title, st.bar)
+	if out := take(); count(out, latest.ClientboundPlaySetActionBarText) != 1 || st.title != "§aQuest: 3/5" {
+		t.Errorf("the server's own text: %d action bars, sidebar %q", count(out, latest.ClientboundPlaySetActionBarText), st.title)
 	}
-	p.bedrockTitle(&packet.SetTitle{ActionType: packet.TitleActionSetTitle, Text: "ab:§aQuest: 4/5"})
-	if out := take(); count(out, latest.ClientboundPlaySetActionBarText) != 0 || st.title != "§aQuest: 4/5" {
-		t.Errorf("%d action bars while the server's text shows, sidebar %q", count(out, latest.ClientboundPlaySetActionBarText), st.title)
-	}
-	for i := 0; i < hudBarReal-1; i++ {
-		hudTick(p)
-	}
-	if out := take(); len(out) != 0 {
-		t.Errorf("%d packets during the server's text", len(out))
-	}
-	// Its time is over: the panel is in the bar again and out of the sidebar.
-	hudTick(p)
-	if out := take(); count(out, latest.ClientboundPlaySetActionBarText) != 1 || st.on || st.bar != "§aQuest: 4/5" {
-		t.Errorf("after the server's text: %d action bars, sidebar %v, bar %q", count(out, latest.ClientboundPlaySetActionBarText), st.on, st.bar)
-	}
-
-	// The server shows a boss bar of its own: the top panel leaves the boss bars for the
-	// sidebar, below the server's sidebar lines when it has one.
-	p.bossEvent(&packet.BossEvent{BossEntityUniqueID: 5, EventType: packet.BossEventShow, BossBarTitle: "Dragon", HealthPercentage: 1})
-	hudTick(p)
-	if out := take(); count(out, latest.ClientboundPlayBossEvent) != 2 || len(st.bars) != 0 || st.title != "§dLevel 11" { // the server's bar, the panel's gone
-		t.Errorf("server boss bar: %d boss events, bars %q, sidebar %q", count(out, latest.ClientboundPlayBossEvent), st.bars, st.title)
-	}
-	p.setDisplayObjective(&packet.SetDisplayObjective{DisplaySlot: packet.ScoreboardSlotSidebar, ObjectiveName: "obj", DisplayName: "Server"})
-	p.setScore(&packet.SetScore{Entries: []protocol.ScoreboardEntry{fakeLine(1, "obj", "Kills: 3", 1)}})
-	if want := textLines("Kills: 3", "", "§dLevel 11"); st.title != "Server" || !reflect.DeepEqual(st.sent, want) {
-		t.Errorf("top panel under the server's sidebar: %q %q", st.title, st.sent)
-	}
-	take()
-	// The boss bar goes: the panel is a boss bar again and the sidebar the server's alone.
-	p.bossEvent(&packet.BossEvent{BossEntityUniqueID: 5, EventType: packet.BossEventHide})
-	hudTick(p)
-	if out := take(); count(out, latest.ClientboundPlayBossEvent) != 2 || len(st.bars) != 1 || st.on || sidebarShown(out) != "obj" {
-		t.Errorf("boss bar gone: %d boss events, bars %q, sidebar %v %q", count(out, latest.ClientboundPlayBossEvent), st.bars, st.on, sidebarShown(out))
-	}
-
-	// Another server: everything goes.
 	p.clearHudPanels()
-	if out := take(); count(out, latest.ClientboundPlayBossEvent) != 1 || count(out, latest.ClientboundPlaySetActionBarText) != 1 || st.bar != "" {
-		t.Errorf("cleared: %d boss events, %d action bars", count(out, latest.ClientboundPlayBossEvent), count(out, latest.ClientboundPlaySetActionBarText))
+	if out := take(); st.on || count(out, latest.ClientboundPlayBossEvent) != 0 {
+		t.Error("the panels stay on another server")
 	}
 }

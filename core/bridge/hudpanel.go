@@ -1,40 +1,24 @@
 package bridge
 
 import (
-	"encoding/binary"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
-	"github.com/ezchr/delta/bedrockpack/javapack"
-
 	"github.com/ezchr/go-mcjava/latest"
-	"github.com/google/uuid"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 )
 
 // HUD panels: a pack can make a sidebar (or any panel of text) of the title. The server sends
 // "sb:§lMy Server\nMoney: 5" as a title, the pack never shows the title and writes what follows
 // the marker in a panel of its own, kept until the next such title (javapack/hud.go finds those
-// markers, javapack/hudplace.go where the pack draws each). Lines that are packed layout data
-// (readable.go) are shown as their readable fields or left out. On Java a panel is shown where
-// the pack has it:
-//
-//   - at a side (or anywhere else but the two below): the sidebar. An objective of the bridge's
-//     own (hudObjective) whose title is the panel's first line and whose lines are the others,
-//     with a blank number, in order. Several such panels follow each other by marker with an
-//     empty line between them.
-//   - at the top in the middle: boss bars, one per line, empty (Java has no boss bar without
-//     the bar), above the game as the pack's bar is.
-//   - at the bottom in the middle: the action bar, the lines side by side. Java fades an action
-//     bar text after three seconds, so it is sent again every two; a text the server itself puts
-//     there is shown for its time and the panel comes back after it.
-//
-// The top and the bottom are the panel's only while the server does not use them itself: while
-// the server shows a boss bar of its own the top panels are in the sidebar with the side panels,
-// and so are the bottom panels while a text the server put in the action bar is shown. They go
-// back when the place is free again (hudTick sees the last boss bar go and the text's time end).
+// markers). Lines that are packed layout data (readable.go) are shown as their readable fields or
+// left out. Where the pack's HUD can be drawn, the overlay draws the panel where the pack has it
+// (hudoverlay.go) and none of this is used. Otherwise the panel is the sidebar: an objective of the
+// bridge's own (hudObjective) whose title is the panel's first line and whose lines are the others,
+// with a blank number, in order. Several panels follow each other by marker with an empty line
+// between them.
 //
 // A sidebar of the server's own and a side panel share the Java sidebar. While both are there
 // the slot shows hudObjective, not the server's objective: its title is the server objective's,
@@ -49,11 +33,6 @@ import (
 const (
 	hudObjective = "delta_hud"
 	hudMaxLines  = 15 // the most lines a Java sidebar shows
-	hudMaxBars   = 4  // the most boss bars made of top panels
-	// A Java action bar text stays 60 ticks, the last 20 fading: a panel's is sent again before
-	// it fades, and a server's own text keeps the bar for its whole time.
-	hudBarEvery = 40
-	hudBarReal  = 60
 )
 
 // hudLine is a line of the sidebar: its text and the number shown after it ("": none).
@@ -73,25 +52,9 @@ type hudPanelState struct {
 	on    bool      // the objective is made and in the sidebar
 	title string    // its title
 	sent  []hudLine // its lines (holders hudHolder(0..len-1))
-
-	bars     []string // the boss bars shown, top to bottom
-	bossBusy bool     // the server showed a boss bar of its own at the last look
-
-	bar      string // the action bar text of the bottom panels ("": none, or they are in the sidebar)
-	barWait  int    // ticks until it is sent again
-	realWait int    // ticks a text of the server's own still has the action bar
 }
 
 func hudHolder(i int) string { return "delta_hud_" + strconv.Itoa(i) }
-
-// hudBossUUID is the boss bar of line i of the top panels.
-func hudBossUUID(i int) uuid.UUID {
-	var u uuid.UUID
-	copy(u[:], "dltahud!")
-	binary.BigEndian.PutUint64(u[8:], uint64(i))
-	u[6] = u[6]&0x0f | 0x40
-	return u
-}
 
 // setHudPanel shows the text of a title with a panel marker (the marker cut out).
 func (p *Player) setHudPanel(marker, t string) {
@@ -142,15 +105,12 @@ func (p *Player) serverSidebar() (string, *objective) {
 	return "", nil
 }
 
-// panelText is the lines of the panels drawn at place, one panel after the other by marker with
-// sep between two (nil: nothing between them).
-func (p *Player) panelText(place javapack.HudPlace, sep []string) []string {
+// panelText is the lines of the panels, one after the other by marker with sep between two.
+func (p *Player) panelText(sep []string) []string {
 	st := &p.hudPanel
 	markers := make([]string, 0, len(st.panels))
 	for m := range st.panels {
-		if p.hudPlaceNow(m) == place {
-			markers = append(markers, m)
-		}
+		markers = append(markers, m)
 	}
 	sort.Strings(markers)
 	var all []string
@@ -163,25 +123,9 @@ func (p *Player) panelText(place javapack.HudPlace, sep []string) []string {
 	return all
 }
 
-// serverBossBar reports whether the server shows a boss bar of its own.
-func (p *Player) serverBossBar() bool { return p.ents != nil && len(p.ents.bosses) > 0 }
-
-// hudPlaceNow is where the panel of marker is shown now: where the pack draws it, or the
-// sidebar while the server itself uses that place.
-func (p *Player) hudPlaceNow(marker string) javapack.HudPlace {
-	place := p.hudPlaces[marker]
-	if place == javapack.HudTop && p.serverBossBar() || place == javapack.HudBottom && p.hudPanel.realWait > 0 {
-		return javapack.HudSide
-	}
-	return place
-}
-
 // drawHudPanel shows the panels as they are now.
 func (p *Player) drawHudPanel() {
-	p.hudPanel.bossBusy = p.serverBossBar()
 	p.drawHudSidebar(false)
-	p.drawHudBars()
-	p.drawHudActionBar()
 }
 
 // sidebarChanged is called when the server's own sidebar changed: display, another objective or
@@ -258,7 +202,7 @@ func mergeSidebar(server []hudLine, board []string) []hudLine {
 // hudSidebar is what hudObjective shows now: its title and lines; ok false when there is no side
 // panel (the slot is the server's alone).
 func (p *Player) hudSidebar() (title string, lines []hudLine, ok bool) {
-	board := p.panelText(javapack.HudSide, []string{""})
+	board := p.panelText([]string{""})
 	if len(board) == 0 {
 		return "", nil, false
 	}
@@ -352,114 +296,14 @@ func (p *Player) removeHudPanel() {
 	}
 }
 
-// drawHudBars shows the top panels' lines as boss bars: one each, empty and white.
-func (p *Player) drawHudBars() {
-	st := &p.hudPanel
-	lines := p.panelText(javapack.HudTop, nil)
-	if len(lines) > hudMaxBars {
-		lines = lines[:hudMaxBars]
-	}
-	for i, l := range lines {
-		switch {
-		case i >= len(st.bars):
-			w := p.pk()
-			w.UUID(hudBossUUID(i))
-			w.VarInt(0) // add
-			writeText(w, l)
-			w.Float32(0)
-			w.VarInt(6) // white
-			w.VarInt(0) // no notches
-			w.Byte(0)   // flags
-			p.send(latest.ClientboundPlayBossEvent, w)
-		case st.bars[i] != l:
-			w := p.pk()
-			w.UUID(hudBossUUID(i))
-			w.VarInt(3) // title
-			writeText(w, l)
-			p.send(latest.ClientboundPlayBossEvent, w)
-		}
-	}
-	for i := len(lines); i < len(st.bars); i++ {
-		w := p.pk()
-		w.UUID(hudBossUUID(i))
-		w.VarInt(1) // remove
-		p.send(latest.ClientboundPlayBossEvent, w)
-	}
-	st.bars = slices.Clone(lines)
-}
-
-// drawHudActionBar shows the bottom panels' lines in the action bar. While a text of the
-// server's own has the bar they are in the sidebar and nothing is sent here.
-func (p *Player) drawHudActionBar() {
-	st := &p.hudPanel
-	bar := strings.Join(p.panelText(javapack.HudBottom, nil), "§r  ")
-	if bar == st.bar {
-		return
-	}
-	st.bar = bar
-	if st.realWait > 0 {
-		return // the server's text stays
-	}
-	p.sendActionBar(bar) // empty: the panel is gone, and so is its text
-	st.barWait = hudBarEvery
-}
-
-// serverActionBar shows an action bar text of the server's own. It has the bar for as long as
-// Java shows it: bottom panels are in the sidebar meanwhile and back in the bar after it.
-func (p *Player) serverActionBar(s string) {
-	st := &p.hudPanel
-	if strings.TrimSpace(stripColours(s)) == "" {
-		// The server clears the bar: it is the panels' again at once (and not cleared if they
-		// are in it).
-		if st.realWait > 0 {
-			st.realWait = 0
-			p.sendActionBar(s)
-			p.drawHudPanel()
-		} else if st.bar == "" {
-			p.sendActionBar(s)
-		}
-		return
-	}
-	was := st.realWait > 0
-	st.realWait = hudBarReal
-	p.sendActionBar(s)
-	if !was && len(st.panels) > 0 {
-		p.drawHudPanel() // the bottom panels move to the sidebar
-	}
-}
-
-// hudTick keeps a bottom panel in the action bar, and moves the top and bottom panels when the
-// server takes or leaves their place.
-func hudTick(p *Player) {
-	st := &p.hudPanel
-	slotTick(p)
-	if st.realWait > 0 {
-		if st.realWait--; st.realWait == 0 && len(st.panels) > 0 {
-			p.drawHudPanel() // the bottom panels are back in the bar
-		}
-		return
-	}
-	if len(st.panels) > 0 && st.bossBusy != p.serverBossBar() {
-		p.drawHudPanel()
-	}
-	if st.bar == "" {
-		return
-	}
-	if st.barWait--; st.barWait <= 0 {
-		p.sendActionBar(st.bar)
-		st.barWait = hudBarEvery
-	}
-}
-
 // clearHudPanels takes every panel off the screen and forgets them.
 func (p *Player) clearHudPanels() {
 	p.hudPanel.panels = nil
 	p.drawHudPanel()
-	p.hudPanel.realWait = 0
 }
 
 func init() {
-	OnTick(hudTick)
+	OnTick(slotTick)
 	OnReset(func(p *Player, newConn bool) {
 		if newConn {
 			// Another server: its pack has its own markers.
