@@ -95,7 +95,7 @@ func (b *builder) hudOverlayEngine() bool {
 	cs, keys := hudKeyed(s.Root)
 	own := map[*jsonui.Control]string{}
 	for i, c := range cs {
-		if !vanilla[keys[i]] && (c.Type == "image" || c.Type == "label") && !c.IsTemplate && !hudReadsScoreboard(c) {
+		if !vanilla[keys[i]] && hudDraws(c) && !c.IsTemplate && !hudReadsScoreboard(c) {
 			own[c] = keys[i]
 		}
 	}
@@ -144,7 +144,7 @@ func (ui *hudUI) engineElems(cs []*jsonui.Control, own map[*jsonui.Control]strin
 	}
 	for _, c := range cs {
 		key, ok := own[c]
-		if !ok || len(ui.ov.Elems) >= hudMaxElems {
+		if !ok || (len(ui.ov.Elems)-ui.items >= hudMaxElems && !hudIsItem(c)) {
 			continue
 		}
 		r1, r2 := rect1[c], rect2[c]
@@ -156,6 +156,8 @@ func (ui *hudUI) engineElems(cs []*jsonui.Control, own map[*jsonui.Control]strin
 		}
 		n := len(ui.ov.Elems)
 		switch c.Type {
+		case "custom":
+			ui.item(c, x, y, w, h, layer)
 		case "image":
 			tex := jsonui.TexturePath(c)
 			if t, _ := c.Props["texture"].(string); strings.HasPrefix(t, "#") {
@@ -261,7 +263,7 @@ func (v *HudView) overlay(g HudGlobals, helper bool) map[string]HudVal {
 	cs, keys := hudKeyed(s.Root)
 	out := make(map[string]HudVal, len(cs))
 	for i, c := range cs {
-		if c.Type != "image" && c.Type != "label" {
+		if !hudDraws(c) {
 			continue
 		}
 		hv := HudVal{Shown: shownChain(c) && jsonui.EffAlpha(c) > 0}

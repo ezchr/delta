@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -158,8 +159,19 @@ func perlinPackDir(s *Source) (string, error) {
 // perlinDirs are the folders the packs were written to, by Source.
 var perlinDirs sync.Map
 
+// commonToggleBag is where the game's common.toggle says every toggle is on.
+var commonToggleBag = regexp.MustCompile(`("\$toggle_property_bag\|default"\s*:\s*\{\s*"#toggle_state"\s*:\s*)true\b`)
+
+// perlinToggleDefault has common.toggle start in its toggle_default_state. The game sets a toggle
+// to that when it is made, over the property bag; the helper reads the property bag alone, so
+// every toggle no binding answers for was on (a pack's "hide the clock" switch).
+func perlinToggleDefault(ui []byte) []byte {
+	return commonToggleBag.ReplaceAll(ui, []byte(`${1}"$$toggle_default_state"`))
+}
+
 func perlinWritePack(s *Source) (string, error) {
 	h := sha256.New()
+	fmt.Fprint(h, "toggles\x00") // changes with what is changed in the files below
 	fmt.Fprintf(h, "%s\x00%s\x00%s\x00%d\x00", s.UUID, s.Version, s.Name, s.Len())
 	var names []string
 	for _, pre := range []string{"ui/", "textures/", "font/", "texts/"} {
@@ -190,6 +202,9 @@ func perlinWritePack(s *Source) (string, error) {
 		}
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			return "", err
+		}
+		if n == "ui/ui_common.json" {
+			b = perlinToggleDefault(b)
 		}
 		if err := os.WriteFile(p, b, 0o644); err != nil {
 			return "", err
@@ -341,22 +356,22 @@ func (p *perlinProc) call(req any, resp any) error {
 
 // perlinControl is one control of the helper's answer.
 type perlinControl struct {
-	P       int             `json:"p"`
-	ID      string          `json:"id"`
-	Path    string          `json:"path"`
-	Type    string          `json:"type"`
-	Coll    string          `json:"coll"`
-	Index   int             `json:"index"`
-	Layer   float64         `json:"layer"`
-	Rect    [4]float64      `json:"rect"`
-	Clip    [4]float64      `json:"clip"`
-	Alpha   float64         `json:"alpha"`
-	Enabled bool            `json:"enabled"`
-	Text    string          `json:"text"`
-	Lines   []string        `json:"lines"`
-	Props   map[string]any  `json:"props"`
-	Bag     map[string]any  `json:"bag"`
-	Scroll  []float64       `json:"scroll"`
+	P       int            `json:"p"`
+	ID      string         `json:"id"`
+	Path    string         `json:"path"`
+	Type    string         `json:"type"`
+	Coll    string         `json:"coll"`
+	Index   int            `json:"index"`
+	Layer   float64        `json:"layer"`
+	Rect    [4]float64     `json:"rect"`
+	Clip    [4]float64     `json:"clip"`
+	Alpha   float64        `json:"alpha"`
+	Enabled bool           `json:"enabled"`
+	Text    string         `json:"text"`
+	Lines   []string       `json:"lines"`
+	Props   map[string]any `json:"props"`
+	Bag     map[string]any `json:"bag"`
+	Scroll  []float64      `json:"scroll"`
 }
 
 type perlinFrame struct {
@@ -659,4 +674,3 @@ func perlinTop(pcs []perlinControl, cs []*jsonui.Control, content bool) *jsonui.
 	}
 	return nil
 }
-

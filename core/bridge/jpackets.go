@@ -3,6 +3,7 @@ package bridge
 import (
 	"github.com/ezchr/go-mcjava/play"
 	"math"
+	"time"
 
 	"github.com/ezchr/go-mcjava/latest"
 	"github.com/ezchr/go-mcjava/text"
@@ -114,6 +115,7 @@ func (p *Player) sendGameEvent(event byte, v float32) {
 
 // sendSpawnPoint sends the world spawn (compass, respawn screen position).
 func (p *Player) sendSpawnPoint(x, y, z int) {
+	p.hudOv.spawn = hudPoint{float64(x) + 0.5, float64(z) + 0.5, p.javaDim, true}
 	w := p.pk()
 	w.String(p.javaDim)
 	w.Position(x, y, z)
@@ -293,6 +295,7 @@ func (p *Player) sendAttributesMod(modName string, mod int, names []string, valu
 
 // sendTime sets the time of day (26.3 world clocks; rate 0 stops the clock).
 func (p *Player) sendTime(t int64, cycle bool) {
+	p.clock.at = time.Now()
 	rate := float32(1)
 	if !cycle {
 		rate = 0

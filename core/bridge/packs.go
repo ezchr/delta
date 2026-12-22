@@ -14,11 +14,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
-	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -30,9 +30,9 @@ import (
 	"github.com/ezchr/go-mcjava/latest"
 	"github.com/google/uuid"
 	"github.com/sandertv/gophertunnel/minecraft"
-	"github.com/sandertv/gophertunnel/minecraft/resource"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
+	"github.com/sandertv/gophertunnel/minecraft/resource"
 )
 
 // Resource packs: the Bedrock server's packs are downloaded (gophertunnel's ResourcePackChunkRequest
@@ -779,7 +779,8 @@ func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, ite
 	}
 	sort.SliceStable(packs, func(i, j int) bool { return rank[packs[i].UUID().String()] < rank[packs[j].UUID().String()] })
 
-	in := &javapack.Input{MaxParts: animParts, FullParts: animFullMobs > 0, FormIcons: formIconsOn, DrawScreens: formDrawOn, GameUI: gameUI.src}
+	in := &javapack.Input{MaxParts: animParts, FullParts: animFullMobs > 0, FormIcons: formIconsOn, DrawScreens: formDrawOn, GameUI: gameUI.src,
+		JavaItem: func(id string) string { return javaItemName(id, 0, "") }}
 	var names []string
 	key := sha1.New()
 	fmt.Fprintf(key, "v%d,%s|p%d,%v|i%v|d%v|g%s|", javapack.Version, converterBuild(), in.MaxParts, in.FullParts, in.FormIcons, in.DrawScreens, gameUI.dir)

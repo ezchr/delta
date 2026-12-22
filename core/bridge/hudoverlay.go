@@ -26,6 +26,8 @@ type hudOverlayState struct {
 	wait    int    // ticks until the line is sent again
 	last    []byte // the line last sent
 	on      bool   // the line is on screen
+
+	spawn, death hudPoint // where the compasses point (huditems.go)
 }
 
 // hudOverlay is the current pack's overlay, nil when there is none or the client did not load it.
@@ -93,6 +95,9 @@ func (p *Player) drawHudOverlay(always bool) {
 	if st.barAge >= hudBarReal {
 		bar = ""
 	}
+	if ov.Moving() {
+		p.hudItemFrames()
+	}
 	pieces := ov.Pieces(st.globals, bar)
 	w := p.pk()
 	start := len(w.B)
@@ -142,6 +147,8 @@ func hudOverlayTick(p *Player) {
 	}
 	if st.wait--; st.wait <= 0 {
 		p.drawHudOverlay(true)
+	} else if st.wait%2 == 0 && p.hudItemsMoved() {
+		p.drawHudOverlay(false)
 	}
 }
 

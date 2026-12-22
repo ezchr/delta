@@ -66,6 +66,7 @@ type levelClock struct {
 	time          int64
 	cycle         bool
 	rain, thunder float32
+	at            time.Time // when the client was told the time
 }
 
 func vec64(v mgl32.Vec3) mgl64.Vec3 { return mgl64.Vec3{float64(v[0]), float64(v[1]), float64(v[2])} }
@@ -112,6 +113,7 @@ func (p *Player) enterRemote(rem *Remote, first bool) {
 	} else {
 		p.sendRespawn(dim, s.mode, 0)
 	}
+	p.hudOv.death = hudPoint{}
 	p.showSelf(true)
 	p.sendSpawnPoint(int(gd.WorldSpawn[0]), int(gd.WorldSpawn[1]), int(gd.WorldSpawn[2]))
 	p.cmds.sendTree()
@@ -451,6 +453,12 @@ func (p *Player) setGameType(t int32) {
 func (p *Player) selfMetadata(meta protocol.EntityMetadata) {
 	if bed, ok := meta[protocol.EntityDataKeyBedPosition].(protocol.BlockPos); ok {
 		p.self.bed = bed
+	}
+	if at, ok := meta[protocol.EntityDataKeyPlayerLastDeathPosition].(protocol.BlockPos); ok {
+		if died, _ := meta[protocol.EntityDataKeyPlayerHasDied].(byte); died != 0 {
+			dim, _ := meta[protocol.EntityDataKeyPlayerLastDeathDimension].(int32)
+			p.hudOv.death = hudPoint{float64(at[0]) + 0.5, float64(at[2]) + 0.5, javaDimension(dim), true}
+		}
 	}
 	if flags2, ok := meta[protocol.EntityDataKeyFlagsTwo].(int64); ok {
 		p.setSleeping(flags2&(1<<(protocol.EntityDataFlagSleeping-64)) != 0)

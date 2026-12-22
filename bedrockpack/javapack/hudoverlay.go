@@ -77,6 +77,11 @@ type HudElem struct {
 	// Font is the picture's font, or the prefix of a label's line fonts (Font + slot number).
 	Font    string
 	Advance int // a picture's glyph's advance
+	// Files are an item's pictures (the client's own textures) and Advances their glyphs';
+	// Moving is the item whose position picks the one shown (huditem.go).
+	Files    []string
+	Advances []int
+	Moving   string
 	// Text is a label's text, or Prop the property ("#text") a binding gives it.
 	Text, Prop string
 	// HFrac, VFrac are the part of the text's width and height left and above the control's
@@ -226,8 +231,12 @@ func (o *HudOverlay) Pieces(g HudGlobals, bar string) []HudPiece {
 			continue
 		}
 		if e.Image {
-			out = append(out, HudPiece{Text: "", Font: e.Font, Color: "#FFFFFF", NoShadow: true},
-				HudPiece{Text: HudSpace(-e.Advance), Font: HudSpaceFont})
+			glyph, adv := hudGlyph(0), e.Advance
+			if len(e.Files) > 0 {
+				glyph, adv = e.frame(g)
+			}
+			out = append(out, HudPiece{Text: glyph, Font: e.Font, Color: "#FFFFFF", NoShadow: true},
+				HudPiece{Text: HudSpace(-adv), Font: HudSpaceFont})
 			continue
 		}
 		lines := strings.Split(strings.ReplaceAll(DropUnassigned(txt), "\r", ""), "\n")
@@ -327,6 +336,7 @@ type hudLayout struct {
 }
 
 type hudUI struct {
+	items  int // item pictures added
 	b      *builder
 	defs   map[string]map[string]any // "namespace.name" and "name" -> definition
 	bases  map[string]string         // the same -> the definition it is based on ("name@base")
@@ -873,6 +883,15 @@ func (ui *hudUI) image(name string, node, vars map[string]any, px, py lin, wp, h
 	}
 	data, tga, ok := ui.b.findTextureIn("", tex)
 	if !ok {
+		if file := gamePicture(tex); file != "" && !auto {
+			a, ok := value(node, vars, "alpha").(float64)
+			if !ok {
+				a = 1
+			}
+			ui.gamePictures(HudElem{Name: name, Files: []string{file}, Scopes: scopes},
+				px.add(w.mul(-to[0])), py.add(h.mul(-to[1])), w, h, a, layer)
+			return true
+		}
 		ui.report(name, "texture %s not in the pack", tex)
 		return false
 	}
@@ -1073,6 +1092,15 @@ func (ui *hudUI) writeFont(k int, e *HudElem) {
 	region := (k + 1) * hudRegion
 	if e.Image {
 		e.Font = Namespace + ":hud/e" + strconv.Itoa(k)
+		if len(e.Files) > 0 {
+			var provs []any
+			for i, f := range e.Files {
+				provs = append(provs, map[string]any{"type": "bitmap", "file": "minecraft:" + f + ".png",
+					"height": e.GlyphH, "ascent": 7 - region, "chars": []string{hudGlyph(i)}})
+			}
+			ui.b.json("assets/"+Namespace+"/font/hud/e"+strconv.Itoa(k)+".json", map[string]any{"providers": provs})
+			return
+		}
 		ui.b.json("assets/"+Namespace+"/font/hud/e"+strconv.Itoa(k)+".json", map[string]any{"providers": []any{
 			map[string]any{"type": "bitmap", "file": Namespace + ":" + e.Tex + ".png",
 				"height": e.GlyphH, "ascent": 7 - region, "chars": []string{""}},

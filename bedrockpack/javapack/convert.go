@@ -23,7 +23,7 @@ import (
 )
 
 // Version changes when the converter's output changes (part of the conversion cache key).
-const Version = 22
+const Version = 23
 
 // The resource pack formats of Java 26.2 (88) to 26.4 (104), and of 1.21.4 (46), the oldest client
 // whose item definitions can do what the converted ones do (Input.OldClients).
@@ -75,6 +75,8 @@ type Input struct {
 	GameUI *Source
 	// Want, if set, says which custom entities are converted.
 	Want func(id string) bool
+	// JavaItem, if set, is the Java item of a Bedrock item ("" none): items a pack's HUD draws.
+	JavaItem func(id string) string
 	// OldClients makes the pack for clients older than 26.2 (1.21.4 and up, behind a version
 	// translating proxy) instead of for 26.2 to 26.4: the same files, another pack.mcmeta.
 	OldClients bool

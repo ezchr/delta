@@ -266,20 +266,26 @@ func iconKey(p string) string {
 	return p
 }
 
+// vanillaItemFile is the client's texture that shows a Java item: its item picture, else its
+// block's ("" none).
+func vanillaItemFile(item string) string {
+	idx := vanillaIconIndex()
+	for _, f := range append([]string{"item/" + item, "block/" + item, "block/" + item + "_side",
+		"block/" + item + "_front", "block/" + item + "_top", "block/" + strings.TrimSuffix(item, "_block")},
+		flatStandIn(item)...) {
+		if _, ok := idx[f]; ok {
+			return f
+		}
+	}
+	return ""
+}
+
 // vanillaIcon is the glyph of one of the game's own textures by its Bedrock path (an iconKey).
 func vanillaIcon(key string) (string, rune, bool) {
 	var file string
 	if item, ok := strings.CutPrefix(key, "java/"); ok {
 		// A Java item by name (an item renderer's item): its item picture, else its block's.
-		idx := vanillaIconIndex()
-		for _, f := range append([]string{"item/" + item, "block/" + item, "block/" + item + "_side",
-			"block/" + item + "_front", "block/" + item + "_top", "block/" + strings.TrimSuffix(item, "_block")},
-			flatStandIn(item)...) {
-			if _, ok := idx[f]; ok {
-				file = f
-				break
-			}
-		}
+		file = vanillaItemFile(item)
 	} else if rel, ok := strings.CutPrefix(key, "textures/items/"); ok {
 		file, _ = javaTextureFor("item", rel)
 	} else if rel, ok := strings.CutPrefix(key, "textures/blocks/"); ok {

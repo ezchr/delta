@@ -267,6 +267,7 @@ func (p *Player) actorEvent(pk *packet.ActorEvent) {
 			// The killing hit comes as Death, not Hurt: without this the last hit was silent.
 			// Java's entity event 3 plays the player's death sound, as a vanilla server sends it.
 			p.sendEntityEvent(SelfEntityID, jevDeath)
+			p.hudOv.death = hudPoint{p.mv.pos[0], p.mv.pos[2], p.javaDim, true}
 		}
 		return
 	}

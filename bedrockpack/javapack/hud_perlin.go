@@ -147,7 +147,7 @@ func (v *HudView) perlinOverlay(g HudGlobals) (map[string]HudVal, bool) {
 	cs, keys := hudKeyed(root)
 	out := make(map[string]HudVal, len(cs))
 	for i, c := range cs {
-		if c.Type != "image" && c.Type != "label" {
+		if !hudDraws(c) {
 			continue
 		}
 		hv := HudVal{Shown: jsonui.EffAlpha(c) > 0}
@@ -189,7 +189,7 @@ func (b *builder) hudOverlayPerlin() bool {
 	rect1, rect2 := map[*jsonui.Control][4]float64{}, map[*jsonui.Control][4]float64{}
 	for i, c := range cs {
 		c2 := at2[keys[i]]
-		if vanilla[keys[i]] || c2 == nil || (c.Type != "image" && c.Type != "label") || perlinReadsScoreboard(c) {
+		if vanilla[keys[i]] || c2 == nil || !hudDraws(c) || perlinReadsScoreboard(c) {
 			continue
 		}
 		own[c], rect1[c], rect2[c] = keys[i], c.Rect, c2.Rect
@@ -197,6 +197,7 @@ func (b *builder) hudOverlayPerlin() bool {
 	if len(own) == 0 {
 		return false
 	}
+	lib.hudItemPlaces(g, own, rect1, rect2)
 	ui := &hudUI{b: b, defs: map[string]map[string]any{}, bases: map[string]string{}, ov: &HudOverlay{Engine: true, eng: b.res.hud}, panels: map[string]bool{}, vars: map[string][]string{}}
 	ui.engineElems(cs, own, rect1, rect2)
 	if len(ui.ov.Elems) == 0 {
@@ -221,4 +222,39 @@ func perlinReadsScoreboard(c *jsonui.Control) bool {
 		}
 	}
 	return false
+}
+
+// hudItemPlaces places the items that are shown with no text of the server's where the HUD has
+// them then: laid out all shown, a stack keeps room for the hidden controls beside them.
+func (lib *uiLib) hudItemPlaces(g map[string]any, own map[*jsonui.Control]string, rects ...map[*jsonui.Control][4]float64) {
+	items := map[string]*jsonui.Control{}
+	for c, k := range own {
+		if hudIsItem(c) && hudItemName(c) != "" {
+			items[k] = c
+		}
+	}
+	if len(items) == 0 {
+		return
+	}
+	at := make([]map[string][4]float64, 2)
+	for i, sz := range [][2]float64{{hudLayoutW1, hudLayoutH1}, {hudLayoutW2, hudLayoutH2}} {
+		root, _, ok := lib.perlinHud(g, nil, false, sz[0], sz[1])
+		if !ok {
+			return
+		}
+		at[i] = map[string][4]float64{}
+		cs, keys := hudKeyed(root)
+		for j, c := range cs {
+			if items[keys[j]] != nil && jsonui.EffAlpha(c) > 0 {
+				at[i][keys[j]] = c.Rect
+			}
+		}
+	}
+	for k, c := range items {
+		r1, ok1 := at[0][k]
+		r2, ok2 := at[1][k]
+		if ok1 && ok2 {
+			rects[0][c], rects[1][c] = r1, r2
+		}
+	}
 }
