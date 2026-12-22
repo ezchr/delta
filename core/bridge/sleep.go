@@ -36,7 +36,15 @@ const sleeperYOff = sleepEye - 0.5625
 
 func init() {
 	OnReset(func(p *Player, newConn bool) {
-		p.self.sleeping, p.mv.waking = false, false
+		if p.self.sleeping {
+			// The Java client keeps its entity data through a respawn: without this it stays in
+			// bed in the next world. Proxies put a player to sleep just before a server switch,
+			// to close whatever is open.
+			p.self.sleeping = false
+			p.sendAnimate(SelfEntityID, 0)
+			p.sendSelfSleep()
+		}
+		p.mv.waking = false
 	})
 }
 

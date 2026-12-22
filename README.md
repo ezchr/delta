@@ -83,6 +83,7 @@ in Beacon.
    # servers = ["lobby", "survival"]              # only these; default: all but java-native
    motd = "My network"
    account_mode = "online"    # and any other core option (docs/CONFIG.md, [core.options])
+   # connect = "beacon"         # Beacon with plugin API 3: its relay serves Java players like Bedrock ones
    ```
 
 4. Restart Beacon. Its log shows `Delta ... inside Beacon` with the servers Java players can reach.

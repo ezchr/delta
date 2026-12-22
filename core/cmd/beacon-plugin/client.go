@@ -7,11 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
+	"strconv"
 	"sync"
 	"time"
 )
 
-// client is the plugin side of Beacon's plugin API (2, and 1 with an older Beacon): JSON-RPC 2.0, one JSON message per line,
+// client is the plugin side of Beacon's plugin API (3, and 2 or 1 with an older Beacon): JSON-RPC 2.0, one JSON message per line,
 // over the loopback connection to BEACON_PLUGIN_ADDR.
 type client struct {
 	c      net.Conn
@@ -22,6 +24,8 @@ type client struct {
 	closed chan struct{}
 	// onNotify gets Beacon's notifications (backends.changed, shutdown).
 	onNotify func(method string, params json.RawMessage)
+	// onRequest answers Beacon's requests (API 3).
+	onRequest func(method string, params json.RawMessage) error
 }
 
 type reply struct {
@@ -31,14 +35,16 @@ type reply struct {
 
 type wireMsg struct {
 	JSONRPC string          `json:"jsonrpc"`
-	ID      *int64          `json:"id,omitempty"`
+	ID      json.RawMessage `json:"id,omitempty"`
 	Method  string          `json:"method,omitempty"`
 	Params  json.RawMessage `json:"params,omitempty"`
 	Result  json.RawMessage `json:"result,omitempty"`
-	Error   *struct {
-		Code    int    `json:"code"`
-		Message string `json:"message"`
-	} `json:"error,omitempty"`
+	Error   *wireError      `json:"error,omitempty"`
+}
+
+type wireError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
 }
 
 // apiError is an error Beacon answered with.
@@ -80,18 +86,23 @@ func (c *client) read() {
 		if json.Unmarshal(sc.Bytes(), &m) != nil {
 			continue
 		}
+		if m.Method != "" && len(m.ID) > 0 {
+			go c.answer(m)
+			continue
+		}
 		if m.Method != "" {
 			if c.onNotify != nil {
 				go c.onNotify(m.Method, m.Params)
 			}
 			continue
 		}
-		if m.ID == nil {
+		id, err := strconv.ParseInt(string(m.ID), 10, 64)
+		if err != nil {
 			continue
 		}
 		c.mu.Lock()
-		ch := c.wait[*m.ID]
-		delete(c.wait, *m.ID)
+		ch := c.wait[id]
+		delete(c.wait, id)
 		c.mu.Unlock()
 		if ch == nil {
 			continue
@@ -102,6 +113,19 @@ func (c *client) read() {
 			ch <- reply{Result: m.Result}
 		}
 	}
+}
+
+// answer runs a request of Beacon's and tells it the outcome.
+func (c *client) answer(m wireMsg) {
+	r := wireMsg{ID: m.ID, Result: json.RawMessage(`{}`)}
+	err := errors.New("no method " + m.Method)
+	if c.onRequest != nil {
+		err = c.onRequest(m.Method, m.Params)
+	}
+	if err != nil {
+		r.Result, r.Error = nil, &wireError{Code: -32003, Message: err.Error()}
+	}
+	_ = c.send(r)
 }
 
 func (c *client) send(m wireMsg) error {
@@ -129,7 +153,7 @@ func (c *client) call(ctx context.Context, method string, params, out any) error
 	id := c.nextID
 	c.wait[id] = ch
 	c.mu.Unlock()
-	if err := c.send(wireMsg{ID: &id, Method: method, Params: p}); err != nil {
+	if err := c.send(wireMsg{ID: json.RawMessage(strconv.FormatInt(id, 10)), Method: method, Params: p}); err != nil {
 		c.mu.Lock()
 		delete(c.wait, id)
 		c.mu.Unlock()
@@ -171,13 +195,17 @@ type helloResult struct {
 }
 
 // apiVersion is the plugin API version this plugin is written for.
-const apiVersion = 2
+const apiVersion = 3
 
 func (c *client) hello(secret, version string) (helloResult, error) {
 	var h helloResult
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := c.call(ctx, "hello", map[string]any{"secret": secret, "api_version": apiVersion, "version": version}, &h); err != nil {
+	speak := apiVersion
+	if v, err := strconv.Atoi(os.Getenv("BEACON_PLUGIN_API")); err == nil && v < speak {
+		speak = v // an older Beacon refuses a plugin that says a newer version than its own
+	}
+	if err := c.call(ctx, "hello", map[string]any{"secret": secret, "api_version": speak, "version": version}, &h); err != nil {
 		return h, fmt.Errorf("hello: %w", err)
 	}
 	if h.APIVersion < 1 || h.APIVersion > apiVersion {

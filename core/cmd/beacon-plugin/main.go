@@ -65,6 +65,9 @@ func run() error {
 	logs := host.LogQueue()
 	go pumpLogs(ctx, c, logs)
 
+	if connect, _ := hello.Config["connect"].(string); strings.EqualFold(connect, "beacon") {
+		return runThroughBeacon(ctx, stop, c, hello, addr, secret, logs)
+	}
 	settings, err := parseSettings(hello.Config)
 	if err != nil {
 		return err
@@ -243,6 +246,7 @@ func parseSettings(raw map[string]any) (settings, error) {
 			}
 		case "debug":
 			s.Debug, _ = v.(bool)
+		case "connect": // "servers", the default: Delta logs players in to the servers itself (relay.go)
 		case "servers":
 			list, _ := v.([]any)
 			for _, x := range list {

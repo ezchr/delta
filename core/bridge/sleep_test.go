@@ -290,3 +290,21 @@ func TestSleepOtherPlayer(t *testing.T) {
 		}
 	}
 }
+
+// TestSleepEndsWithTheWorld: a proxy puts a player to sleep just before a server switch (it closes
+// whatever is open); the Java client, which keeps its entity data, has to be woken for the next world.
+func TestSleepEndsWithTheWorld(t *testing.T) {
+	p, take := soundPlayer(t, version.Newest)
+	p.rem.log = cfg.Log
+	p.world = newWorld(p.rem.pal, 0)
+	p.javaDim = javaDimension(0)
+	self := p.rem.gd.EntityRuntimeID
+	p.dispatchBedrock(&packet.SetActorData{EntityRuntimeID: self, EntityMetadata: protocol.EntityMetadata{
+		protocol.EntityDataKeyFlagsTwo: sleepFlag}})
+	take()
+	p.dispatchBedrock(&packet.ChangeDimension{Dimension: 1, Position: mgl32.Vec3{8, 64, 8}})
+	d, ok := selfSleepData(t, take())
+	if !ok || d.pose != poseStanding || !d.hasBed || d.bed != nil || p.self.sleeping {
+		t.Fatalf("own entity data %+v (sent %v), sleeping %v, want standing without a bed", d, ok, p.self.sleeping)
+	}
+}

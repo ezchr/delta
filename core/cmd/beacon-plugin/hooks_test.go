@@ -38,7 +38,7 @@ func startFakeBeacon(t *testing.T, answer func(method string, params json.RawMes
 			f.calls = append(f.calls, m.Method+" "+string(m.Params))
 			f.mu.Unlock()
 			res, e := answer(m.Method, m.Params)
-			out := map[string]any{"jsonrpc": "2.0", "id": *m.ID}
+			out := map[string]any{"jsonrpc": "2.0", "id": m.ID}
 			if e != nil {
 				out["error"] = e
 			} else {

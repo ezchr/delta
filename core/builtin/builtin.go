@@ -253,7 +253,7 @@ func ParseSettings(raw map[string]any) (Settings, error) {
 			for o, x := range m {
 				s.Options[o] = fmt.Sprint(x)
 			}
-		case "mode", "enabled", "sign-logins", "players", "commands":
+		case "mode", "enabled", "sign-logins", "players", "commands", "connect":
 			// Beacon's own keys
 		default:
 			s.Options[k] = fmt.Sprint(v)
