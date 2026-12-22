@@ -63,6 +63,7 @@ type movement struct {
 	glideStart, gliding bool
 	flyRequested        time.Time // when the client last asked to fly (RequestAbility)
 	swungAtAir          bool
+	lastDig             time.Time // the last input with a block being mined (swingair.go)
 	swingDidSomething   bool // a dig, use or hit since the last input (swingair.go)
 
 	// shiftKey is the shift key of the last input sent: the Java client crouches by the key of
@@ -721,7 +722,7 @@ func (p *Player) sendInput() {
 	if m.hCollision {
 		flags.Set(packet.InputFlagHorizontalCollision)
 	}
-	if m.swungAtAir && !m.swingDidSomething {
+	if p.missedSwing(time.Now()) {
 		flags.Set(packet.InputFlagMissedSwing)
 	}
 	m.swungAtAir, m.swingDidSomething = false, false
