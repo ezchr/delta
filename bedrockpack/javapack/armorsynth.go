@@ -56,6 +56,9 @@ func (b *builder) synthLayer(a *attachable, slot string) ([]byte, bool) {
 	if !found {
 		return nil, false
 	}
+	if _, _, err := toPNG(data, tga); err != nil {
+		return nil, false
+	}
 	var src image.Image
 	var err error
 	if tga {
@@ -71,7 +74,7 @@ func (b *builder) synthLayer(a *attachable, slot string) ([]byte, bool) {
 	if tw <= 0 || th <= 0 {
 		tw, th = float64(sb.Dx()), float64(sb.Dy())
 	}
-	dens := math.Max(1, math.Round(float64(sb.Dx())/tw))
+	dens := math.Min(32, math.Max(1, math.Round(float64(sb.Dx())/tw))) // a geometry may claim a tiny texture
 	sx, sy := float64(sb.Dx())/tw, float64(sb.Dy())/th
 	dst := image.NewNRGBA(image.Rect(0, 0, int(64*dens), int(32*dens)))
 	drew := false

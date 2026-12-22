@@ -102,7 +102,7 @@ func ReadSource(r io.ReaderAt, size int64, uuid, version, contentKey string) (*S
 			return nil, fmt.Errorf("pack is larger than %d bytes unpacked", maxPackBytes)
 		}
 		s.files[strings.TrimPrefix(name, root)] = b
-		s.keep(strings.TrimPrefix(name, root), own[len(root):])
+		s.keep(strings.TrimPrefix(name, root), ownPath(own, depth))
 	}
 	if contentKey != "" {
 		if err := s.decrypt(contentKey); err != nil {
@@ -119,6 +119,15 @@ func ReadSource(r io.ReaderAt, size int64, uuid, version, contentKey string) (*S
 	}
 	s.Name = m.Header.Name
 	return s, nil
+}
+
+// ownPath is a path without its first depth directories (the pack's root). Lower case may have
+// another length than the name as written, so the root is not cut off by its length.
+func ownPath(own string, depth int) string {
+	for ; depth > 0; depth-- {
+		_, own, _ = strings.Cut(own, "/")
+	}
+	return own
 }
 
 // unusedFile reports whether the converter never looks at a file of this kind (Ogg sounds are
@@ -258,14 +267,14 @@ func stripJSON(b []byte) []byte {
 				i++
 			}
 			i++
-		case c == ',':
-			// Drop a trailing comma before } or ].
-			j := i + 1
-			for j < len(b) && (b[j] == ' ' || b[j] == '\n' || b[j] == '\r' || b[j] == '\t') {
-				j++
+		case c == '}' || c == ']':
+			// Drop a trailing comma before it (comments between them are gone from out already).
+			j := len(out)
+			for j > 0 && (out[j-1] == ' ' || out[j-1] == '\n' || out[j-1] == '\r' || out[j-1] == '\t') {
+				j--
 			}
-			if j < len(b) && (b[j] == '}' || b[j] == ']') {
-				continue
+			if j > 0 && out[j-1] == ',' {
+				out = append(out[:j-1], out[j:]...)
 			}
 			out = append(out, c)
 		default:

@@ -788,7 +788,7 @@ func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, ite
 	fmt.Fprintf(key, "o%v|", in.FineOffsets)
 	fmt.Fprintf(key, "w%s|%s|", strings.Join(in.IconWants, ","), strings.Join(in.PicWants, ","))
 	for _, pk := range packs {
-		fmt.Fprintf(key, "%s_%s_%d|", pk.UUID(), pk.Version(), pk.Len())
+		fmt.Fprintf(key, "%s_%s_%x|", pk.UUID(), pk.Version(), pk.Checksum()) // an edited pack may keep its version and size
 		names = append(names, pk.Name())
 	}
 	for _, it := range items {
@@ -821,6 +821,11 @@ func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, ite
 	buildMu.Lock()
 	b := builds[k]
 	buildMu.Unlock()
+	if b != nil && !b.res.Empty() {
+		if _, err := os.Stat(javaPackPath(b.sha)); err != nil {
+			b = nil // pruned from the cache: made again, or clients have nothing to download
+		}
+	}
 	if b == nil {
 		b = loadBuild(k, func() ([]*javapack.Source, *javapack.Source) {
 			var srcs []*javapack.Source

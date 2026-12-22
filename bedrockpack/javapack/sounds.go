@@ -22,31 +22,60 @@ func SoundFiles(defs []byte, read func(name string) ([]byte, bool)) map[string][
 		Stream   bool    `json:"stream,omitempty"`
 		Distance int     `json:"attenuation_distance,omitempty"`
 	}
-	var in struct {
-		Definitions map[string]struct {
-			Max    float64           `json:"max_distance"`
-			Sounds []json.RawMessage `json:"sounds"`
-		} `json:"sound_definitions"`
-	}
-	if json.Unmarshal(stripJSON(defs), &in) != nil {
+	var list map[string]json.RawMessage
+	if json.Unmarshal(stripJSON(defs), &list) != nil {
 		return nil
 	}
+	if raw, ok := list["sound_definitions"]; ok { // else the old layout: the events at the top
+		list = nil
+		if json.Unmarshal(raw, &list) != nil {
+			return nil
+		}
+	}
 	out, events := map[string][]byte{}, map[string]map[string]any{}
-	for id, d := range in.Definitions {
+	for _, id := range sortedKeys(list) {
+		var d struct {
+			Max    any               `json:"max_distance"`
+			Sounds []json.RawMessage `json:"sounds"`
+		}
+		if json.Unmarshal(list[id], &d) != nil {
+			continue // costs only itself
+		}
 		var sounds []entry
 		for _, raw := range d.Sounds {
 			var s entry
-			if json.Unmarshal(raw, &s.Name) != nil && json.Unmarshal(raw, &s) != nil {
-				continue
+			if json.Unmarshal(raw, &s.Name) != nil {
+				var o map[string]any
+				if json.Unmarshal(raw, &o) != nil {
+					continue
+				}
+				s.Name, _ = o["name"].(string)
+				s.Stream, _ = o["stream"].(bool)
+				if v, ok := o["volume"].(float64); ok {
+					s.Volume = max(v, 0.0001) // Java refuses 0, which is how a pack mutes a sound
+				}
+				if v, ok := o["pitch"].(float64); ok && v > 0 {
+					s.Pitch = v
+				}
+				if v, ok := o["weight"].(float64); ok && v >= 1 {
+					s.Weight = int(v)
+				}
 			}
-			src := strings.ToLower(strings.TrimSuffix(s.Name, path.Ext(s.Name)))
+			src := strings.ToLower(s.Name)
+			switch ext := path.Ext(src); ext { // a name may have a dot of its own
+			case ".ogg", ".wav", ".fsb", ".mp3":
+				src = strings.TrimSuffix(src, ext)
+			}
 			b, ok := read(src + ".ogg")
 			if !ok || !javaPath.MatchString(src) {
 				continue
 			}
 			name := strings.TrimPrefix(src, "sounds/")
 			out["assets/"+Namespace+"/sounds/"+name+".ogg"] = b
-			s.Name, s.Distance = Namespace+":"+name, int(d.Max)
+			s.Name = Namespace + ":" + name
+			if v, ok := d.Max.(float64); ok && v > 0 {
+				s.Distance = int(v)
+			}
 			sounds = append(sounds, s)
 		}
 		if len(sounds) > 0 {

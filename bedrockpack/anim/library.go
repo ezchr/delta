@@ -5,6 +5,7 @@ import (
 	"compress/flate"
 	"encoding/json"
 	"io"
+	"strconv"
 	"sync"
 )
 
@@ -36,6 +37,10 @@ func NewLibrary() *Library {
 func (l *Library) AddFile(name string, data []byte) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	// Two packs may have a file of the same name: each is kept, for the ids only it has.
+	for base, n := name, 2; l.files[name] != nil; n++ {
+		name = base + "#" + strconv.Itoa(n)
+	}
 	l.files[name] = &libFile{raw: data}
 	for _, id := range scanIDs(data) {
 		l.index[id] = name

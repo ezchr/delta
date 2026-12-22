@@ -21,6 +21,7 @@ type geometry struct {
 	id         string
 	texW, texH float64
 	bones      []geoBone
+	parent     string // the legacy layout's parent, until resolveParents
 }
 
 type geoBone struct {
@@ -53,7 +54,11 @@ func parseGeometries(b []byte, out map[string]*geometry) {
 		return
 	}
 	if raw, ok := top["minecraft:geometry"]; ok {
-		var list []struct {
+		var raws []json.RawMessage
+		if json.Unmarshal(raw, &raws) != nil {
+			return
+		}
+		type entry struct {
 			Description struct {
 				Identifier string  `json:"identifier"`
 				TexW       float64 `json:"texture_width"`
@@ -61,11 +66,9 @@ func parseGeometries(b []byte, out map[string]*geometry) {
 			} `json:"description"`
 			Bones []geoBone `json:"bones"`
 		}
-		if json.Unmarshal(raw, &list) != nil {
-			return
-		}
-		for _, g := range list {
-			if g.Description.Identifier == "" {
+		for _, raw := range raws {
+			var g entry // each on its own: one that is not readable costs only itself
+			if json.Unmarshal(raw, &g) != nil || g.Description.Identifier == "" {
 				continue
 			}
 			out[g.Description.Identifier] = &geometry{id: g.Description.Identifier, texW: g.Description.TexW, texH: g.Description.TexH, bones: g.Bones}
@@ -78,7 +81,6 @@ func parseGeometries(b []byte, out map[string]*geometry) {
 		TexH  float64   `json:"textureheight"`
 		Bones []geoBone `json:"bones"`
 	}
-	parents := map[string]string{}
 	for k, raw := range top {
 		if !strings.HasPrefix(k, "geometry.") {
 			continue
@@ -88,16 +90,21 @@ func parseGeometries(b []byte, out map[string]*geometry) {
 			continue
 		}
 		id, parent, _ := strings.Cut(k, ":")
-		out[id] = &geometry{id: id, texW: g.TexW, texH: g.TexH, bones: g.Bones}
-		if parent != "" {
-			parents[id] = parent
-		}
+		out[id] = &geometry{id: id, texW: g.TexW, texH: g.TexH, bones: g.Bones, parent: parent}
 	}
-	for id, parent := range parents {
-		g, p := out[id], out[parent]
-		if p == nil {
-			continue
+}
+
+// resolveParents gives every legacy geometry what it inherits, once the packs' files are all read:
+// a parent may be in another file, and have a parent itself.
+func resolveParents(geos map[string]*geometry) {
+	var resolve func(g *geometry)
+	resolve = func(g *geometry) {
+		p := geos[g.parent]
+		g.parent = "" // done, and a cycle ends here
+		if p == nil || p == g {
+			return
 		}
+		resolve(p)
 		if g.texW == 0 {
 			g.texW, g.texH = p.texW, p.texH
 		}
@@ -113,6 +120,9 @@ func parseGeometries(b []byte, out map[string]*geometry) {
 			}
 		}
 		g.bones = append(bones, g.bones...)
+	}
+	for _, g := range geos {
+		resolve(g)
 	}
 }
 
@@ -248,6 +258,8 @@ type element struct {
 type face struct {
 	ok bool
 	uv [4]float64 // texture pixels (scaled to 0..16 when written)
+	// turn is how far the texture is turned on the face: 0, 90, 180 or 270 degrees.
+	turn int
 }
 
 var faceNames = [6]string{"north", "east", "south", "west", "up", "down"}
@@ -364,6 +376,7 @@ func cubeFaces(c geoCube, mirror bool) [6]face {
 		var per map[string]struct {
 			UV     [2]float64  `json:"uv"`
 			UVSize *[2]float64 `json:"uv_size"`
+			Turn   float64     `json:"uv_rotation"`
 		}
 		if json.Unmarshal(c.UV, &per) != nil {
 			return f
@@ -373,28 +386,41 @@ func cubeFaces(c geoCube, mirror bool) [6]face {
 			if !ok {
 				continue
 			}
-			w, h := 0.0, 0.0
+			// Without a size the face takes as many texels as it is big.
+			w, h := sx, sy
+			switch {
+			case i == 1 || i == 3:
+				w = sz
+			case i >= 4:
+				h = sz
+			}
 			if p.UVSize != nil {
 				w, h = p.UVSize[0], p.UVSize[1]
 			}
 			u, v := p.UV[0], p.UV[1]
 			if i >= 4 { // up/down: turned 180 degrees
-				f[i] = face{true, [4]float64{u + w, v + h, u, v}}
+				f[i] = face{ok: true, uv: [4]float64{u + w, v + h, u, v}}
 			} else {
-				f[i] = face{true, [4]float64{u, v, u + w, v + h}}
+				f[i] = face{ok: true, uv: [4]float64{u, v, u + w, v + h}}
+			}
+			if t := int(p.Turn); t%90 == 0 {
+				f[i].turn = (t%360 + 360) % 360
 			}
 		}
 		return f
 	}
 	u, v := box[0], box[1]
+	// Box UV counts whole texels: the strips of a 8.5 wide cube are 8 wide.
+	full := [3]float64{sx, sy, sz}
+	sx, sy, sz = math.Floor(sx+1e-6), math.Floor(sy+1e-6), math.Floor(sz+1e-6)
 	u1, u2, u3, u4 := u+sz, u+sz+sx, u+sz+sx+sz, u+2*sz+2*sx
 	v1, v2 := v+sz, v+sz+sy
-	f[0] = face{true, [4]float64{u1, v1, u2, v2}}     // north (front)
-	f[1] = face{true, [4]float64{u, v1, u1, v2}}      // east (right side)
-	f[2] = face{true, [4]float64{u3, v1, u4, v2}}     // south (back)
-	f[3] = face{true, [4]float64{u2, v1, u3, v2}}     // west (left side)
-	f[4] = face{true, [4]float64{u2, v1, u1, v}}      // up
-	f[5] = face{true, [4]float64{u2 + sx, v1, u2, v}} // down
+	f[0] = face{ok: true, uv: [4]float64{u1, v1, u2, v2}}     // north (front)
+	f[1] = face{ok: true, uv: [4]float64{u, v1, u1, v2}}      // east (right side)
+	f[2] = face{ok: true, uv: [4]float64{u3, v1, u4, v2}}     // south (back)
+	f[3] = face{ok: true, uv: [4]float64{u2, v1, u3, v2}}     // west (left side)
+	f[4] = face{ok: true, uv: [4]float64{u2, v1, u1, v}}      // up
+	f[5] = face{ok: true, uv: [4]float64{u2 + sx, v1, u2, v}} // down
 	if mirror {
 		for i := 0; i < 4; i++ {
 			f[i].uv[0], f[i].uv[2] = f[i].uv[2], f[i].uv[0]
@@ -405,6 +431,7 @@ func cubeFaces(c geoCube, mirror bool) [6]face {
 		}
 	}
 	// Faces with no area (a plane's edges) are dropped.
+	sx, sy, sz = full[0], full[1], full[2]
 	if sx == 0 || sy == 0 {
 		f[0].ok, f[2].ok = sx != 0 && sy != 0, sx != 0 && sy != 0
 	}
@@ -487,10 +514,11 @@ func modelJSON(els []element, tex string, texW, texH float64) map[string]any {
 			if !f.ok {
 				continue
 			}
-			faces[faceNames[i]] = map[string]any{
-				"uv":      faceUV(f.uv, texW, texH),
-				"texture": "#0",
+			fm := map[string]any{"uv": faceUV(f.uv, texW, texH), "texture": "#0"}
+			if f.turn != 0 {
+				fm["rotation"] = f.turn
 			}
+			faces[faceNames[i]] = fm
 		}
 		if len(faces) == 0 {
 			continue

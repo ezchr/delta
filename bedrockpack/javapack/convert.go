@@ -23,7 +23,7 @@ import (
 )
 
 // Version changes when the converter's output changes (part of the conversion cache key).
-const Version = 21
+const Version = 22
 
 // The resource pack formats of Java 26.2 (88) to 26.4 (104), and of 1.21.4 (46), the oldest client
 // whose item definitions can do what the converted ones do (Input.OldClients).
@@ -216,6 +216,7 @@ func (r *Result) Empty() bool {
 }
 
 type builder struct {
+	flips map[string]flipbook // animated textures by path (flipbook.go)
 	// variants and seen are the icon variants and picture sizes of the drawn screens (icons.go).
 	variants []iconVariant
 	seen     map[string]map[[2]int]bool
@@ -280,7 +281,9 @@ func Convert(in *Input) (*Result, error) {
 				parseGeometries(f, b.geos)
 			}
 		}
+		b.readFlipbooks(s)
 	}
+	resolveParents(b.geos)
 	b.particles()
 	b.overrides()
 	b.readAttachables()
@@ -584,7 +587,11 @@ func (b *builder) textureAt(dir, root, p string) (texInfo, bool) {
 		return texInfo{}, false
 	}
 	// The same picture under another name is that one: one copy in the client's atlas.
-	sum := sha1.Sum(png)
+	meta := b.flipMeta(dir, p, size)
+	if meta != nil {
+		size.Y = size.X // a model's UV is of one frame
+	}
+	sum := sha1.Sum(append(png[:len(png):len(png)], meta...))
 	same := dir + "|" + string(sum[:])
 	if t, ok := b.texSame[same]; ok {
 		b.texDone[key] = t
@@ -592,7 +599,11 @@ func (b *builder) textureAt(dir, root, p string) (texInfo, bool) {
 	}
 	name := strings.TrimPrefix(strings.ToLower(p), "textures/")
 	safe := b.safeName("tex/"+dir, name)
-	b.smallLater("assets/"+Namespace+"/textures/"+dir+"/"+safe+".png", png)
+	file := "assets/" + Namespace + "/textures/" + dir + "/" + safe + ".png"
+	b.smallLater(file, png)
+	if meta != nil {
+		b.files[file+".mcmeta"] = meta
+	}
 	t := texInfo{id: Namespace + ":" + dir + "/" + safe, size: size}
 	b.texDone[key] = t
 	if b.texSame == nil {
@@ -624,12 +635,19 @@ func (b *builder) overrides() {
 					continue
 				}
 				data, _ := s.File(n)
-				png, _, err := toPNG(data, ext == ".tga")
+				png, size, err := toPNG(data, ext == ".tga")
 				if err != nil {
 					continue
 				}
 				seen[dst] = true
 				b.files[dst] = png
+				meta := b.flipMeta(kind.to, strings.TrimSuffix(n, ext), size)
+				if meta == nil && tallJava()[java] && isStrip(size) {
+					meta = []byte(`{"animation":{}}`) // the game's own animated texture, redrawn
+				}
+				if meta != nil {
+					b.files[dst+".mcmeta"] = meta
+				}
 				b.res.Stats.Overrides++
 			}
 		}

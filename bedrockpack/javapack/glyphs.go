@@ -50,12 +50,12 @@ func (b *builder) glyphSheets() {
 		Ascent int      `json:"ascent"`
 		Chars  []string `json:"chars"`
 	}
-	// The first pack that has a page wins (packs are in priority order).
+	// The last pack that has a page wins, as with every other file.
 	pages := map[int][]byte{}
 	for _, s := range b.in.Packs {
 		for _, n := range s.Files("font/") {
 			page, ok := glyphPage(n)
-			if !ok || pages[page] != nil {
+			if !ok {
 				continue
 			}
 			if data, _ := s.File(n); len(data) > 0 {
@@ -70,7 +70,11 @@ func (b *builder) glyphSheets() {
 	sort.Ints(order)
 	var providers []provider
 	for _, page := range order {
-		img, err := png.Decode(bytes.NewReader(pages[page]))
+		_, _, err := toPNG(pages[page], false) // its size, before it is decoded
+		var img image.Image
+		if err == nil {
+			img, err = png.Decode(bytes.NewReader(pages[page]))
+		}
 		if err != nil {
 			b.res.Stats.miss("glyph sheet glyph_%X: %v", page, err)
 			continue
