@@ -28,7 +28,7 @@ import (
 // Backend is one of Beacon's servers.
 type Backend struct {
 	Name string
-	// JavaNative: the server speaks Java itself (Crossfly, Paper): never served through Delta.
+	// JavaNative: the server speaks Java itself (Crossfly, Paper): served through Delta only when the servers setting names it.
 	JavaNative bool
 	// JavaAddress is where Java players reach a java-native server (a Java transfer).
 	JavaAddress string
@@ -345,8 +345,8 @@ func (r *Router) SetBackends(list []Backend) {
 	var order []string
 	for _, b := range list {
 		switch {
-		case b.JavaNative:
-			continue // speaks Java itself: Java players get a transfer to its java-address
+		case b.JavaNative && len(r.s.Servers) == 0:
+			continue // speaks Java itself: Java players get a transfer to its java-address (named in servers: served here too)
 		case len(r.s.Servers) > 0 && !slices.ContainsFunc(r.s.Servers, func(n string) bool { return strings.EqualFold(n, b.Name) }):
 			continue
 		}
