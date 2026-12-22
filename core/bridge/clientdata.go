@@ -164,7 +164,7 @@ func (p *Player) clientData(ctx context.Context, target string) login.ClientData
 		GUIScale:          -1,
 		GameVersion:       protocol.CurrentVersion,
 		LanguageCode:      bedrockLanguage(p.info.Locale),
-		MaxViewDistance:   255,
+		MaxViewDistance:   48, // what a Windows PC sends; no device claims 255
 		PlatformType:      0,
 		GraphicsMode:      1,
 		ServerAddress:     loginServerAddress(target),
