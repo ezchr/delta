@@ -56,6 +56,7 @@ class Native:
         self._lib = lib
         self.path = path
         self.digest = digest
+        self.helper = ""  # the drawn screens' layout helper shipped in the wheel
         c = ctypes
         lib.jb_version.restype = c.c_void_p
         lib.jb_start.argtypes = [c.c_char_p]
@@ -144,16 +145,17 @@ def load(cache_dir: str | os.PathLike) -> Native:
             except OSError:
                 pass
     # The drawn screens' layout helper ships beside the library; the Go side runs it as a
-    # subprocess (found by DELTA_JSONUI_HELPER: os.Executable is the server here).
+    # subprocess. Its path goes to the core as the option jsonui_helper: a Go library sees the
+    # environment its process was started with, not what is set here.
     helper = src.with_name("delta-jsonui.exe" if sys.platform == "win32" else "delta-jsonui")
-    if helper.exists() and not os.environ.get("DELTA_JSONUI_HELPER"):
+    if helper.exists():
         if sys.platform != "win32":
             try:
                 helper.chmod(helper.stat().st_mode | 0o111)
             except OSError:
                 pass
-        os.environ["DELTA_JSONUI_HELPER"] = str(helper)
     native = Native(ctypes.CDLL(str(dst)), str(dst), digest)
     native.stale = False
+    native.helper = str(helper) if helper.exists() else ""
     setattr(sys, _SYS_KEY, native)
     return native

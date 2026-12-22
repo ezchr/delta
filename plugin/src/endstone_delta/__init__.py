@@ -185,6 +185,8 @@ class DeltaPlugin(Plugin):
             self.logger.warning("the plugin was updated while the server ran: restart the server to use the new core")
         try:
             cfg = self._core_config()
+            if self._native.helper:
+                cfg["options"].setdefault("jsonui_helper", self._native.helper)
             self._native.start(cfg)
         except Exception as e:  # noqa: BLE001
             self.logger.error(f"could not start the core: {e}" + chr(10) + traceback.format_exc())

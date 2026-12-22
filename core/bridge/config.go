@@ -157,6 +157,11 @@ func Run(c Config, l *jserver.Listener) {
 			gameDir = filepath.Join(cfg.DataDir, "game_ui")
 		}
 	}
+	if h := strings.TrimSpace(option("jsonui_helper", "")); h != "" && os.Getenv("DELTA_JSONUI_HELPER") == "" {
+		// The Endstone plugin gives the path of the one in its wheel here: this library does not
+		// see an environment variable the plugin sets.
+		os.Setenv("DELTA_JSONUI_HELPER", h)
+	}
 	if os.Getenv("DELTA_JSONUI_FONTS") == "" && cfg.DataDir != "" {
 		// The game's fonts for the layout helper, from the data folder when they are there
 		// (beside the helper otherwise).
