@@ -56,3 +56,5 @@ replace delta/packconv => ../packconv
 replace github.com/sandertv/gophertunnel => github.com/ezchr/gophertunnel v1.63.1-0.20261218093745-0ed132d46328
 
 replace github.com/ezchr/delta/bedrockpack => ../bedrockpack
+
+replace github.com/df-mc/go-nethernet => github.com/ezchr/go-nethernet v1.0.29

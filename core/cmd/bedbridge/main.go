@@ -105,7 +105,7 @@ func run() error {
 	svc, err := service.StartBridge(cfg, logs, service.Overrides{
 		Identity: identity,
 		Listener: ln,
-		Route:    func(string, net.Addr) (string, string, error) { return routes.pick(), "", nil },
+		Route:    func(string, net.Addr) (string, string, error) { return withTransport(routes.pick()), "", nil },
 	})
 	if err != nil {
 		return err
@@ -154,6 +154,46 @@ func bedrockAddress(s string) (string, error) {
 		return "", fmt.Errorf("%q is not a server address (address or address:port)", s)
 	}
 	return net.JoinHostPort(h, p), nil
+}
+
+// withTransport is addr with the transport its server speaks: RakNet (UDP) when it answers a ping, else
+// NetherNet when it takes TCP connections on the port. One that answers neither is tried with RakNet.
+func withTransport(addr string) string {
+	if strings.HasPrefix(addr, "nethernet:") {
+		return addr
+	}
+	tcp := make(chan bool, 1)
+	go func() {
+		c, err := net.DialTimeout("tcp", addr, 2*time.Second)
+		if err == nil {
+			_ = c.Close()
+		}
+		tcp <- err == nil
+	}()
+	if answersPing(addr, 1500*time.Millisecond) || !<-tcp {
+		return addr
+	}
+	return "nethernet:" + addr
+}
+
+// answersPing asks twice for the server list entry of a RakNet server.
+func answersPing(addr string, wait time.Duration) bool {
+	c, err := net.Dial("udp", addr)
+	if err != nil {
+		return false
+	}
+	defer c.Close()
+	ping := append(make([]byte, 9), 0, 0xff, 0xff, 0, 0xfe, 0xfe, 0xfe, 0xfe, 0xfd, 0xfd, 0xfd, 0xfd, 0x12, 0x34, 0x56, 0x78, 0, 0, 0, 0, 0, 0, 0, 1)
+	ping[0] = 1 // unconnected ping: time, magic, client id
+	buf := make([]byte, 2048)
+	for range 2 {
+		_, _ = c.Write(ping)
+		_ = c.SetReadDeadline(time.Now().Add(wait / 2))
+		if n, err := c.Read(buf); err == nil && n > 0 && buf[0] == 0x1c {
+			return true
+		}
+	}
+	return false
 }
 
 // listenLocal listens on port of 127.0.0.1. Windows lets it share the port with a program that
