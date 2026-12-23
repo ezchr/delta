@@ -35,7 +35,7 @@ func runThroughBeacon(ctx context.Context, stop context.CancelFunc, c *client, h
 	if hello.APIVersion < 3 {
 		return fmt.Errorf(`connect = "beacon" needs a Beacon with plugin API 3; this one has %d: update Beacon or take the setting out`, hello.APIVersion)
 	}
-	d := &door{addr: addr, secret: secret, logs: logs, transfers: map[string]func(string) error{}}
+	d := &door{notify: c.notify, addr: addr, secret: secret, logs: logs, transfers: map[string]func(string) error{}}
 	c.onRequest = d.request
 	inst, err := builtin.Start(builtin.Options{Settings: hello.Config, Backends: builtinBackends(hello.Backends),
 		DataDir: os.Getenv("BEACON_PLUGIN_DATA"), Version: version, Accept: d.accept, Log: slog.New(beaconLog{c})})
@@ -77,6 +77,7 @@ func builtinBackends(list []backend) []builtin.Backend {
 type door struct {
 	addr, secret string
 	logs         *host.Logs
+	notify       func(method string, params any) error
 	next         atomic.Uint64
 	mu           sync.Mutex
 	transfers    map[string]func(address string) error // by connection
@@ -105,6 +106,11 @@ func (d *door) accept(p *inproc.Conn) {
 			delete(d.transfers, id)
 			d.mu.Unlock()
 		}()
+		if pl.Ping != nil {
+			gone := make(chan struct{})
+			defer close(gone)
+			go d.reportPing(id, pl.Ping, gone)
+		}
 	}
 	go func() {
 		defer c.Close()
@@ -136,6 +142,28 @@ func (d *door) accept(p *inproc.Conn) {
 		}
 		if _, err := p.Write(b); err != nil {
 			return
+		}
+	}
+}
+
+// reportPing tells Beacon the player's round trip to Delta (player.ping) as it changes: the connection
+// Beacon has is a loopback one. An older Beacon ignores it.
+func (d *door) reportPing(id string, ping func() time.Duration, gone <-chan struct{}) {
+	t := time.NewTicker(2 * time.Second)
+	defer t.Stop()
+	last := int64(0)
+	for {
+		select {
+		case <-gone:
+			return
+		case <-t.C:
+		}
+		ms := ping().Milliseconds()
+		if ms == 0 && ping() > 0 {
+			ms = 1
+		}
+		if ms != last && d.notify("player.ping", map[string]any{"connection": id, "ms": ms}) == nil {
+			last = ms
 		}
 	}
 }

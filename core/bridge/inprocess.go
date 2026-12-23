@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"strings"
+	"time"
 
 	"delta/core/inproc"
 
@@ -71,7 +72,12 @@ func (inProcessNet) Listen(string) (minecraft.NetworkListener, error)    { retur
 // inProcessContext carries what Beacon is told about the player to the dial.
 func (p *Player) inProcessContext(ctx context.Context, server string) context.Context {
 	pl := &inproc.Player{Server: server, Name: p.name, Address: p.who.Address, JavaProxied: InProcessJavaProxied,
-		JavaTransfer: func(address string) error { return p.MoveTo("", server, address) }}
+		JavaTransfer: func(address string) error { return p.MoveTo("", server, address) },
+		Ping: func() time.Duration {
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			return p.ping.java
+		}}
 	return context.WithValue(ctx, inProcessCtxKey{}, pl)
 }
 

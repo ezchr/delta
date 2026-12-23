@@ -28,6 +28,8 @@ type Player struct {
 	// JavaTransfer, when set, sends the Java player to a Java server (host:port) with a Java
 	// transfer: for servers that speak Java themselves (java-native).
 	JavaTransfer func(address string) error
+	// Ping is the Java client's round trip to Delta, 0 while not measured.
+	Ping func() time.Duration
 }
 
 // Addr is the address of an end of an in-memory connection.
