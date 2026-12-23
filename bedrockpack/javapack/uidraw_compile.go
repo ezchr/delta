@@ -138,16 +138,21 @@ func (a *DrawAtlas) emits(dl *DrawList, c *Compiled) []*uiEmit {
 		if op >= 0 {
 			im := dl.Images[op]
 			var es []*uiEmit
-			if ni := a.nine[im.Tex]; ni != nil {
+			pi := a.plain[im.Tex]
+			exact := pi != nil && pi.sizes[[2]int{im.W, im.H}] != nil
+			if ni := a.nine[im.Tex]; ni != nil && !exact {
+				if ni.varied {
+					a.wantPic(im) // its middle is more than stretched rows: a picture next time
+				}
 				if !a.fine && (im.Y%uiRow)%2 == 1 {
 					// Its first band on an even offset; the others start at a line's top. The
 					// whole picture moves up a pixel, so its pieces stay together.
 					im.Y--
 				}
 				es = a.nineEmits(ni, im, order)
-			} else if pi := a.plain[im.Tex]; pi != nil {
+			} else if pi != nil {
 				es = plainEmits(pi, im, order, a.fine)
-				if _, exact := pi.sizes[[2]int{im.W, im.H}]; !exact {
+				if !exact {
 					a.wantPic(im) // drawn at the nearest size it has: made at this one next time
 				}
 			}
@@ -344,8 +349,12 @@ func textEmits(t DrawText, order int) []*uiEmit {
 		return nil
 	}
 	var out []*uiEmit
+	tall := 8
+	if t.Size == textLarge {
+		tall = 12 // its lower part is on the next line: kept over what that line draws
+	}
 	for _, r := range runs {
-		e := &uiEmit{x: x, row: t.Y / uiRow, dy: t.Y % uiRow, bottom: (t.Y + 7) / uiRow, h: 9, order: order,
+		e := &uiEmit{x: x, row: t.Y / uiRow, dy: t.Y % uiRow, bottom: (t.Y + tall - 1) / uiRow, h: tall + 1, order: order,
 			text: r.Text, advance: r.Width, color: r.Color, bold: r.Bold, italic: r.Italic, isText: true, minDY: -1, small: t.Size, shadow: t.Shadow}
 		if r.Uni { // on the nearest line, where the unifont puts it
 			e.row = (t.Y + uiRow/2) / uiRow

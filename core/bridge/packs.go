@@ -779,11 +779,13 @@ func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, ite
 	}
 	sort.SliceStable(packs, func(i, j int) bool { return rank[packs[i].UUID().String()] < rank[packs[j].UUID().String()] })
 
-	in := &javapack.Input{MaxParts: animParts, FullParts: animFullMobs > 0, FormIcons: formIconsOn, DrawScreens: formDrawOn, GameUI: gameUI.src,
+	ensureGameUI(packs)
+	gameSrc, gameDir := gameUINow()
+	in := &javapack.Input{MaxParts: animParts, FullParts: animFullMobs > 0, FormIcons: formIconsOn, DrawScreens: formDrawOn, GameUI: gameSrc,
 		JavaItem: func(id string) string { return javaItemName(id, 0, "") }}
 	var names []string
 	key := sha1.New()
-	fmt.Fprintf(key, "v%d,%s|p%d,%v|i%v|d%v|g%s|", javapack.Version, converterBuild(), in.MaxParts, in.FullParts, in.FormIcons, in.DrawScreens, gameUI.dir)
+	fmt.Fprintf(key, "v%d,%s|p%d,%v|i%v|d%v|g%s|", javapack.Version, converterBuild(), in.MaxParts, in.FullParts, in.FormIcons, in.DrawScreens, gameDir)
 	in.IconWants, in.PicWants = iconWants(), picWants()
 	in.FineOffsets = strings.TrimSpace(option("drawn_offsets", "9")) == "18"
 	fmt.Fprintf(key, "o%v|", in.FineOffsets)

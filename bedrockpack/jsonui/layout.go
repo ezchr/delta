@@ -661,6 +661,11 @@ func (l *Layout) place(c *Control, x, y float64) {
 				col, row = k.gridIndex%cols, k.gridIndex/cols
 			}
 			px, py = x+float64(col)*kw, y+float64(row)*kh
+			if cols, _, _ := l.screen.gridShape(c, kw, c.size[0]); c.grid.rescale == "horizontal" && c.grid.dims == nil {
+				// The width the columns leave over is on both sides alike (measured on the
+				// client: 3 columns of 100 in a grid of 325 start 12.5 in).
+				px += math.Max(0, c.size[0]-float64(cols)*kw) / 2
+			}
 		} else if sa >= 0 {
 			// stack children follow each other; anchors and offset are not read, except with
 			// use_child_anchors: against the parent across, against the child's own size along

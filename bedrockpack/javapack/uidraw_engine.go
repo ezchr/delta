@@ -98,10 +98,12 @@ func (lib *uiLib) engineDefs() (*jsonui.Defs, int) {
 	return d, game
 }
 
-// engineFallback stands in for the game's toggle and scrolling panel when the game's pack is not
+// engineFallback stands in for the game's button, toggle and scrolling panel when the game's pack is not
 // given: their looks and content from the variables screens set.
 func engineFallback(ref string) map[string]any {
 	switch ref {
+	case "common.button":
+		return map[string]any{"type": "button", "default_control": "default", "hover_control": "hover", "pressed_control": "pressed"}
 	case "common.toggle":
 		return map[string]any{"type": "toggle", "checked_control": "checked", "unchecked_control": "unchecked",
 			"controls": []any{map[string]any{"checked@$checked_control": map[string]any{}},

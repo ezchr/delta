@@ -672,5 +672,14 @@ func perlinTop(pcs []perlinControl, cs []*jsonui.Control, content bool) *jsonui.
 			return cs[i]
 		}
 	}
+	if content {
+		// A pack's own content without that factory (it makes its screens itself): the game's base
+		// screen has the content at its root_screen_panel.
+		for i, pc := range pcs {
+			if pc.ID == "root_screen_panel" {
+				return cs[i]
+			}
+		}
+	}
 	return nil
 }

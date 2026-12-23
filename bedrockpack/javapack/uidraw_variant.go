@@ -41,7 +41,8 @@ func (lib *uiLib) makeVariant(key string) *uiTexture {
 	if base == nil || key == baseOf(key) {
 		return nil
 	}
-	img := base.decode()
+	// A part of a picture too big to draw whole: the frames of an animation in one long strip.
+	img := base.decodeUpTo(8192)
 	if img == nil {
 		return nil
 	}

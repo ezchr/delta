@@ -1951,6 +1951,11 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 			}
 			out.Images = append(out.Images, DrawImage{Tex: tex, X: round(x), Y: round(y), W: round(w), H: round(h), Tint: tint})
 			*acc = append(*acc, uiDraw{layer, len(*acc), len(out.Images) - 1})
+			if b.data.seenAll && tex == seenPic {
+				if step := b.framePart(n); step != "" { // the part of an animated button picture
+					out.Images = append(out.Images, DrawImage{Tex: variantKey(seenPic, step), X: round(x), Y: round(y), W: round(w), H: round(h)})
+				}
+			}
 			return
 		}()
 	case "label":
@@ -2007,10 +2012,32 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 			if b.data.Side != nil {
 				lines = b.sideLines(n, lines)
 			}
+			top := 0.0
+			if f, _ := b.val(n, "font_type").(string); strings.EqualFold(f, "MinecraftTen") {
+				lines = tenLines(lines, int(n.w+0.5), size)
+				if n.h > 0 && len(lines) > 0 {
+					top = 0.28 * n.h / float64(len(lines)) // the room that font leaves over its capitals
+				}
+			}
 			for i, line := range lines {
-				y := n.y + float64(i)*lh
+				y := n.y + top + float64(i)*lh
 				if !inClip(y, 8) {
 					continue
+				}
+				var pics []lineGlyph
+				if b.data.Side == nil {
+					line, pics = b.lib.lineGlyphs(line, size)
+				}
+				for _, g := range pics {
+					x := n.x + float64(g.x)
+					switch align {
+					case 1:
+						x += math.Trunc((n.w - float64(textWidth(line, size))) / 2)
+					case 2:
+						x += n.w - float64(textWidth(line, size))
+					}
+					out.Images = append(out.Images, DrawImage{Tex: g.tex, X: round(x), Y: round(y), W: g.w, H: g.h})
+					*acc = append(*acc, uiDraw{layer, len(*acc), len(out.Images) - 1})
 				}
 				out.Texts = append(out.Texts, DrawText{X: round(n.x), Y: round(y), W: round(n.w), Text: line, Color: col, Shadow: shadow, Align: align, Size: size, HUD: b.data.Side != nil})
 				*acc = append(*acc, uiDraw{layer, len(*acc), -len(out.Texts)})

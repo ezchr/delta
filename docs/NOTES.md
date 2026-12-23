@@ -947,3 +947,21 @@ rotation check) is ClientPredictedVehicle: riding only.
 * Packs that only change `ui/scoreboards.json` build on the game's controls: they need `game_ui`.
 * Measured on a real Bedrock client: `§7` is AAAAAA in the sidebar, and letters stand a pixel lower
   in their line than Java's.
+
+## Screens made of animated button pictures (2026-12-22)
+
+* A pack may put a button's picture as a strip of frames (3840x344 for 20 columns and 2 rows of
+  192x172) and move `uv` over it. Java gets the frame the control starts with. The strip is wider
+  than the atlas takes whole pictures, so only the part is cut out (`uidraw_strip.go`); the parts
+  are made at conversion for every strip of that frame size, as the picture's name comes with the
+  form.
+* A grid with `grid_rescaling_type: horizontal` leaves the width its columns do not use on both
+  sides alike (measured: 3 columns of 100 in 325 start 12.5 in). Columns count by what fits, not by
+  how many items there are.
+* `font_type: MinecraftTen` has capitals only and is heavy: drawn as bold capitals of Java's font.
+* Characters of the pack's glyph sheets (`font/glyph_XX.png`) in a label are drawn as pictures.
+* A pack that replaces the form screen's content and makes its screens itself has no
+  `server_form_factory`: its content is the base screen's `root_screen_panel`.
+* Without the game's own UI files (`game_ui`) the layout helper is not used at all, and labels and
+  bars that hang on the game's controls are missing. That was the usual case on servers, so the
+  files are fetched when a pack has screens (`core/bridge/gameui.go`).

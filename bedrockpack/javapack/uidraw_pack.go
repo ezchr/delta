@@ -13,6 +13,7 @@ import (
 	"math"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -104,6 +105,8 @@ type nineInfo struct {
 	caps map[string][2]glyphRef
 	// mid colour of each source row (RGBA)
 	mid []color.NRGBA
+	// varied: its middle is not one row and column stretched (uidraw_strip.go)
+	varied bool
 }
 
 type plainInfo struct {
@@ -308,6 +311,12 @@ func (b *builder) drawScreens() {
 	for k := range picWants {
 		vkeys[k] = true
 	}
+	for k := range lib.sheetGlyphs(seen) {
+		vkeys[k] = true
+	}
+	for k := range frameVariants(lib, seen) {
+		vkeys[k] = true
+	}
 	lib.addVariants(vkeys)
 	for k, hs := range seen {
 		// A picture the screens were laid out with is made at the sizes it was seen at: the
@@ -408,7 +417,27 @@ func (b *builder) drawScreens() {
 			}
 		}
 		if t.isNine || uniform(img) {
-			return &prepared{t: t, img: img, nine: true}
+			p := &prepared{t: t, img: img, nine: true}
+			if t.isNine && nineVaried(img, t.nine) {
+				// Rows and columns that differ in its middle (a slanted end): the picture itself,
+				// at the sizes the screens draw it at.
+				for _, set := range []map[[2]int]bool{seen[key], picWants[key]} {
+					for sz := range set {
+						p.sizes = append(p.sizes, sz)
+					}
+				}
+				sort.Slice(p.sizes, func(i, j int) bool {
+					return p.sizes[i][1] < p.sizes[j][1] || p.sizes[i][1] == p.sizes[j][1] && p.sizes[i][0] < p.sizes[j][0]
+				})
+				p.sizes = slices.Compact(p.sizes)
+				if len(p.sizes) > 32 {
+					p.sizes = p.sizes[:32]
+				}
+				for _, sz := range p.sizes {
+					p.imgs = append(p.imgs, nineResize(img, t.nine, sz[0], sz[1]))
+				}
+			}
+			return p
 		}
 		all := map[[2]int]bool{}
 		for sz := range hs {
@@ -474,6 +503,16 @@ func (b *builder) drawScreens() {
 						alphaSet[c.A] = true
 					}
 				}
+				ni.varied = p.t.isNine && nineVaried(p.img, p.t.nine)
+			}
+			pi := &plainInfo{sw: p.img.Bounds().Dx(), sh: p.img.Bounds().Dy(), sizes: map[[2]int][]bandPiece{}}
+			for j, sz := range p.sizes {
+				if p.imgs[j] != nil {
+					pi.sizes[sz] = ab.bands(p.imgs[j])
+				}
+			}
+			if len(pi.sizes) > 0 {
+				at.plain[key] = pi
 			}
 			return
 		}
@@ -539,7 +578,15 @@ func (b *builder) lib() *uiLib {
 }
 
 // decode is the texture's picture, nil when it cannot be read or is too big.
-func (t *uiTexture) decode() *image.NRGBA {
+func (t *uiTexture) decode() *image.NRGBA { return t.decodeUpTo(2048) }
+
+// decodeUpTo is decode for a picture of at most side pixels a side.
+func (t *uiTexture) decodeUpTo(side int) *image.NRGBA {
+	if !t.tga {
+		if c, _, err := image.DecodeConfig(bytes.NewReader(t.data)); err != nil || c.Width > side || c.Height > side {
+			return nil
+		}
+	}
 	var img image.Image
 	var err error
 	if t.tga {
@@ -547,7 +594,7 @@ func (t *uiTexture) decode() *image.NRGBA {
 	} else {
 		img, _, err = image.Decode(bytes.NewReader(t.data))
 	}
-	if err != nil || img.Bounds().Dx() > 2048 || img.Bounds().Dy() > 2048 {
+	if err != nil || img.Bounds().Dx() > side || img.Bounds().Dy() > side {
 		return nil
 	}
 	n := image.NewNRGBA(image.Rect(0, 0, img.Bounds().Dx(), img.Bounds().Dy()))
@@ -726,6 +773,7 @@ func seenImageSizes(lib *uiLib) map[string]map[[2]int]bool {
 	// A router's screens (a title marker such as "§j§l:shop;1") with every text in the body:
 	// what a screen shows often depends on both.
 	all := uiScreenTexts(lib, 1<<20)
+	btns := seenButtons(all)
 	var routes, bodies []string
 	for _, t := range all {
 		if strings.Contains(t, "§j§l:") {
@@ -738,7 +786,7 @@ func seenImageSizes(lib *uiLib) map[string]map[[2]int]bool {
 		for _, r := range routes {
 			for _, body := range bodies {
 				dl, _ := lib.layoutAt(&DrawData{Title: r, Body: body, Toggles: map[string]bool{}, Scroll: map[string]int{},
-					Buttons: seenButtons(), seenAll: true}, 1)
+					Buttons: btns, seenAll: true}, 1)
 				add(dl)
 			}
 		}
@@ -753,7 +801,7 @@ func seenImageSizes(lib *uiLib) map[string]map[[2]int]bool {
 			}
 			for _, sc := range []float64{1} {
 				d := &DrawData{NPC: kind == 2, Title: text, Toggles: map[string]bool{}, Scroll: map[string]int{},
-					Buttons: seenButtons(), seenAll: true}
+					Buttons: btns, seenAll: true}
 				if asText {
 					d.Title, d.Body = "", text
 				}
@@ -770,7 +818,11 @@ func seenImageSizes(lib *uiLib) map[string]map[[2]int]bool {
 					if seen[im.Tex] == nil {
 						seen[im.Tex] = map[[2]int]bool{}
 					}
-					for _, f := range append(append([]float64{1}, smallScales...), bigScales...) {
+					scales := append(append([]float64{1}, smallScales...), bigScales...)
+					if strings.HasPrefix(im.Tex, seenPic+"#") {
+						scales = shownScales(dl) // big pictures: the scales this screen is shown at
+					}
+					for _, f := range scales {
 						seen[im.Tex][[2]int{scaledDim(im.W, f), scaledDim(im.H, f)}] = true
 					}
 				}
@@ -816,8 +868,17 @@ func addIconBoxes(seen map[string]map[[2]int]bool, dl *DrawList) {
 	}
 }
 
-func seenButtons() []FormButtonIn {
-	return []FormButtonIn{{Text: "a", Image: seenPic}, {Text: "b", Image: seenPic}, {Text: "c", Image: seenPic}}
+// seenButtons are the buttons the seen pass lays screens out with. One's text has every code the
+// packs' controls look for in a text (texts): what a screen shows only for a marked button (a
+// tile, a banner) is seen as well.
+func seenButtons(texts []string) []FormButtonIn {
+	var marks strings.Builder
+	for _, t := range texts {
+		if strings.HasPrefix(t, "§") && len(t) <= 24 && marks.Len() < 2048 {
+			marks.WriteString(t)
+		}
+	}
+	return []FormButtonIn{{Text: "a", Image: seenPic}, {Text: marks.String() + "§rb", Image: seenPic}, {Text: "c", Image: seenPic}}
 }
 
 // uiScreenTexts are the texts the packs' own controls test a form's title or text for (the

@@ -32,6 +32,7 @@ type savedNine struct {
 	SW, SH, L, T, R, B int
 	Caps               map[string][2]savedGlyph
 	Mid                []color.NRGBA
+	Varied             bool
 }
 
 type savedBand struct {
@@ -93,7 +94,7 @@ func saveAtlas(a *DrawAtlas) *savedAtlas {
 		}
 	}
 	for k, n := range a.nine {
-		sn := savedNine{SW: n.sw, SH: n.sh, L: n.l, T: n.t, R: n.r, B: n.b, Caps: map[string][2]savedGlyph{}, Mid: n.mid}
+		sn := savedNine{SW: n.sw, SH: n.sh, L: n.l, T: n.t, R: n.r, B: n.b, Caps: map[string][2]savedGlyph{}, Mid: n.mid, Varied: n.varied}
 		for ck, c := range n.caps {
 			sn.Caps[ck] = [2]savedGlyph{sg(c[0]), sg(c[1])}
 		}
@@ -138,7 +139,7 @@ func loadAtlas(s *savedAtlas, libFn func() *uiLib) *DrawAtlas {
 		}
 	}
 	for k, n := range s.Nine {
-		ni := &nineInfo{sw: n.SW, sh: n.SH, l: n.L, t: n.T, r: n.R, b: n.B, caps: map[string][2]glyphRef{}, mid: n.Mid}
+		ni := &nineInfo{sw: n.SW, sh: n.SH, l: n.L, t: n.T, r: n.R, b: n.B, caps: map[string][2]glyphRef{}, mid: n.Mid, varied: n.Varied}
 		for ck, c := range n.Caps {
 			ni.caps[ck] = [2]glyphRef{lg(c[0]), lg(c[1])}
 		}

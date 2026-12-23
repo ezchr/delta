@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ezchr/delta/bedrockpack/javapack"
@@ -48,12 +49,21 @@ var formDrawOn = true
 // gameUI is [core.options] game_ui: the game's own resource pack folder (its ui/ and
 // textures/ui/), which servers' screens build on; nil when not given.
 var gameUI struct {
+	mu  sync.RWMutex // packs are converted while it is fetched (gameui.go)
 	src *javapack.Source
 	dir string
 }
 
+func gameUINow() (*javapack.Source, string) {
+	gameUI.mu.RLock()
+	defer gameUI.mu.RUnlock()
+	return gameUI.src, gameUI.dir
+}
+
 func setGameUI(dir string, log *slog.Logger) {
 	javapack.JSONUILog = func(msg string) { log.Info(msg) }
+	gameUI.mu.Lock()
+	defer gameUI.mu.Unlock()
 	if dir == gameUI.dir {
 		return
 	}

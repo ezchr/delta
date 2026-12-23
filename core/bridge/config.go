@@ -169,6 +169,12 @@ func Run(c Config, l *jserver.Listener) {
 			os.Setenv("DELTA_JSONUI_FONTS", filepath.Join(cfg.DataDir, "jsonui-fonts"))
 		}
 	}
+	gameUIFetch = false
+	if strings.EqualFold(gameDir, "off") {
+		gameDir = ""
+	} else if gameDir == "" && cfg.DataDir != "" {
+		gameUIFetch = true // fetched when a server's pack has screens of its own (gameui.go)
+	}
 	setGameUI(gameDir, cfg.Log)
 	// After the game's pack and the drawn-screen settings: the packs converted ahead of the
 	// first join are converted with them (before, they were converted without the game's pack
