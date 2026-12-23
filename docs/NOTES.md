@@ -994,3 +994,7 @@ rotation check) is ClientPredictedVehicle: riding only.
 * Without the game's own UI files (`game_ui`) the layout helper is not used at all, and labels and
   bars that hang on the game's controls are missing. That was the usual case on servers, so the
   files are fetched when a pack has screens (`core/bridge/gameui.go`).
+
+- A vehicle the server moves (not one the Java player steers): the Java client sends no position while it sits
+  in one, so `moveEntity` moves the player's own position and the chunk centre with the vehicle. Without that the
+  chunks stayed those around the place they got on.

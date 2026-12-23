@@ -107,8 +107,14 @@ func (p *Player) moveEntity(e *entity, pos mgl64.Vec3, yaw, pitch, head float32,
 	if !e.spawned {
 		return
 	}
-	if p.ents.ride.uniq != 0 && p.ents.ride.uniq == e.uniq && p.ents.ride.driving {
-		return // the Java client moves the vehicle it drives (riding: corrections only)
+	if ride := &p.ents.ride; ride.uniq != 0 && ride.uniq == e.uniq {
+		if ride.driving {
+			return // the Java client moves the vehicle it drives (riding: corrections only)
+		}
+		// In a vehicle the server moves the Java client sends no position: without this the chunks
+		// stay those around the place the player got on.
+		p.mv.pos, p.self.pos = pos, pos
+		p.sendCentre(pos, false)
 	}
 	by, bp, bh := angleByte(yaw), angleByte(pitch), angleByte(head)
 	var d [3]int64
