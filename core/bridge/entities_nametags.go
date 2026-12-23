@@ -18,7 +18,8 @@ import (
 //     colour at the name the team colour (Java draws prefix + name in the team colour + suffix);
 //   - any other tag (several lines, the name missing or coloured in parts) hides the Java tag
 //     (team visibility never) and shows a text_display riding the player, at the height of a name
-//     tag, with the whole text (multi-line text grows upwards like a Bedrock tag);
+//     tag, with the whole text (multi-line text grows upwards like a Bedrock tag) and the score tag
+//     below it (scoretag.go), which Java draws with the hidden tag only;
 //   - an empty tag, an invisible player or always-show off hides it.
 //
 // The tab list keeps the Bedrock user name (a display name, so the team does not format it).
@@ -102,13 +103,19 @@ func (p *Player) updateNameTag(e *entity) {
 	if hidden {
 		key = "\x00hidden"
 	}
+	prefix, suffix, colour, inTeam := teamSplit(tag, te.name)
+	if !hidden && !inTeam {
+		if line := p.scoreTag(e.uniq); line != "" {
+			tag += "\n§r" + line
+			key = tag
+		}
+	}
 	nt := &e.tag
 	if nt.key == key && (nt.display == 0 || nt.sneak == sneak) {
 		return
 	}
 	nt.key = key
 
-	prefix, suffix, colour, inTeam := teamSplit(tag, te.name)
 	visibility := int32(tagAlways)
 	if hidden || !inTeam {
 		visibility, prefix, suffix, colour = tagNever, "", "", -1

@@ -10,7 +10,9 @@ import (
 // health hearts for one) is entity data, which Java has no field for. Java's below_name slot shows
 // a line under player names, and a score there can carry a fixed text of its own, so each
 // player's score tag becomes their score in an objective of Delta's own (empty title) shown in
-// that slot. A server that puts an objective of its own in below_name keeps the slot.
+// that slot. A server that puts an objective of its own in below_name keeps the slot. A player
+// whose name tag is a text display has the line in that display (entities_nametags.go): Java
+// draws the slot as part of the name tag, which is hidden then.
 
 const scoreTagObjective = "delta_scoretag"
 
@@ -49,6 +51,17 @@ func (p *Player) setScoreTag(uniq int64, tag string) {
 		st.text[uniq] = tag
 	}
 	p.sendScoreTag(uniq)
+	if e := p.entityByUnique(uniq); e != nil {
+		p.updateNameTag(e)
+	}
+}
+
+// scoreTag is the score tag of the player uniq, "" if none.
+func (p *Player) scoreTag(uniq int64) string {
+	if p.sb == nil || p.sb.tags == nil {
+		return ""
+	}
+	return oneLine(p.sb.tags.text[uniq])
 }
 
 // sendScoreTag sends a player's line as it is known now.
