@@ -715,7 +715,7 @@ func (p *Player) sendSaddle(e *entity) {
 // fireworkAttached is the Java id of the gliding player a rocket was fired by (its shooter, when
 // that player glides): the entity it boosts.
 func (p *Player) fireworkAttached(m protocol.EntityMetadata) (int32, bool) {
-	shooter, ok := m[protocol.EntityDataKeyFireworkShooterID].(int64)
+	shooter, ok := m[protocol.EntityDataKeyCustomDisplay].(int64)
 	if !ok || shooter == 0 || shooter == -1 {
 		return 0, false
 	}

@@ -22,7 +22,7 @@ require (
 	github.com/df-mc/jsonc v1.0.5 // indirect
 	github.com/df-mc/worldupgrader v1.0.22 // indirect
 	github.com/ezchr/delta/bedrockpack v0.0.0
-	github.com/go-jose/go-jose/v4 v4.1.4
+	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/klauspost/compress v1.18.4 // indirect
 	github.com/pion/datachannel v1.6.3 // indirect
 	github.com/pion/dtls/v3 v3.1.15 // indirect
@@ -53,8 +53,8 @@ replace github.com/df-mc/dragonfly => ./third_party/dragonfly
 
 replace delta/packconv => ../packconv
 
-replace github.com/sandertv/gophertunnel => github.com/ezchr/gophertunnel v1.63.1-0.20261218093745-0ed132d46328
+replace github.com/sandertv/gophertunnel => github.com/ezchr/gophertunnel v1.63.1-0.20261223210347-e969598d7a1a
 
 replace github.com/ezchr/delta/bedrockpack => ../bedrockpack
 
-replace github.com/df-mc/go-nethernet => github.com/ezchr/go-nethernet v1.0.30
+replace github.com/df-mc/go-nethernet => github.com/ezchr/go-nethernet v1.0.31
