@@ -278,9 +278,13 @@ func (p *Player) writeEntityData(d dataWriter, e *entity) {
 	}
 
 	// Entity.
+	hidden := bit(protocol.EntityDataFlagInvisible, 0x20)
+	if s, ok := m[protocol.EntityDataKeyScale].(float32); ok && s == 0 && e.bedrock == "minecraft:armor_stand" {
+		hidden = 0x20 // drawn at size 0: a marker that only carries a text
+	}
 	d.byteVal(edSharedFlags, bit(protocol.EntityDataFlagOnFire, 0x01)|bit(protocol.EntityDataFlagSneaking, 0x02)|
 		bit(protocol.EntityDataFlagSprinting, 0x08)|bit(protocol.EntityDataFlagSwimming, 0x10)|
-		bit(protocol.EntityDataFlagInvisible, 0x20)|bit(protocol.EntityDataFlagGliding, 0x80))
+		hidden|bit(protocol.EntityDataFlagGliding, 0x80))
 	if v, ok := m[protocol.EntityDataKeyAirSupply].(int16); ok && e.living() {
 		d.intVal(edAirSupply, int32(v))
 	}

@@ -195,7 +195,7 @@ func (w *Windows) mineRequest() *protocol.ItemStackRequest {
 }
 
 // breakTick counts one tick of the survival breaking in progress (from the PlayerAuthInput hook,
-// before the block actions go out): CrackBreak while it lasts, the destroy once it is full.
+// before the block actions go out): ContinueDestroyBlock while it lasts (what a client sends; Geyser kicks for CrackBreak), the destroy once it is full.
 func (p *Player) breakTick() {
 	a := &p.win.act
 	if n := a.next; n != nil && !a.breaking {
@@ -223,7 +223,7 @@ func (p *Player) breakTick() {
 		}
 	}
 	if n := len(a.blockActions); n == 0 || a.blockActions[n-1].Action != protocol.PlayerActionStartBreak {
-		a.blockActions = append(a.blockActions, protocol.PlayerBlockAction{Action: protocol.PlayerActionCrackBreak, BlockPos: a.breakPos, Face: a.breakFace})
+		a.blockActions = append(a.blockActions, protocol.PlayerBlockAction{Action: protocol.PlayerActionContinueDestroyBlock, BlockPos: a.breakPos, Face: a.breakFace})
 	}
 }
 

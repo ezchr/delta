@@ -19,6 +19,9 @@ import (
 // entity is one actor the Java client was shown (or, for a player, is about to be: see
 // entities_players.go). Everything is guarded by p.mu.
 type entity struct {
+	shapes   []uint64   // the texts attached to it (entities_shapes.go)
+	shapeOff mgl64.Vec3 // such a text: its place from the entity it is on
+
 	rid     uint64
 	uniq    int64
 	id      int32 // Java entity id
@@ -356,6 +359,7 @@ func (p *Player) removeEntity(rid uint64, poof bool) {
 			v.riders = removeUnique(v.riders, e.uniq)
 		}
 	}
+	p.dropShapes(e)
 	p.ents.Forget(rid)
 	p.relinkLeashed(e) // the mobs it held lose their lead on the client until it is back
 	if _, ok := p.ents.bosses[e.uniq]; ok {

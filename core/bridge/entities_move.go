@@ -101,6 +101,9 @@ func (p *Player) moveEntity(e *entity, pos mgl64.Vec3, yaw, pitch, head float32,
 		return
 	}
 	e.pos, e.yaw, e.pitch, e.head, e.onGround = pos, yaw, pitch, head, onGround
+	if len(e.shapes) > 0 {
+		p.moveShapes(e) // entities_shapes.go
+	}
 	if !e.spawned {
 		return
 	}
