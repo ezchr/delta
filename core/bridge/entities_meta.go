@@ -414,12 +414,21 @@ func (p *Player) writeEntityData(d dataWriter, e *entity) {
 					js.ID = javaPaper
 					p.packItem(name, &js)
 				}
+				if tag, ok := it["tag"].(map[string]any); ok {
+					p.mapItem(tag, &js)
+				}
 			}
 			js.EncodeFor(d.w, jitem.For(p.ver()))
 		} else {
 			jitem.WriteEmpty(d.w)
 		}
 		d.intVal(edFrameRotation, frameRotation(e.frameNBT))
+	case e.bedrock == "minecraft:cushion" && e.java == "minecraft:cushion":
+		d.varVal(edCushionColour, cushionColour(e))
+	case e.bedrock == "minecraft:cushion":
+		d.floatVal(edInteractionWidth, 1)
+		d.floatVal(edInteractionHeight, cushionHeight)
+		d.boolVal(edInteractionRespond, true)
 	case e.bedrock == "minecraft:wither_skull_dangerous":
 		d.boolVal(edWitherSkullDanger, true)
 	case e.bedrock == "minecraft:egg":

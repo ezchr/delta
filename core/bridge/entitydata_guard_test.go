@@ -36,7 +36,7 @@ func TestEntityDataFieldsExist(t *testing.T) {
 		field, _ := strconv.Unquote(b.Value)
 		n++
 		for _, v := range version.All {
-			if _, _, ok := v.EntityDataField(class, field); !ok {
+			if _, _, ok := v.EntityDataField(class, field); !ok && !(class == "Cushion" && v.Name == "26.2") { // cushions came in 26.3
 				t.Errorf("%s has no entity data field %s.%s", v.Name, class, field)
 			}
 		}

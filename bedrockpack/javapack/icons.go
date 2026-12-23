@@ -7,6 +7,7 @@ import (
 	"image/draw"
 	"image/png"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -80,6 +81,31 @@ var iconLifts = []int{-2, 2}
 // itemLifts are the lifts of the client's own textures: 2 pixels apart, so one lands within a pixel.
 // Only the textures a screen draws at a height get a glyph of it (iconHave).
 var itemLifts = []int{-4, -2, 0, 2}
+
+// plainLifts are the lifts every icon has at iconCell besides none: a server may name any icon, and until
+// a conversion makes it at its box's size (IconWants, PicWants) it is still drawn within two pixels of its middle.
+var plainLifts = []int{-3, 3}
+
+// plainFont is the font of the packs' own icons at one of plainLifts (none: IconFont).
+func plainFont(lift int) string {
+	if lift == 0 {
+		return IconFont
+	}
+	return IconFont + "k" + strconv.Itoa(lift)
+}
+
+// plainPlace is the line and the lift that put an icon's iconCell glyph nearest to the middle of a box.
+func plainPlace(y, h int) (line, lift int) {
+	best := 1 << 30
+	for _, k := range append([]int{0}, plainLifts...) {
+		top2 := 2*y + h - iconCell // twice the top that centres it
+		l := max(0, (top2+2*(iconCell+k-11)+uiRow)/(2*uiRow))
+		if e := abs(2*(l*uiRow+11-iconCell-k) - top2); e < best {
+			best, line, lift = e, l, k
+		}
+	}
+	return line, lift
+}
 
 // maxIconBox is the biggest height a variant takes.
 const maxIconBox = 96
@@ -493,6 +519,16 @@ func (b *builder) formIcons() {
 		b.files["assets/"+Namespace+"/font/"+strings.TrimPrefix(font, Namespace+":")+".json"] = data
 	}
 	fontFile(IconFont, providers)
+	if b.in.DrawScreens {
+		for _, k := range plainLifts {
+			lifted := slices.Clone(providers)
+			for i := range lifted {
+				lifted[i].Ascent += k
+			}
+			fontFile(plainFont(k), lifted)
+		}
+	}
+
 	game := map[string][]provider{}
 	for i, f := range vanillaIconFiles() {
 		font, c := gameFont(i)
@@ -500,7 +536,20 @@ func (b *builder) formIcons() {
 			Chars: []string{string(c)}})
 	}
 	have := b.iconHave()
-	for _, v := range b.iconVariants() {
+	variants := b.iconVariants()
+	if b.in.DrawScreens {
+		for _, k := range plainLifts {
+			v := iconVariant{iconCell, k}
+			variants = append(slices.Clone(variants), v)
+			for i := range vanillaIconFiles() {
+				if have[i] == nil {
+					have[i] = map[iconVariant]bool{}
+				}
+				have[i][v] = true
+			}
+		}
+	}
+	for _, v := range variants {
 		for i, f := range vanillaIconFiles() {
 			if !have[i][v] {
 				continue

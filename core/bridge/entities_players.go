@@ -2,10 +2,12 @@ package bridge
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -135,7 +137,7 @@ func (p *Player) playerList(pk *packet.PlayerList) {
 			}
 			continue
 		}
-		te = &tabEntry{id: id, name: javaName(en.Username), xuid: en.XUID, listed: true, uniq: en.EntityUniqueID}
+		te = &tabEntry{id: id, name: javaName(en.Username), xuid: cmp.Or(en.XUID, skinXUID(en.Skin.SkinID)), listed: true, uniq: en.EntityUniqueID}
 		if te.name != en.Username {
 			te.display = en.Username
 		}
@@ -147,6 +149,17 @@ func (p *Player) playerList(pk *packet.PlayerList) {
 		}
 		p.lookUpSkin(te)
 	}
+}
+
+// skinXUID is the XUID a skin id ends with (".xuid.<digits>"), "" if none. A server's NPC that wears a
+// player's skin is no player and has no XUID of its own, and a Java client only draws skins signed by
+// Mojang: this names the player whose signed skin it is.
+func skinXUID(skinID string) string {
+	_, xuid, ok := strings.Cut(skinID, ".xuid.")
+	if !ok || len(xuid) == 0 || len(xuid) > 20 || strings.Trim(xuid, "0123456789") != "" {
+		return ""
+	}
+	return xuid
 }
 
 // lookUpSkin sends a new tab entry now if its skin is known (or there is none to look up), else
@@ -401,7 +414,7 @@ func skinOf(xuid string) *skinLookup {
 				close(sk.done)
 			}
 		}()
-		props := fetchGeyserSkin(xuid)
+		props := signedSkin(xuid)
 		skinMu.Lock()
 		sk.props, sk.at = props, time.Now()
 		skinMu.Unlock()

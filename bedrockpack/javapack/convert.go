@@ -23,7 +23,7 @@ import (
 )
 
 // Version changes when the converter's output changes (part of the conversion cache key).
-const Version = 28
+const Version = 29
 
 // The resource pack formats of Java 26.2 (88) to 26.4 (104), and of 1.21.4 (46), the oldest client
 // whose item definitions can do what the converted ones do (Input.OldClients).

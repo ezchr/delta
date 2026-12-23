@@ -22,6 +22,8 @@ import (
 // Windows is the windows state of a player.
 type Windows struct {
 	p *Player
+	creativeSets []creativeSet // set_creative_mode_slot packets of one click (flushCreative)
+	creativeWait int           // ticks until they are applied
 	// open is the Java window id open (0: the player inventory).
 	open int32
 	// state is free for later use.
@@ -51,8 +53,10 @@ type Windows struct {
 	resend     bool
 	resendWait int
 
-	cur    *window // the server's open window
-	nextID int32   // last Java window id given
+	cur        *window // the server's open window
+	linger     *window // closed by the server; its Java screen stays lingerTicks for a next window (virtualcontainer.go)
+	lingerWait int
+	nextID     int32 // last Java window id given
 
 	recipes  *recipeBook
 	result   *craftResult // what the open crafting grid makes
@@ -80,6 +84,7 @@ func init() {
 		if w.cur != nil {
 			w.cur = nil
 		}
+		w.linger = nil
 		w.result = nil
 		w.act = actState{}
 		w.resetStation()
@@ -122,6 +127,8 @@ type window struct {
 	trade   *tradeWindow // a trade window's offers (trade.go)
 	equip   map[int]bool // a mount window's equipment slots (mounts.go)
 	columns int          // a mount window's chest columns
+	session uint64       // a virtual container's session (virtualcontainer.go)
+	named   string       // its title
 }
 
 // stationTypes are the windows without an inventory of their own (inputs in the UI inventory).
@@ -261,7 +268,7 @@ func (w *Windows) windowLayout(c *window) bool {
 	case protocol.ContainerTypeDispenser, protocol.ContainerTypeDropper, protocol.ContainerTypeCrafter:
 		c.menu = "generic_3x3"
 		c.slots = keys(c.cid, 0, 9)
-	case protocol.ContainerTypeContainer, protocol.ContainerTypeCartChest, protocol.ContainerTypeChestBoat:
+	case protocol.ContainerTypeContainer, protocol.ContainerTypeCartChest, protocol.ContainerTypeChestBoat, protocol.ContainerTypeVirtualContainer:
 		n := c.size
 		if n <= 0 {
 			n = 27
@@ -286,6 +293,9 @@ func (c *window) blockName() string { return c.title }
 
 // windowTitle is the Java title of a window: the block entity's custom name, else the block's.
 func (w *Windows) windowTitle(c *window) string {
+	if c.typ == protocol.ContainerTypeVirtualContainer {
+		return translate(c.named, nil)
+	}
 	p := w.p
 	pos := cube.Pos{int(c.pos[0]), int(c.pos[1]), int(c.pos[2])}
 	if p.world != nil && (c.entity == -1 || c.entity == 0) {
@@ -387,7 +397,7 @@ func init() {
 			return
 		}
 		if w.cur != nil && w.cur.shown {
-			w.closeJava()
+			w.lingerJava()
 		}
 		c := &window{bid: pk.WindowID, typ: pk.ContainerType, pos: pk.ContainerPosition, entity: pk.ContainerEntityUniqueID, cid: protocol.ContainerLevelEntity}
 		w.cur = c
@@ -435,7 +445,9 @@ func init() {
 			if pk.ServerSide {
 				w.returnItems()
 			}
-			if c.shown && w.open == c.jid {
+			if pk.ServerSide {
+				w.lingerJava()
+			} else if c.shown && w.open == c.jid {
 				wr := p.pk()
 				wr.VarInt(c.jid)
 				p.send(latest.ClientboundPlayContainerClose, wr)
@@ -463,8 +475,8 @@ func init() {
 			return // the same block (a state change), the window stays
 		}
 		w.returnItems()
-		w.closeJava()
-		p.Write(&packet.ContainerClose{WindowID: c.bid, ContainerType: c.typ})
+		w.lingerJava()
+		p.closedWindow(c)
 		w.updateResult()
 	})
 	OnJava(latest.ServerboundPlayContainerClose, func(p *Player, r *wireReader) error {
@@ -482,9 +494,12 @@ func init() {
 			}
 			return nil
 		}
+		if w.linger != nil && w.linger.jid == id {
+			w.linger = nil
+		}
 		if c := w.cur; c != nil && c.jid == id {
 			w.returnItems()
-			p.Write(&packet.ContainerClose{WindowID: c.bid, ContainerType: c.typ})
+			p.closedWindow(c)
 			w.cur, w.open = nil, 0
 			w.updateResult()
 		}
@@ -497,7 +512,7 @@ func (w *Windows) unsupported(c *window) {
 	p := w.p
 	p.log.Info("no Java screen for this window", "type", c.typ)
 	p.message("§7(this kind of window has no Java screen yet)")
-	p.Write(&packet.ContainerClose{WindowID: c.bid, ContainerType: c.typ})
+	p.closedWindow(c)
 	w.cur = nil
 }
 
@@ -520,8 +535,13 @@ func (w *Windows) showWindow() {
 		return
 	}
 	title := w.windowTitle(c)
-	w.nextID = w.nextID%100 + 1
-	c.jid = w.nextID
+	if l := w.linger; l != nil && l.menu == c.menu {
+		c.jid = l.jid // the same screen with other items and title
+	} else {
+		w.nextID = w.nextID%100 + 1
+		c.jid = w.nextID
+	}
+	w.linger = nil
 	c.shown = true
 	c.layout = nil
 	w.open = c.jid

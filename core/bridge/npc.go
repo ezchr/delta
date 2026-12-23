@@ -232,7 +232,7 @@ func (p *Player) showNPCDialog() {
 	text.Key(w, text.TagCompound, "exit_action")
 	writeNPCButton(w, text.Translatable("gui.cancel"), n.id, -2)
 	w.Byte(text.TagEnd)
-	p.send(latest.ClientboundPlayShowDialog, w)
+	p.showDialog(w)
 }
 
 // writeNPCButton is writeButton (forms.go) with the NPC action: payload {n: dialog, b: button}

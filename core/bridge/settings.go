@@ -140,7 +140,7 @@ func (p *Player) showSettings() {
 	text.Key(w, text.TagCompound, "exit_action")
 	writeSettingButton(w, text.Translatable("gui.done"), "close")
 	w.Byte(text.TagEnd)
-	p.send(latest.ClientboundPlayShowDialog, w)
+	p.showDialog(w)
 }
 
 // writeSettingButton writes a button whose click sends delta:set/<what>.

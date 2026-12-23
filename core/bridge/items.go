@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 
+	"delta/core/internal/blocks"
 	"delta/core/internal/javamap"
 
 	"github.com/df-mc/dragonfly/server/textcolour"
@@ -101,6 +102,7 @@ func (p *Player) stackName(st protocol.ItemStack) string {
 // Java item ids the conversion needs.
 var (
 	javaPaper         = mustJavaItem("minecraft:paper")
+	javaPlayerHead    = mustJavaItem("minecraft:player_head")
 	javaTippedArrow   = mustJavaItem("minecraft:tipped_arrow")
 	javaArrow         = mustJavaItem("minecraft:arrow")
 	javaEnchantedBook = mustJavaItem("minecraft:enchanted_book")
@@ -200,7 +202,9 @@ func (p *Player) javaStack(st protocol.ItemStack, js *jitem.Stack) {
 	meta := int16(st.MetadataValue)
 	js.Count = min(int32(st.Count), javaMaxCount)
 	id, ok := javamap.ItemID(name, meta)
-	if !ok {
+	if hash := blocks.SkullSkin(name); hash != "" {
+		setSkull(js, hash)
+	} else if !ok {
 		// A custom item (or one javamap does not know): paper named after it.
 		js.ID = javaPaper
 		js.ItemName = jitem.Text{Text: prettyName(name)}
@@ -225,6 +229,7 @@ func (p *Player) javaStack(st protocol.ItemStack, js *jitem.Stack) {
 	if len(nbt) == 0 {
 		return
 	}
+	p.mapItem(nbt, js)
 	if dmg, ok := nbtNum(nbt["Damage"]); ok && dmg > 0 {
 		md := jitem.DefaultMaxDamage(js.ID)
 		if js.Has(jitem.CompMaxDamage) {

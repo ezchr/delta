@@ -245,6 +245,9 @@ func (p *Player) addPainting(pk *packet.AddPainting) {
 // trackEntity gives e its Java id and remembers it, replacing an entity with the same runtime id.
 // It reports false for a type the client's version does not have.
 func (p *Player) trackEntity(e *entity) bool {
+	if old := olderShapes[e.java]; old != "" && p.ver().BuiltinID("minecraft:entity_type", e.java) < 0 {
+		e.java = old
+	}
 	if p.ver().BuiltinID("minecraft:entity_type", e.java) < 0 {
 		if _, seen := loggedTypes.LoadOrStore(e.java, true); !seen {
 			p.log.Info("the client's version has no such entity type; not shown", "type", e.java)
@@ -298,6 +301,7 @@ func (p *Player) showEntity(e *entity) {
 	e.saddle = -1
 
 	p.sendEntityData(e, true)
+	p.showCushionCarpet(e)
 	e.sentScale = 0
 	p.sendScale(e)
 	if e.attrSpeed > 0 && saddleable[e.bedrock] {
@@ -345,6 +349,7 @@ func (p *Player) removeEntity(rid uint64, poof bool) {
 		w.VarInt(1)
 		w.VarInt(e.id)
 		p.send(latest.ClientboundPlayRemoveEntities, w)
+		p.dropCushionCarpet(e)
 	}
 	if e.vehicle != 0 {
 		if v := p.entityByUnique(e.vehicle); v != nil {

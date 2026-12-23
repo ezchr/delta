@@ -335,12 +335,17 @@ func init() {
 			return r.Err
 		}
 		if p.rem != nil && !p.inWaiting {
-			p.win.creativeSlot(slot, &js)
+			p.win.creativeSets, p.win.creativeWait = append(p.win.creativeSets, creativeSet{slot, js}), 2
 		}
 		return nil
 	})
 	OnTick(func(p *Player) {
 		w := p.win
+		if w.creativeWait > 0 {
+			if w.creativeWait--; w.creativeWait == 0 {
+				w.flushCreative()
+			}
+		}
 		if w.cur != nil && !w.cur.shown {
 			w.cur.wait++
 			if w.cur.wait > 10 {
@@ -600,6 +605,7 @@ func (w *Windows) click(window int32, slot, button, mode int, changed map[int]ji
 		p.log.Debug("click in a window not open", "window", window, "open", w.javaWindow())
 		return
 	}
+	w.flushCreative()
 	if window == 0 {
 		w.openInventory()
 	}

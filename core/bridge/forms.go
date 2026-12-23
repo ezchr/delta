@@ -335,7 +335,7 @@ func (p *Player) showForm(pk *packet.ModalFormRequest) {
 	text.Key(w, text.TagCompound, "exit_action")
 	writeButton(w, text.Translatable("gui.cancel"), id, -2)
 	w.Byte(text.TagEnd)
-	p.send(latest.ClientboundPlayShowDialog, w)
+	p.showDialog(w)
 	p.log.Debug("form shown", "id", pk.FormID, "type", bf.Type, "buttons", len(buttons), "columns", columns, "inputs", len(inputs))
 }
 

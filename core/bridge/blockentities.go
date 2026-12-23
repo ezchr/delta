@@ -29,7 +29,7 @@ import (
 //     Type 1 = ominous), decorated pot sherds, campfire items (Item1..4), the spawner's mob
 //     (EntityIdentifier -> SpawnData.entity.id), a suspicious block's item and brush side, an end
 //     gateway's age, shelf items (a dense Items list). Skulls carry no profile on Bedrock (player
-//     heads are Steve's), bells, conduits, beacons, end portals, lecterns, jukeboxes and chiseled
+//     heads are Steve's; Geyser's skinned heads: skulls.go), bells, conduits, beacons, end portals, lecterns, jukeboxes and chiseled
 //     bookshelves only need the block entity to exist.
 //
 // Bells: BlockActorData with Ringing set rings the Java bell (block_event 1, the side hit).
@@ -397,7 +397,7 @@ func init() {
 				p.ringBell(pos, data)
 			}
 		case typ != "":
-			p.sendBlockEntityData(pos, typ, p.beNBT(typ, data))
+			p.sendBlockEntityData(pos, typ, p.blockEntityNBT(idx, typ, data))
 		}
 	})
 }

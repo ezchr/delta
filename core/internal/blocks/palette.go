@@ -151,6 +151,9 @@ func (p *Palette) build() {
 		if s.Custom {
 			java = standIn
 			d, known = 15|1<<9|1<<10, true
+			if SkullSkin(s.Name) != "" {
+				java, d = int32(skullState(s.Properties)), 1<<9 // skulls.go
+			}
 		}
 		if !known {
 			d = 15 | 1<<9 | 1<<10
@@ -171,6 +174,9 @@ func (p *Palette) build() {
 			p.isAir[i] = true
 		}
 		p.be[i] = BlockEntityType(s.Name)
+		if s.Custom && SkullSkin(s.Name) != "" {
+			p.be[i] = "minecraft:skull"
+		}
 		p.beState[i] = !s.Custom && BlockEntityState(s.Name)
 		_, upper := s.Properties["upper_block_bit"]
 		p.door[i] = upper && strings.HasSuffix(s.Name, "door") && !strings.HasSuffix(s.Name, "trapdoor")

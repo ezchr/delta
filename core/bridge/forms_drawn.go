@@ -207,7 +207,7 @@ func (p *Player) drawForm(id uint32, data *javapack.DrawData, atlas *javapack.Dr
 	}
 	writeButton(w, text.Translatable(closeLabel), int32(id), -2) // closes the action compound
 	w.Byte(text.TagEnd)
-	p.send(latest.ClientboundPlayShowDialog, w)
+	p.showDialog(w)
 	p.drawn = drawnState{form: id, shown: true, seq: p.drawn.seq, data: data, hits: c.Hits, title: data.Title}
 	p.log.Debug("form drawn", "id", id, "size", strconv.Itoa(dl.W)+"x"+strconv.Itoa(dl.H), "lines", len(c.Lines),
 		"areas", len(c.Hits), "took", time.Since(start).Round(time.Microsecond), "missing", strings.Join(c.Missing, ", "))
@@ -521,7 +521,7 @@ func (p *Player) askDrawnText(i int) {
 	text.Key(w, text.TagCompound, "exit_action")
 	writeButton(w, text.Translatable("gui.cancel"), id, drawnTextCancel)
 	w.Byte(text.TagEnd)
-	p.send(latest.ClientboundPlayShowDialog, w)
+	p.showDialog(w)
 	d.text = i + 1
 }
 

@@ -59,6 +59,7 @@ var (
 	edChested             = edField{"AbstractChestedHorse", "DATA_ID_CHEST"}
 	edLlamaStrength       = edField{"Llama", "DATA_STRENGTH_ID"}
 	edLlamaVariant        = edField{"Llama", "DATA_VARIANT_ID"}
+	edCushionColour       = edField{"Cushion", "DATA_COLOR"}
 	edSheepWool           = edField{"Sheep", "DATA_WOOL_ID"}
 	edTameFlags           = edField{"TamableAnimal", "DATA_FLAGS_ID"}
 	edCatVariant          = edField{"Cat", "DATA_VARIANT_ID"}
@@ -132,6 +133,7 @@ var (
 	edItemDisplayItem       = edField{"ItemDisplay", "DATA_ITEM_STACK_ID"}
 	edTextDisplayText       = edField{"TextDisplay", "DATA_TEXT_ID"}
 	edTextDisplayStyle      = edField{"TextDisplay", "DATA_STYLE_FLAGS_ID"}
+	edBlockDisplayState     = edField{"BlockDisplay", "DATA_BLOCK_STATE_ID"}
 	edInteractionWidth      = edField{"Interaction", "DATA_WIDTH_ID"}
 	edInteractionHeight     = edField{"Interaction", "DATA_HEIGHT_ID"}
 	edInteractionRespond    = edField{"Interaction", "DATA_RESPONSE_ID"}

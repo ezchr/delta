@@ -564,6 +564,71 @@ func (w *Windows) creativeStack(id uint32) protocol.ItemStack {
 	return protocol.ItemStack{}
 }
 
+// creativeSet is one set_creative_mode_slot.
+type creativeSet struct {
+	slot int
+	js   jitem.Stack
+}
+
+// flushCreative applies the slots a creative client set. A shift-click arrives as several, the slot that
+// gets the stack before the one that loses it: together they are a move, which keeps the server's own item
+// (one by one the first would ask for a new item, and an item that is not in the creative list has none).
+func (w *Windows) flushCreative() {
+	sets := w.creativeSets
+	w.creativeSets, w.creativeWait = nil, 0
+	if len(sets) == 0 || w.p.rem == nil || w.p.inWaiting {
+		return
+	}
+	if len(sets) > 1 && w.p.self.mode == GameCreative && w.creativeMove(sets) {
+		return
+	}
+	for i := range sets {
+		w.creativeSlot(sets[i].slot, &sets[i].js)
+	}
+}
+
+// creativeMove sends sets as moves between slots, if that is all they are.
+func (w *Windows) creativeMove(sets []creativeSet) bool {
+	var changes []*change
+	seen := map[int]bool{}
+	for _, s := range sets {
+		if s.slot < 0 || s.slot >= len(inventoryLayout) || inventoryLayout[s.slot].c == cVirtual || seen[s.slot] {
+			return false
+		}
+		seen[s.slot] = true
+		k := inventoryLayout[s.slot]
+		inst := w.auth[k]
+		c := &change{k: k, inst: inst, bid: w.p.javaID(inst.Stack), bn: int(inst.Stack.Count), aid: s.js.ID, an: int(s.js.Count)}
+		if c.beforeEmpty() {
+			c.bid, c.bn = 0, 0
+		}
+		if c.afterEmpty() {
+			c.aid, c.an = 0, 0
+		}
+		if c.bid != c.aid || c.bn != c.an {
+			changes = append(changes, c)
+		}
+	}
+	w.openInventory()
+	q := w.newRequest()
+	if !w.plan(changes, q) || len(q.actions) == 0 {
+		return false
+	}
+	for _, a := range q.actions {
+		switch a.(type) {
+		case *protocol.PlaceStackRequestAction, *protocol.SwapStackRequestAction:
+		default:
+			return false // items made or destroyed
+		}
+	}
+	pred := map[slotKey]protocol.ItemInstance{}
+	for _, c := range changes {
+		pred[c.k] = w.predicted(c, changes, q.id)
+	}
+	w.send(q, pred)
+	return true
+}
+
 // creativeSlot applies a creative client's set_creative_mode_slot: the client changed a slot of
 // its inventory itself (from the creative tabs, or moving its own items, whose cursor the server
 // never sees: a picked up stack is put on the server's cursor until it goes somewhere).
@@ -705,6 +770,7 @@ func (w *Windows) creativeSlot(slot int, js *jitem.Stack) {
 // dropCreativeCursor destroys what a creative client left on the server's cursor (the client
 // deleted it) when its inventory closes.
 func (w *Windows) dropCreativeCursor() {
+	w.flushCreative()
 	cur := w.auth[cursorKey]
 	if cur.Stack.Count == 0 {
 		return

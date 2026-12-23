@@ -154,7 +154,8 @@ func TestFormIcons(t *testing.T) {
 		if err := json.Unmarshal(data, &font); err != nil {
 			t.Fatal(err)
 		}
-		if len(font.Providers) == 0 || (id != IconFont && len(font.Providers) > variantFontSize) {
+		packs := id == IconFont || slices.ContainsFunc(plainLifts, func(k int) bool { return id == plainFont(k) })
+		if len(font.Providers) == 0 || (!packs && len(font.Providers) > variantFontSize) {
 			t.Errorf("%s has %d providers", id, len(font.Providers))
 		}
 		for _, p := range font.Providers {
@@ -162,14 +163,14 @@ func TestFormIcons(t *testing.T) {
 				t.Fatalf("provider %+v: the client drops a font whose glyph's ascent passes its height", p)
 			}
 			lift := p.Ascent - (p.Height - iconCell + iconAscent)
-			if p.Type != "bitmap" || (lift != 0 && !slices.Contains(iconLifts, lift)) || (p.Height != iconCell && !slices.Contains(iconVariants, iconVariant{p.Height, lift})) ||
-				(id == IconFont && (p.Height != iconCell || lift != 0)) || len(p.Chars) == 0 {
+			if p.Type != "bitmap" || (lift != 0 && !slices.Contains(iconLifts, lift) && !slices.Contains(plainLifts, lift)) || (p.Height != iconCell && !slices.Contains(iconVariants, iconVariant{p.Height, lift})) ||
+				(id == IconFont && lift != 0) || (packs && p.Height != iconCell) || len(p.Chars) == 0 {
 				t.Fatalf("provider %+v", p)
 			}
-			if own := strings.HasPrefix(p.File, "delta:"); own != (id == IconFont) {
+			if own := strings.HasPrefix(p.File, "delta:"); own != packs {
 				t.Errorf("%s names %s", id, p.File)
 			}
-			if _, ok := files["assets/delta/textures/"+strings.TrimPrefix(p.File, "delta:")]; id == IconFont && !ok {
+			if _, ok := files["assets/delta/textures/"+strings.TrimPrefix(p.File, "delta:")]; packs && !ok {
 				t.Errorf("%s is not in the pack", p.File)
 			}
 			n := len([]rune(p.Chars[0]))

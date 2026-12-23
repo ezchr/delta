@@ -50,7 +50,7 @@ type Overrides struct {
 func StartBridge(cfg Config, logs *host.Logs, o Overrides) (host.Service, error) {
 	log := slog.New(&logHandler{logs: logs})
 	opt := func(k string) string { return cfg.Options[k] }
-	view := 10
+	view := 0 // the bridge's default
 	if n, err := strconv.Atoi(opt("view_distance")); err == nil {
 		view = n
 	}
@@ -145,6 +145,7 @@ func StartBridge(cfg Config, logs *host.Logs, o Overrides) (host.Service, error)
 		identity, secret, useHook, endgate = o.Identity, "", false, true
 	}
 	jcfg := jserver.Config{
+		AcceptTransfers:      strings.EqualFold(opt("accept_transfers"), "true"),
 		CompressionThreshold: 256,
 		Brand:                bridge.ProductName,
 		VelocitySecret:       veloSecret,

@@ -461,8 +461,13 @@ func (a *DrawAtlas) iconEmit(im DrawImage, order int) *uiEmit {
 			try(v)
 		}
 	}
+	for _, k := range plainLifts {
+		try(iconVariant{iconCell, k})
+	}
 	if bestErr == 1<<30 { // a box far from every size: the plain glyph, centred as near as lines go
-		line = max(0, (im.Y+(im.H-iconCell)/2+5+uiRow/2)/uiRow)
+		var k int
+		line, k = plainPlace(im.Y, im.H)
+		lift = iconCell + k - 11
 	}
 	if size != iconCell || lift != iconCell-11 {
 		font, c = gameFontAt(idx, iconVariant{size, lift - size + 11})
@@ -650,10 +655,9 @@ func (a *DrawAtlas) packIconEmit(im DrawImage, order int) *uiEmit {
 	if adv == 0 {
 		adv = iconCell + 1
 	}
-	top := im.Y + (im.H-iconCell)/2
-	line := max(0, (top+5+uiRow/2)/uiRow)
-	return &uiEmit{x: im.X + (im.W-iconCell)/2, row: line, bottom: line + 1, line: line, dy: -5, h: iconCell, order: order,
-		text: string(c), advance: int(adv), color: 0xFFFFFF, font: IconFont}
+	line, k := plainPlace(im.Y, im.H)
+	return &uiEmit{x: im.X + (im.W-iconCell)/2, row: line, bottom: line + 1, line: line, dy: 11 - iconCell - k, h: iconCell, order: order,
+		text: string(c), advance: int(adv), color: 0xFFFFFF, font: plainFont(k)}
 }
 
 func (a *DrawAtlas) want(idx int, v iconVariant) {

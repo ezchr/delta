@@ -366,6 +366,10 @@ func (b *bot) run() error {
 				}
 				log.Printf("BLOCK %d %d %d = state %d", x, y, z, st)
 				b.mu.Unlock()
+			case "client": // client.go
+				b.mu.Lock()
+				cv.report()
+				b.mu.Unlock()
 			case "light":
 				b.mu.Lock()
 				sky, blk := b.lightAt(int(math.Floor(b.pos[0])), int(math.Floor(b.pos[1]))+1, int(math.Floor(b.pos[2])))

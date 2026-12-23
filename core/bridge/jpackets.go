@@ -172,6 +172,7 @@ func (p *Player) sendCentre(pos mgl64.Vec3, force bool) {
 	w.VarInt(cx)
 	w.VarInt(cz)
 	p.send(latest.ClientboundPlaySetChunkCacheCenter, w)
+	p.viewMoved()
 }
 
 // sendAbilities sends player_abilities for a Java game mode.

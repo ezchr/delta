@@ -115,6 +115,7 @@ func (p *Player) dialRemote(target string) (*Remote, error) {
 	if p.login != nil && p.login.TokenSource != nil {
 		p.rememberPlayFab(conn.IdentityData()) // clientdata.go
 	}
+	p.keepSkin(conn.IdentityData().XUID)
 	gd := conn.GameData()
 	pal, err := blocks.NewPalette(gd.CustomBlocks, gd.UseBlockNetworkIDHashes)
 	if err != nil {

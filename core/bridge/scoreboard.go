@@ -190,7 +190,7 @@ func (p *Player) sendScore(se *scoreEntry) {
 		return
 	}
 	holder, shown := "bb"+strconv.FormatInt(e.EntryID, 36), e.DisplayName
-	if e.IdentityType != protocol.ScoreboardIdentityFakePlayer || shown == "" {
+	if e.IdentityType != protocol.ScoreboardIdentityFakePlayer { // a text line may be empty (a spacer)
 		holder, shown = p.scoreHolder(e)
 	}
 	if se.holder != "" && se.holder != holder {

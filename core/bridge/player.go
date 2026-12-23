@@ -27,6 +27,7 @@ import (
 // handlers never need locks of their own. Handlers must not block (writes to either side are
 // queued); anything slow (dialing, HTTP) runs on its own goroutine and takes mu when done.
 type Player struct {
+	maps mapState // the maps the client has (maps.go)
 	// dialCancel stops the dial in progress (dialRemote; p.mu).
 	dialCancel func()
 	// home is the server the player joined (Config.Target, or what Config.Route picked): where

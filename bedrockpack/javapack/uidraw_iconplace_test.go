@@ -38,3 +38,22 @@ func abs64(f float64) float64 {
 	}
 	return f
 }
+
+// Before any conversion made an icon at its box's size, the plain glyphs of the client's and the packs' own
+// icons are within two pixels of the middle, in a box of any size.
+func TestPlainIconCentring(t *testing.T) {
+	a := &DrawAtlas{icons: true, have: map[int]map[iconVariant]bool{}, formIcons: map[string]rune{"textures/ui/own": 0xE000}}
+	for size := 12; size <= 48; size++ {
+		for y := 40; y < 40+2*uiRow; y++ {
+			im := DrawImage{X: 100, Y: y, W: size, H: size}
+			im.Tex = "textures/items/apple"
+			game := a.iconEmit(im, 0)
+			im.Tex = "textures/ui/own"
+			for _, e := range []*uiEmit{game, a.packIconEmit(im, 0)} {
+				if off := abs64(float64(2*(e.line*uiRow+e.dy)+e.h-(2*y+size)) / 2); e.h != iconCell || off > 2 {
+					t.Errorf("box %d at y %d: %s %d high, off by %.1f", size, y, e.font, e.h, off)
+				}
+			}
+		}
+	}
+}

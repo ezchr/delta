@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"time"
 
 	"delta/core/internal/blocks"
 	"delta/core/internal/javamap"
@@ -33,6 +34,7 @@ type World struct {
 	r    cube.Range // Bedrock block range of the dimension
 
 	cols    map[ChunkPos]*column
+	corners map[ChunkPos]bool           // light spread between the 2x2 columns from here (light.go)
 	pending map[ChunkPos]*pendingColumn // sub chunk request mode, waiting for sub chunks
 
 	// publisher is the area the server keeps chunks of: centre (block) and radius (blocks).
@@ -47,6 +49,9 @@ type column struct {
 	queued bool                        // waiting in the send queue
 	sent   bool                        // the Java client has it
 	batch  uint64                      // the chunk batch it went in (Player.batchSeq)
+	lit    bool                        // has its own light
+	stale  bool                        // blocks changed since it was lit
+	since  time.Time                   // when it came
 }
 
 // bedrockRange is the block range of a Bedrock dimension.
@@ -73,7 +78,7 @@ func javaDimension(dim int32) string {
 
 func newWorld(pal *blocks.Palette, dim int32) *World {
 	return &World{pal: pal, reg: blocks.Registry{P: pal}, bdim: dim, r: bedrockRange(dim),
-		cols: map[ChunkPos]*column{}, pending: map[ChunkPos]*pendingColumn{}}
+		cols: map[ChunkPos]*column{}, corners: map[ChunkPos]bool{}, pending: map[ChunkPos]*pendingColumn{}}
 }
 
 // leaveWorld forgets the current world on the Java client: its chunks are unloaded (needed when
@@ -278,6 +283,8 @@ func (p *Player) putColumn(pos ChunkPos, c *chunk.Chunk, be map[cube.Pos]map[str
 	}
 	col.c, col.be = c, be
 	col.queued = true // a column the client has is sent again whole
+	col.since = time.Now()
+	w.unlight(pos)
 	p.columnArrived(pos)
 }
 
@@ -290,7 +297,7 @@ func (p *Player) sendChunkBatch() {
 	}
 	var queue []ChunkPos
 	for pos, col := range w.cols {
-		if col.queued {
+		if col.queued && p.inView(pos, 1) {
 			queue = append(queue, pos)
 		}
 	}
@@ -301,8 +308,16 @@ func (p *Player) sendChunkBatch() {
 	dist := func(c ChunkPos) int32 { return (c[0]-cx)*(c[0]-cx) + (c[1]-cz)*(c[1]-cz) }
 	slices.SortFunc(queue, func(a, b ChunkPos) int { return int(dist(a) - dist(b)) })
 	n := max(1, int(p.chunkRate))
-	if len(queue) > n {
-		queue = queue[:n]
+	ready := queue[:0]
+	for _, pos := range queue {
+		if w.light(pos) || time.Since(w.cols[pos].since) > lightWait {
+			if ready = append(ready, pos); len(ready) == n {
+				break
+			}
+		}
+	}
+	if queue = ready; len(queue) == 0 {
+		return
 	}
 	p.send(latest.ClientboundPlayChunkBatchStart, p.pk())
 	p.batchSeq++
@@ -321,6 +336,30 @@ func (p *Player) sendChunkBatch() {
 	w2.VarInt(int32(sent))
 	p.send(latest.ClientboundPlayChunkBatchFinished, w2)
 	p.batchInFlight = true
+}
+
+// inView reports whether pos is at most margin chunks outside the view distance the client was told. A
+// Java client keeps 3 chunks around its view distance and silently drops a column further out.
+func (p *Player) inView(pos ChunkPos, margin int32) bool {
+	d := p.viewDistance + margin
+	dx, dz := pos[0]-p.centre[0], pos[1]-p.centre[1]
+	return p.viewDistance == 0 || dx >= -d && dx <= d && dz >= -d && dz <= d
+}
+
+// viewMoved takes the columns the client can no longer keep off it; they are sent again once it is near.
+func (p *Player) viewMoved() {
+	if p.world == nil {
+		return
+	}
+	for pos, col := range p.world.cols {
+		if col.sent && !p.inView(pos, 2) {
+			p.sendForgetChunk(pos[0], pos[1])
+			col.sent, col.queued = false, true
+			for _, f := range chunkForgetHooks {
+				f(p, pos)
+			}
+		}
+	}
 }
 
 // javaEncoder is the chunk encoder for the player's client version.
@@ -353,7 +392,7 @@ func (p *Player) biomeID(b uint32) uint32 {
 func (p *Player) sendColumn(pos ChunkPos, col *column) error {
 	w := p.world
 	c := col.c
-	chunk.LightArea([]*chunk.Chunk{c}, int(pos[0]), int(pos[1])).Fill()
+	col.fillLight(pos)
 	java, wet := w.pal.JavaFor(p.ver())
 	alt := w.pal.VineAltFor(p.ver())
 	n := dimSections(p.javaDim)
@@ -433,7 +472,7 @@ func (p *Player) sendColumn(pos ChunkPos, col *column) error {
 								}
 								if typ := p.ver().BuiltinID("minecraft:block_entity_type", be); be != "" && typ >= 0 {
 									jc.BlockEntities = append(jc.BlockEntities, jchunk.BlockEntity{
-										XZ: uint8(x)<<4 | uint8(z), Y: int16(baseY + int(y)), Type: typ, NBT: p.beNBT(be, d),
+										XZ: uint8(x)<<4 | uint8(z), Y: int16(baseY + int(y)), Type: typ, NBT: p.blockEntityNBT(idx, be, d),
 									})
 								}
 							}
@@ -524,6 +563,7 @@ func (p *Player) updateBlocks(changes []blockChange) {
 	w := p.world
 	type secKey [3]int32
 	sections := map[secKey][]uint64{}
+	var skulls []cube.Pos // their skins go after the blocks
 	var single []blockChange
 	extra := 0 // door halves and vines redrawn with a change
 	for _, ch := range changes {
@@ -538,11 +578,15 @@ func (p *Player) updateBlocks(changes []blockChange) {
 		idx := w.pal.ServerToIndex(ch.rid)
 		x, y, z := uint8(pos[0]&15), int16(pos[1]), uint8(pos[2]&15)
 		col.c.SetBlock(x, y, z, ch.layer, idx)
+		col.stale = true
 		if ch.layer == 0 && w.pal.BlockEntity(idx) == "" && !w.pal.BlockEntityState(idx) {
 			delete(col.be, pos)
 		}
 		if !col.sent {
 			continue
+		}
+		if ch.layer == 0 && blocks.SkullSkin(w.pal.Name(idx)) != "" {
+			skulls = append(skulls, pos)
 		}
 		state := p.javaStateAt(col, pos)
 		for _, dy := range []int{-1, 1} { // a door's other half shows part of this one's state, a vine its tip or body
@@ -561,6 +605,13 @@ func (p *Player) updateBlocks(changes []blockChange) {
 		sections[k] = append(sections[k], uint64(state)<<12|uint64(x)<<8|uint64(z)<<4|uint64(pos[1]&15))
 		single = append(single, ch)
 	}
+	defer func() {
+		for _, pos := range skulls {
+			if idx, ok := w.Block(pos); ok {
+				p.sendBlockEntityData(pos, "minecraft:skull", p.blockEntityNBT(idx, "minecraft:skull", nil))
+			}
+		}
+	}()
 	if len(single) == 1 && extra == 0 {
 		ch := single[0]
 		for _, e := range sections {

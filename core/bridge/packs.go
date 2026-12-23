@@ -289,6 +289,9 @@ func (p *Player) javaPackFor(conn *minecraft.Conn, gd minecraft.GameData, pal *b
 		return nil
 	}
 	for name, slot := range b.res.Blocks {
+		if blocks.SkullSkin(name) != "" {
+			continue // a real player head (skulls.go)
+		}
 		pal.SetCustomJava(name, b.state[slot], b.slots[slot].Solid)
 	}
 	return &javaPack{packBuild: b, required: info.required, menu: menu, resized: convert}

@@ -115,6 +115,7 @@ var entityTypes = map[string]entityType{
 	"minecraft:hoglin":               {"minecraft:hoglin", 0, ageable},
 	"minecraft:husk":                 {"minecraft:husk", 0, zombieLk},
 	"minecraft:magma_cube":           {"minecraft:magma_cube", 0, ageable},
+	"minecraft:frostbite":            {"minecraft:frostbite", 0, mob},
 	"minecraft:parched":              {"minecraft:parched", 0, mob},
 	"minecraft:phantom":              {"minecraft:phantom", 0, mob},
 	"minecraft:piglin":               {"minecraft:piglin", 0, mob | entPiglinBaby},
@@ -155,6 +156,7 @@ var entityTypes = map[string]entityType{
 	"minecraft:falling_block":        {"minecraft:falling_block", 0.49, entProjectile},
 	"minecraft:tnt":                  {"minecraft:tnt", 0.49, entProjectile},
 	"minecraft:painting":             {"minecraft:painting", 0, 0},
+	"minecraft:cushion":              {"minecraft:cushion", 0, 0},
 	"minecraft:leash_knot":           {"minecraft:leash_knot", 0, 0},
 	"minecraft:ender_crystal":        {"minecraft:end_crystal", 0, 0},
 	"minecraft:lightning_bolt":       {"minecraft:lightning_bolt", 0, 0},
@@ -173,6 +175,7 @@ var entityTypes = map[string]entityType{
 	// Projectiles.
 	"minecraft:arrow":                         {"minecraft:arrow", 0, entProjectile | entArrow},
 	"minecraft:thrown_trident":                {"minecraft:trident", 0, entProjectile | entArrow},
+	"minecraft:ice_ball":                      {"minecraft:ice_ball", 0, entProjectile},
 	"minecraft:snowball":                      {"minecraft:snowball", 0, entProjectile},
 	"minecraft:egg":                           {"minecraft:egg", 0, entProjectile},
 	"minecraft:ender_pearl":                   {"minecraft:ender_pearl", 0, entProjectile},
@@ -199,14 +202,24 @@ var (
 		"minecraft:oak_boat", "minecraft:spruce_boat", "minecraft:birch_boat", "minecraft:jungle_boat",
 		"minecraft:acacia_boat", "minecraft:dark_oak_boat", "minecraft:mangrove_boat",
 		"minecraft:bamboo_raft", "minecraft:cherry_boat", "minecraft:pale_oak_boat",
+		"minecraft:poplar_boat",
 	}
 	chestBoatTypes = [...]string{
 		"minecraft:oak_chest_boat", "minecraft:spruce_chest_boat", "minecraft:birch_chest_boat",
 		"minecraft:jungle_chest_boat", "minecraft:acacia_chest_boat", "minecraft:dark_oak_chest_boat",
 		"minecraft:mangrove_chest_boat", "minecraft:bamboo_chest_raft", "minecraft:cherry_chest_boat",
-		"minecraft:pale_oak_chest_boat",
+		"minecraft:pale_oak_chest_boat", "minecraft:poplar_chest_boat",
 	}
 )
+
+// olderShapes stand in for entity types a client's version does not have yet.
+var olderShapes = map[string]string{
+	"minecraft:cushion":           "minecraft:interaction", // with a carpet: entities_cushion.go
+	"minecraft:frostbite":         "minecraft:stray",
+	"minecraft:ice_ball":          "minecraft:snowball",
+	"minecraft:poplar_boat":       "minecraft:pale_oak_boat",
+	"minecraft:poplar_chest_boat": "minecraft:pale_oak_chest_boat",
+}
 
 // Variant tables (Bedrock variant -> Java network id), from v1's entity_map.go.
 var (

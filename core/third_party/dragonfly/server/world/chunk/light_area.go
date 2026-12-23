@@ -14,6 +14,7 @@ type lightArea struct {
 	c            []*Chunk
 	w            int
 	r            cube.Range
+	changed      []bool // by chunk index: light set since the area was made
 }
 
 // lightQueue is a FIFO ring buffer used during light propagation.
@@ -109,8 +110,9 @@ func (a *lightArea) Fill() {
 
 // Spread executes the light 'spreading' stage, where the lightArea has light spread from every Chunk into the
 // neighbouring chunks. The neighbouring chunks must have passed the light 'filling' stage before this
-// function is called for an lightArea that includes them.
-func (a *lightArea) Spread() {
+// function is called for an lightArea that includes them. It reports which chunks of the area got more light.
+func (a *lightArea) Spread() []bool {
+	a.changed = make([]bool, len(a.c))
 	queue := newLightQueue(initialLightQueueCapacity)
 	a.insertLightSpreadingNodes(queue, BlockLight)
 	a.insertLightSpreadingNodes(queue, SkyLight)
@@ -118,6 +120,7 @@ func (a *lightArea) Spread() {
 	for !queue.empty() {
 		a.propagate(queue)
 	}
+	return a.changed
 }
 
 // light returns the light at a cube.Pos with the light type l.
@@ -127,6 +130,9 @@ func (a *lightArea) light(pos cube.Pos, l light) uint8 {
 
 // light sets the light at a cube.Pos with the light type l.
 func (a *lightArea) setLight(pos cube.Pos, l light, v uint8) {
+	if a.changed != nil {
+		a.changed[a.chunkIndex((pos[0]-a.baseX)>>4, (pos[2]-a.baseZ)>>4)] = true
+	}
 	l.setLight(a.sub(pos), uint8(pos[0]&0xf), uint8(pos[1]&0xf), uint8(pos[2]&0xf), v)
 }
 

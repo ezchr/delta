@@ -42,6 +42,8 @@ type Config struct {
 	// DataDir holds what the bridge keeps on disk (skins, device ids, pack cache). "" = none:
 	// nothing is cached.
 	DataDir      string
+	// ViewDistance is the most chunks a Java client is told to see (0: fullChunkRadius); its own setting
+	// and the server's view distance may be less.
 	ViewDistance int
 	// LangFile is an optional en_US.lang to translate server texts with (the built-in copy
 	// otherwise).
@@ -99,7 +101,7 @@ func Run(c Config, l *jserver.Listener) {
 		cfg.Identity = OfflineIdentity{}
 	}
 	if cfg.ViewDistance < 2 || cfg.ViewDistance > 32 {
-		cfg.ViewDistance = 10
+		cfg.ViewDistance = fullChunkRadius
 	}
 	resetPackConfig()
 	debugChunks = option("debug_chunks", "") == "1"
