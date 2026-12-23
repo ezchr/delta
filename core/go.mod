@@ -57,4 +57,4 @@ replace github.com/sandertv/gophertunnel => github.com/ezchr/gophertunnel v1.63.
 
 replace github.com/ezchr/delta/bedrockpack => ../bedrockpack
 
-replace github.com/df-mc/go-nethernet => github.com/ezchr/go-nethernet v1.0.29
+replace github.com/df-mc/go-nethernet => github.com/ezchr/go-nethernet v1.0.30
