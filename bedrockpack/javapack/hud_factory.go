@@ -343,7 +343,7 @@ func (ui *hudUI) hudGlyphs() {
 			chars[i/cols][i%cols] = r
 		}
 		var buf bytes.Buffer
-		if png.Encode(&buf, sheet) != nil {
+		if encodePNG(&buf, sheet) != nil {
 			continue
 		}
 		name := fmt.Sprintf("hud/chars_%dx%d.png", s[0], s[1])

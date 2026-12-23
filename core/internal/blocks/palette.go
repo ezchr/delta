@@ -11,12 +11,15 @@ import (
 	"bytes"
 	_ "embed"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"weak"
 
 	"delta/core/internal/javamap"
+	"delta/core/internal/share"
 
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/sandertv/gophertunnel/minecraft/nbt"
@@ -49,6 +52,7 @@ var vanilla = sync.OnceValue(func() []State {
 		if err := dec.Decode(&s); err != nil {
 			break
 		}
+		s.Name, s.Properties = share.State(s.Name, s.Properties)
 		out = append(out, State{Name: s.Name, Properties: s.Properties, Hash: networkBlockHash(s.Name, s.Properties)})
 	}
 	return out
@@ -59,6 +63,7 @@ const CustomStandIn = "minecraft:smooth_stone"
 
 // Palette is the numbering of one server.
 type Palette struct {
+	base   *Palette // what it shares with the other players' (kept alive for them)
 	States []State
 	Hashed bool // the server numbers blocks by network hash (UseBlockNetworkIDHashes)
 	Custom int  // custom block names announced
@@ -85,8 +90,40 @@ type Palette struct {
 	ver   map[*version.Version][3][]uint32 // java, wet, vineAlt
 }
 
-// NewPalette builds the palette a client builds from StartGame's custom block list.
+// bases are the palettes in use, by custom block list: players on the same server share all of a
+// palette but what SetCustomJava changes.
+var (
+	basesMu sync.Mutex
+	bases   = map[share.Key]weak.Pointer[Palette]{}
+)
+
+// NewPalette returns the palette a client builds from StartGame's custom block list. The values in
+// custom are replaced by shared copies.
 func NewPalette(custom []protocol.BlockEntry, hashed bool) (*Palette, error) {
+	k := share.Blocks(custom)
+	basesMu.Lock()
+	defer basesMu.Unlock()
+	base := bases[k].Value()
+	if base == nil {
+		var err error
+		if base, err = newPalette(custom); err != nil {
+			return nil, err
+		}
+		for old, w := range bases {
+			if w.Value() == nil {
+				delete(bases, old)
+			}
+		}
+		bases[k] = weak.Make(base)
+	}
+	return &Palette{base: base, States: base.States, Hashed: hashed, Custom: base.Custom, Unmapped: base.Unmapped,
+		byHash: base.byHash, Air: base.Air,
+		java: slices.Clone(base.java), wet: slices.Clone(base.wet), data: slices.Clone(base.data),
+		isAir: base.isAir, water: base.water, be: base.be, beState: base.beState, door: base.door,
+		vine: base.vine, vineAlt: base.vineAlt}, nil
+}
+
+func newPalette(custom []protocol.BlockEntry) (*Palette, error) {
 	van := vanilla()
 	if len(van) == 0 {
 		return nil, fmt.Errorf("no vanilla block states")
@@ -97,12 +134,13 @@ func NewPalette(custom []protocol.BlockEntry, hashed bool) (*Palette, error) {
 	}
 	states := make([]State, len(van), len(van)+64)
 	copy(states, van)
-	p := &Palette{Hashed: hashed}
+	p := &Palette{}
 	for _, b := range custom {
 		if names[b.Name] {
 			continue // a vanilla data-driven block: its states are already listed
 		}
 		for _, props := range customStateMaps(b) {
+			_, props = share.State(b.Name, props)
 			states = append(states, State{Name: b.Name, Properties: props, Hash: networkBlockHash(b.Name, props), Custom: true})
 		}
 		p.Custom++

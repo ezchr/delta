@@ -3,6 +3,7 @@ package chunk
 import (
 	"bytes"
 	"math"
+	"sync"
 
 	"github.com/df-mc/dragonfly/server/block/cube"
 )
@@ -37,6 +38,9 @@ func newLightQueue(capacity int) *lightQueue {
 	}
 	return &lightQueue{nodes: make([]lightNode, capacity)}
 }
+
+// lightQueues are empty queues to use again: lighting a view's chunks needs one for every chunk and corner.
+var lightQueues = sync.Pool{New: func() any { return newLightQueue(initialLightQueueCapacity) }}
 
 // push appends a node to the tail, growing storage if full.
 func (q *lightQueue) push(n lightNode) {
@@ -99,12 +103,18 @@ func LightArea(c []*Chunk, baseX, baseZ int) *lightArea {
 // individual chunks within the lightArea itself, without light crossing chunk borders.
 func (a *lightArea) Fill() {
 	a.initialiseLightSlices()
-	queue := newLightQueue(initialLightQueueCapacity)
+	queue := lightQueues.Get().(*lightQueue)
+	defer lightQueues.Put(queue)
 	a.insertBlockLightNodes(queue)
 	a.insertSkyLightNodes(queue)
 
 	for !queue.empty() {
 		a.propagate(queue)
+	}
+	for _, c := range a.c {
+		for _, sub := range c.sub {
+			sub.shareLight()
+		}
 	}
 }
 
@@ -113,7 +123,8 @@ func (a *lightArea) Fill() {
 // function is called for an lightArea that includes them. It reports which chunks of the area got more light.
 func (a *lightArea) Spread() []bool {
 	a.changed = make([]bool, len(a.c))
-	queue := newLightQueue(initialLightQueueCapacity)
+	queue := lightQueues.Get().(*lightQueue)
+	defer lightQueues.Put(queue)
 	a.insertLightSpreadingNodes(queue, BlockLight)
 	a.insertLightSpreadingNodes(queue, SkyLight)
 
@@ -250,6 +261,19 @@ var (
 	noLight      = make([]uint8, 2048)
 	noLightPtr   = &noLight[0]
 )
+
+// shareLight replaces light that is the same everywhere by the shared slices (copied again when changed).
+func (sub *SubChunk) shareLight() {
+	for _, l := range []*[]uint8{&sub.skyLight, &sub.blockLight} {
+		switch s := *l; {
+		case &s[0] == fullLightPtr || &s[0] == noLightPtr:
+		case s[0] == 0 && bytes.Equal(s, noLight):
+			*l = noLight
+		case l == &sub.skyLight && s[0] == 0xff && bytes.Equal(s, fullLight):
+			*l = fullLight
+		}
+	}
+}
 
 // initialiseLightSlices initialises all light slices in the sub chunks of all chunks either with full light if there is
 // no sub chunk with any blocks above it, or with empty light if there is. The sub chunks with empty light are then

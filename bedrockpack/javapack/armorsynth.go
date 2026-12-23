@@ -105,7 +105,7 @@ func (b *builder) synthLayer(a *attachable, slot string) ([]byte, bool) {
 		return nil, false
 	}
 	var buf bytes.Buffer
-	if png.Encode(&buf, dst) != nil {
+	if encodePNG(&buf, dst) != nil {
 		return nil, false
 	}
 	return buf.Bytes(), true

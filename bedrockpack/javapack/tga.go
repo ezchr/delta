@@ -145,7 +145,7 @@ func toPNG(b []byte, tga bool) ([]byte, image.Point, error) {
 		return nil, image.Point{}, err
 	}
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
+	if err := encodePNG(&buf, img); err != nil {
 		return nil, image.Point{}, err
 	}
 	return buf.Bytes(), img.Bounds().Size(), nil
@@ -180,7 +180,7 @@ func smallPNG(b []byte) []byte {
 		}
 	}
 	var w bytes.Buffer
-	if (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&w, out) != nil || w.Len() >= len(b) {
+	if pngBest.Encode(&w, out) != nil || w.Len() >= len(b) {
 		return b
 	}
 	return w.Bytes()

@@ -977,7 +977,7 @@ func (ui *hudUI) image(name string, node, vars map[string]any, px, py lin, wp, h
 		return false // nothing to draw
 	}
 	var buf bytes.Buffer
-	if png.Encode(&buf, src) != nil {
+	if encodePNG(&buf, src) != nil {
 		return false
 	}
 	k := len(ui.ov.Elems)

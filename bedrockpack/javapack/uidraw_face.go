@@ -245,7 +245,7 @@ func readTen(data []byte) *letterFace {
 			f.set(ts, r, inkWidth(img, image.Rectangle{Min: at, Max: at.Add(image.Pt(c, c))}), h, c)
 		}
 		var w bytes.Buffer
-		if png.Encode(&w, img) != nil {
+		if encodePNG(&w, img) != nil {
 			return nil
 		}
 		f.pngs[ts] = w.Bytes()

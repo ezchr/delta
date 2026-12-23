@@ -5,7 +5,6 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
-	"image/png"
 	"math"
 	"strconv"
 	"strings"
@@ -69,7 +68,7 @@ func (ui *hudUI) tiles(name, tex string, node map[string]any, src *image.NRGBA, 
 			part := image.NewNRGBA(image.Rect(0, 0, r.Dx(), r.Dy()))
 			draw.Draw(part, part.Bounds(), src, r.Min, draw.Src)
 			var buf bytes.Buffer
-			if png.Encode(&buf, part) != nil {
+			if encodePNG(&buf, part) != nil {
 				return added
 			}
 			k := len(ui.ov.Elems)
@@ -184,7 +183,7 @@ func thinAdvances() map[rune]int {
 func (ui *hudUI) thinLetters() {
 	img, _ := thinSheet()
 	var buf bytes.Buffer
-	if png.Encode(&buf, img) == nil {
+	if encodePNG(&buf, img) == nil {
 		ui.b.files["assets/"+Namespace+"/textures/hud/thin.png"] = buf.Bytes()
 	}
 }

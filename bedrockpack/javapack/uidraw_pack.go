@@ -9,7 +9,6 @@ import (
 	"image/color"
 	"image/draw"
 	_ "image/jpeg" // .jpg/.jpeg textures (picExts)
-	"image/png"
 	"math"
 	"os"
 	"regexp"
@@ -1331,7 +1330,7 @@ func (b *builder) writeSheets(ab *atlasBuilder, at *DrawAtlas, prefix string) []
 			}
 		}
 		var buf bytes.Buffer
-		enc := png.Encoder{CompressionLevel: png.BestCompression}
+		enc := &pngBest
 		if enc.Encode(&buf, img) != nil {
 			return nil
 		}

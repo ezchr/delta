@@ -6,7 +6,6 @@ import (
 	"github.com/ezchr/delta/bedrockpack/jsonui"
 	"image"
 	"image/draw"
-	"image/png"
 	"math"
 	"strconv"
 	"strings"
@@ -107,7 +106,7 @@ func (lib *uiLib) makeVariant(key string) *uiTexture {
 		}
 	}
 	var buf bytes.Buffer
-	if png.Encode(&buf, img) != nil {
+	if encodePNG(&buf, img) != nil {
 		return nil
 	}
 	out.data = buf.Bytes()

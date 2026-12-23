@@ -593,7 +593,7 @@ func (b *builder) hurtTexture(tex string) string {
 		}
 	}
 	var w bytes.Buffer
-	if (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&w, out) != nil {
+	if pngBest.Encode(&w, out) != nil {
 		return ""
 	}
 	b.smallLater(file+"_hurt.png", w.Bytes())

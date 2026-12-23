@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"delta/core/internal/blocks"
+	"delta/core/internal/share"
 
 	"github.com/ezchr/go-mcjava/latest"
 
@@ -117,6 +118,7 @@ func (p *Player) dialRemote(target string) (*Remote, error) {
 	}
 	p.keepSkin(conn.IdentityData().XUID)
 	gd := conn.GameData()
+	share.Items(gd.Items) // in place: the connection keeps the lists too
 	pal, err := blocks.NewPalette(gd.CustomBlocks, gd.UseBlockNetworkIDHashes)
 	if err != nil {
 		_ = conn.Close()
@@ -234,9 +236,10 @@ func (p *Player) dialWatched(ctx context.Context, target string, seen func(int))
 	}
 	loginSpawned(conn) // logintrace.go
 	// Where a join's time goes: when each step of the login arrived, counted from the dial.
-	if minecraft.LoginChunkRadius < fullChunkRadius {
-		// The login asked for a few chunks only, to be let in sooner: now the rest.
-		_ = conn.WritePacket(&packet.RequestChunkRadius{ChunkRadius: fullChunkRadius, MaxChunkRadius: fullChunkRadius})
+	// Now what the player sees: every chunk the server sends is kept, so one past their view costs memory
+	// for nothing. Two more than that, for the light at the edge and servers that hold the last ones back.
+	if n := min(p.viewDistance+2, fullChunkRadius); p.viewDistance > 0 && n != minecraft.LoginChunkRadius {
+		_ = conn.WritePacket(&packet.RequestChunkRadius{ChunkRadius: n, MaxChunkRadius: fullChunkRadius})
 	}
 	stages := ""
 	for _, st := range conn.LoginStages() {
