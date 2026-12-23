@@ -28,10 +28,22 @@ type HudView struct {
 	s       *jsonui.Screen
 	vals    map[string]any
 	// plib: the HUD is laid out on the layout helper (hud_perlin.go); the Go engine's screen s
-	// is the fallback when the helper fails.
+	// is the fallback when the helper fails, built then (goScreen): its definitions are a good
+	// part of what a pack takes in memory.
 	plib    *uiLib
 	cache   map[[2]string]hudShown
 	ovCache map[string]map[string]HudVal
+	built   bool
+	makeGo  func() *jsonui.Screen
+}
+
+// goScreen is the Go engine's screen, built the first time (nil when it cannot be built). The
+// caller holds v.mu.
+func (v *HudView) goScreen() *jsonui.Screen {
+	if v.makeGo != nil {
+		v.s, v.makeGo = v.makeGo(), nil
+	}
+	return v.s
 }
 
 type hudShown struct {
@@ -74,9 +86,15 @@ func (v *HudView) build(packs []*Source, game *Source) bool {
 		return false
 	}
 	v.plib = perlinHudLib(game, packs)
+	v.vals, v.cache = map[string]any{}, map[[2]string]hudShown{}
+	v.makeGo = func() *jsonui.Screen { return v.buildGo(packs, game) }
+	v.built = v.plib != nil || v.goScreen() != nil
+	return v.built
+}
+
+func (v *HudView) buildGo(packs []*Source, game *Source) *jsonui.Screen {
 	lib := loadUILibOn(game, packs)
 	defs, _ := lib.engineDefs()
-	v.vals, v.cache = map[string]any{}, map[[2]string]hudShown{}
 	s := jsonui.NewScreen(defs, jsonui.NewForm(map[string]any{"type": "form"}), uiCanvasW, uiCanvasH)
 	s.Data = jsonui.Data{Global: func(name string) (any, bool) {
 		x, ok := v.vals[name]
@@ -85,11 +103,10 @@ func (v *HudView) build(packs []*Source, game *Source) bool {
 	s.Layout = &jsonui.Layout{Fonts: jsonui.Fonts{Default: engineFont{textNormal, 1}, GUIScale: 3, LineH: float64(sizedLineHeight(textNormal))},
 		Textures: engineTextures{lib}}
 	if err := s.Build("hud.hud_screen"); err != nil {
-		return false
+		return nil
 	}
 	s.Run(6)
-	v.s = s
-	return true
+	return s
 }
 
 // packsChangeHud reports whether a pack has a ui file of the HUD's or one that reads the HUD's
@@ -126,7 +143,7 @@ func (v *HudView) Shown(kind, text string) (bool, string) {
 			v.ready.Store(!v.off)
 		})
 	}
-	if v.off || v.s == nil {
+	if v.off || !v.built {
 		return true, text
 	}
 	v.mu.Lock()
@@ -152,7 +169,10 @@ func (v *HudView) Shown(kind, text string) (bool, string) {
 }
 
 func (v *HudView) eval(kind, text string) hudShown {
-	s := v.s
+	s := v.goScreen()
+	if s == nil {
+		return hudShown{true, text}
+	}
 	v.vals["#hud_title_text_string"], v.vals["#hud_subtitle_text_string"], v.vals["#hud_actionbar_text_string"] = "", "", ""
 	factory, id := "hud_title_text_factory", "hud_title_text"
 	vars := map[string]any{}

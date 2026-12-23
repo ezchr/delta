@@ -374,6 +374,23 @@ func (b *builder) formIcons() {
 			src[key] = source{f, tga, i}
 		}
 	}
+	// The game's own menu pictures (textures/ui) a Java client has nothing like: servers name them
+	// for buttons too. The small ones: the others are frames and backgrounds.
+	if g := b.in.GameUI; g != nil && b.in.DrawScreens {
+		for _, n := range g.Files("textures/ui/") {
+			key, tga, ok := iconTexture(n)
+			if !ok || tga || src[key].data != nil {
+				continue
+			}
+			if _, _, java := vanillaIcon(key); java {
+				continue
+			}
+			f, _ := g.File(n)
+			if c, err := png.DecodeConfig(bytes.NewReader(f)); err == nil && c.Width <= 64 && c.Height <= 64 {
+				src[key] = source{f, false, -1}
+			}
+		}
+	}
 	keys := make([]string, 0, len(src))
 	for k := range src {
 		keys = append(keys, k)

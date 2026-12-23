@@ -134,12 +134,19 @@ func (a *DrawAtlas) Compile(dl *DrawList) *Compiled {
 func (a *DrawAtlas) emits(dl *DrawList, c *Compiled) []*uiEmit {
 	var all []*uiEmit
 	missing := map[string]bool{}
+	pictures := map[[4]int]bool{} // the boxes of the pictures that are no frames
+	for _, im := range dl.Images {
+		if a.plain[im.Tex] != nil && a.nine[im.Tex] == nil {
+			pictures[[4]int{im.X, im.Y, im.W, im.H}] = true
+		}
+	}
 	for order, op := range dl.Ops {
 		if op >= 0 {
 			im := dl.Images[op]
 			var es []*uiEmit
 			pi := a.plain[im.Tex]
 			exact := pi != nil && pi.sizes[[2]int{im.W, im.H}] != nil
+			box := [4]int{im.X, im.Y, im.W, im.H}
 			if ni := a.nine[im.Tex]; ni != nil && !exact {
 				if ni.varied {
 					a.wantPic(im) // its middle is more than stretched rows: a picture next time
@@ -149,11 +156,11 @@ func (a *DrawAtlas) emits(dl *DrawList, c *Compiled) []*uiEmit {
 					// whole picture moves up a pixel, so its pieces stay together.
 					im.Y--
 				}
-				es = a.nineEmits(ni, im, order)
+				es = a.nineEmits(ni, im, order, pictures[box])
 			} else if pi != nil {
 				es = plainEmits(pi, im, order, a.fine)
-				if !exact {
-					a.wantPic(im) // drawn at the nearest size it has: made at this one next time
+				if !exact || pi.soft[[2]int{im.W, im.H}] {
+					a.wantPic(im) // drawn at the nearest size it has, or softer: made at this one next time
 				}
 			}
 			if es != nil {
@@ -182,21 +189,29 @@ func (a *DrawAtlas) emits(dl *DrawList, c *Compiled) []*uiEmit {
 	return all
 }
 
-func (a *DrawAtlas) nineEmits(ni *nineInfo, im DrawImage, order int) []*uiEmit {
+func (a *DrawAtlas) nineEmits(ni *nineInfo, im DrawImage, order int, onPicture bool) []*uiEmit {
 	var out []*uiEmit
 	if im.W < 1 || im.H < 1 || im.Y < 0 {
 		return nil
 	}
 	row0, phase := im.Y/uiRow, im.Y%uiRow
 	midW := im.W - ni.l - ni.r
-	for _, band := range bandsOf(ni, im.H, phase) {
+	// Cut at the lines, so boxes in boxes share a grid; over or under a picture of the same box
+	// cut from its own top like the picture (bands), so those two share one. Pieces on different
+	// grids overlap and send the layers below them up a line each, past what the fonts reach
+	// (resolveLines).
+	cut, below := phase, 0
+	if onPicture {
+		cut, below = 0, phase
+	}
+	for _, band := range bandsOf(ni, im.H, cut) {
 		row := row0 + band.row
 		caps := ni.caps[string(band.rows)]
 		add := func(x int, g glyphRef, col uint32) {
 			if g.r == 0 {
 				return
 			}
-			out = append(out, &uiEmit{x: x, row: row, bottom: row, dy: band.dy, h: len(band.rows), order: order,
+			out = append(out, &uiEmit{x: x, row: row, bottom: row + (below+band.dy+len(band.rows)-1)/uiRow, dy: below + band.dy, h: len(band.rows), order: order,
 				text: string(g.r), advance: g.advance, color: col})
 		}
 		if ni.l > 0 {

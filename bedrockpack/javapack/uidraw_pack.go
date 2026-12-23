@@ -114,7 +114,25 @@ type plainInfo struct {
 	// sizes: the picture drawn w x h, cut in bands of one line from its top (a zero glyph for a
 	// clear band)
 	sizes map[[2]int][]bandPiece
+	// soft are the sizes made with less detail than the picture has (sharpBudget): a form that
+	// draws one asks for the sharp one.
+	soft map[[2]int]bool
 }
+
+func (pi *plainInfo) soften(sz [2]int) {
+	if pi.soft == nil {
+		pi.soft = map[[2]int]bool{}
+	}
+	pi.soft[sz] = true
+}
+
+// sharpBudget is the most bytes of pixels made at a picture's full detail before any form drew it,
+// wantedBudget those of pictures forms drew. Every font a picture can be drawn with (one per offset
+// below a line, ten) holds its own copy of the sheets in the client's memory.
+const (
+	sharpBudget  = 8 << 20
+	wantedBudget = 24 << 20
+)
 
 type barKey struct {
 	off, n, logw int
@@ -346,12 +364,13 @@ func (b *builder) drawScreens() {
 		nine  bool
 		sizes [][2]int
 		imgs  []*image.NRGBA
+		want  map[[2]int]bool // sizes forms drew it at
 	}
 	prepare := func(key string) *prepared {
 		t := lib.textures[key]
 		hs, used := sizes[key]
-		if t.game && seen[key] == nil {
-			return nil // a picture of the game's no screen was seen to draw
+		if t.game && seen[key] == nil && picWants[key] == nil {
+			return nil // a picture of the game's no screen was seen to draw and no form named
 		}
 		// A picture a button may be given (a form's button image: the game's items and blocks,
 		// and the packs' own pictures, which servers name too).
@@ -454,13 +473,13 @@ func (b *builder) drawScreens() {
 			}
 		}
 		why := fmt.Sprintf("static=%d seen=%d wanted=%d shaped=%v button=%v", len(sizes[key]), len(seen[key]), len(wanted), shaped, buttonPic)
-		p := &prepared{t: t, img: img, why: why}
+		p := &prepared{t: t, img: img, why: why, want: wanted}
 		sw, sh := img.Bounds().Dx(), img.Bounds().Dy()
-		// The sizes a screen was seen to draw it at come first, so a cap never drops them; at
+		// The sizes a screen was seen to draw it at, or a form wanted, come first, so a cap never drops them; at
 		// most 8 sizes, or as many as were seen (up to 32).
 		var order, guessed [][2]int
 		for sz := range all {
-			if seen[key][sz] || buttonPic && seen[seenPic][sz] {
+			if seen[key][sz] || wanted[sz] || buttonPic && seen[seenPic][sz] {
 				order = append(order, sz)
 			} else {
 				guessed = append(guessed, sz)
@@ -473,6 +492,16 @@ func (b *builder) drawScreens() {
 		bySize(guessed) // in a fixed order too, so the same packs make the same glyphs
 		order = append(order, guessed...)
 		most := min(32, max(8, len(order)))
+		if px := 0; len(seen[key]) == 0 && len(wanted) == 0 && !buttonPic && len(order) > 2 {
+			// A big picture no layout reached (a title's logo, 1024 wide at 16 sizes): two sizes to
+			// stand in, a form that draws it asks for its own.
+			for _, sz := range order {
+				px += max(sz[0], sz[1]*sw/sh) * sz[1] * 4
+			}
+			if px > 1<<20 {
+				order = [][2]int{order[len(order)/2], order[len(order)-1]}
+			}
+		}
 		made := map[[2]int]*image.NRGBA{}
 		for _, sz := range order {
 			w, h := sz[0], sz[1]
@@ -484,12 +513,17 @@ func (b *builder) drawScreens() {
 			}
 			k := [2]int{w, h}
 			if made[k] == nil {
-				made[k] = resize(img, w, h)
+				f := sharpness(img, w, h)
+				made[k] = resize(img, w*f, h*f)
+				if small := resize(img, w, h); f > 1 && bytes.Equal(resize(small, w*f, h*f).Pix, made[k].Pix) {
+					made[k] = small // nothing the smaller one lacks
+				}
 			}
 			p.sizes, p.imgs = append(p.sizes, k), append(p.imgs, made[k])
 		}
 		return p
 	}
+	sharp, sharpWanted := sharpBudget, wantedBudget
 	ordered(b, len(keys), func(i int) *prepared { return prepare(keys[i]) }, func(i int, p *prepared) {
 		key := keys[i]
 		if p == nil {
@@ -517,12 +551,28 @@ func (b *builder) drawScreens() {
 			return
 		}
 		pi := &plainInfo{sw: p.img.Bounds().Dx(), sh: p.img.Bounds().Dy(), sizes: map[[2]int][]bandPiece{}}
-		before := ab.next
 		for j, sz := range p.sizes {
-			pi.sizes[sz] = ab.bands(p.imgs[j])
+			im, left := p.imgs[j], &sharp
+			f := im.Bounds().Dx() / sz[0]
+			if p.want[sz] {
+				left = &sharpWanted
+			}
+			if f > 1 {
+				if *left < len(im.Pix) {
+					im, f = resize(p.img, sz[0], sz[1]), 1
+					pi.soften(sz)
+				} else {
+					*left -= len(im.Pix)
+				}
+			}
+			pi.sizes[sz] = ab.cutSharp(im, sz[0], sz[1], f)
 		}
 		if atlasDebug {
-			debugCounts = append(debugCounts, debugCount{key, int(ab.next - before), len(p.sizes), p.why})
+			px := 0
+			for _, im := range p.imgs {
+				px += len(im.Pix)
+			}
+			debugCounts = append(debugCounts, debugCount{key, px / 1024, len(p.sizes), p.why + fmt.Sprint(p.sizes)})
 		}
 		if len(pi.sizes) > 0 {
 			at.plain[key] = pi
@@ -582,17 +632,18 @@ func (t *uiTexture) decode() *image.NRGBA { return t.decodeUpTo(2048) }
 
 // decodeUpTo is decode for a picture of at most side pixels a side.
 func (t *uiTexture) decodeUpTo(side int) *image.NRGBA {
+	data := t.bytes()
 	if !t.tga {
-		if c, _, err := image.DecodeConfig(bytes.NewReader(t.data)); err != nil || c.Width > side || c.Height > side {
+		if c, _, err := image.DecodeConfig(bytes.NewReader(data)); err != nil || c.Width > side || c.Height > side {
 			return nil
 		}
 	}
 	var img image.Image
 	var err error
 	if t.tga {
-		img, err = decodeTGA(t.data)
+		img, err = decodeTGA(data)
 	} else {
-		img, _, err = image.Decode(bytes.NewReader(t.data))
+		img, _, err = image.Decode(bytes.NewReader(data))
 	}
 	if err != nil || img.Bounds().Dx() > side || img.Bounds().Dy() > side {
 		return nil

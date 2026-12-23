@@ -789,7 +789,6 @@ func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, ite
 	in.IconWants, in.PicWants = iconWants(), picWants()
 	in.FineOffsets = strings.TrimSpace(option("drawn_offsets", "9")) == "18"
 	fmt.Fprintf(key, "o%v|", in.FineOffsets)
-	fmt.Fprintf(key, "w%s|%s|", strings.Join(in.IconWants, ","), strings.Join(in.PicWants, ","))
 	for _, pk := range packs {
 		fmt.Fprintf(key, "%s_%s_%x|", pk.UUID(), pk.Version(), pk.Checksum()) // an edited pack may keep its version and size
 		names = append(names, pk.Name())
@@ -810,15 +809,58 @@ func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, ite
 	var state []uint32
 	in.Slots, state = freeSlots(pal)
 	fmt.Fprintf(key, "s%d", len(in.Slots))
+	base := hex.EncodeToString(key.Sum(nil))
+	fmt.Fprintf(key, "w%s|%s|", strings.Join(in.IconWants, ","), strings.Join(in.PicWants, ","))
 	k := hex.EncodeToString(key.Sum(nil))
+	read := func() []*javapack.Source {
+		var srcs []*javapack.Source
+		for _, pk := range packs {
+			src, err := javapack.ReadSource(pk, int64(pk.Len()), pk.UUID().String(), pk.Version(), pk.ContentKey())
+			if err != nil {
+				log.Warn("resource pack unreadable", "pack", pk.Name(), "uuid", pk.UUID(), "err", err)
+				continue
+			}
+			srcs = append(srcs, src)
+		}
+		return srcs
+	}
+	if b := keptPack(log, k, read, in.GameUI); b != nil {
+		return b
+	}
+	// The same packs were converted before, without the picture sizes forms asked for since: that
+	// one now, and the better one in the background for the next join.
+	if old := lastBuild(base); old != "" && old != k {
+		if b := keptPack(log, old, read, in.GameUI); b != nil {
+			if _, busy := rebuilding.LoadOrStore(base, true); !busy {
+				go func() {
+					defer rebuilding.Delete(base)
+					convertPack(log, base, k, in, state, names, read)
+				}()
+			}
+			return b
+		}
+	}
+	return convertPack(log, base, k, in, state, names, read)
+}
 
+// rebuilding are the conversions running in the background, by base key.
+var rebuilding sync.Map
+
+// buildLock is the lock conversions of key k take turns on.
+func buildLock(k string) *sync.Mutex {
 	buildMu.Lock()
+	defer buildMu.Unlock()
 	lk := buildLocks[k]
 	if lk == nil {
 		lk = &sync.Mutex{}
 		buildLocks[k] = lk
 	}
-	buildMu.Unlock()
+	return lk
+}
+
+// keptPack is the build of key k in memory or on disk, nil when there is none.
+func keptPack(log *slog.Logger, k string, read func() []*javapack.Source, gameUI *javapack.Source) *packBuild {
+	lk := buildLock(k)
 	lk.Lock()
 	defer lk.Unlock()
 	buildMu.Lock()
@@ -830,15 +872,7 @@ func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, ite
 		}
 	}
 	if b == nil {
-		b = loadBuild(k, func() ([]*javapack.Source, *javapack.Source) {
-			var srcs []*javapack.Source
-			for _, pk := range packs {
-				if src, err := javapack.ReadSource(pk, int64(pk.Len()), pk.UUID().String(), pk.Version(), pk.ContentKey()); err == nil {
-					srcs = append(srcs, src)
-				}
-			}
-			return srcs, in.GameUI
-		})
+		b = loadBuild(k, func() ([]*javapack.Source, *javapack.Source) { return read(), gameUI })
 		if b != nil {
 			log.Info("resource packs: the converted pack kept from before", "sha1", b.sha)
 			addPackLang(b.res.Lang)
@@ -847,16 +881,25 @@ func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, ite
 			buildMu.Unlock()
 		}
 	}
+	return b
+}
+
+// convertPack converts the packs for key k and keeps the build; nil: the conversion failed.
+func convertPack(log *slog.Logger, base, k string, in *javapack.Input, state []uint32, names []string, read func() []*javapack.Source) *packBuild {
+	lk := buildLock(k)
+	lk.Lock()
+	defer lk.Unlock()
+	buildMu.Lock()
+	b := builds[k] // made while this one waited
+	buildMu.Unlock()
+	if b != nil && !b.res.Empty() {
+		if _, err := os.Stat(javaPackPath(b.sha)); err != nil {
+			b = nil
+		}
+	}
 	if b == nil {
 		start := time.Now()
-		for _, pk := range packs {
-			src, err := javapack.ReadSource(pk, int64(pk.Len()), pk.UUID().String(), pk.Version(), pk.ContentKey())
-			if err != nil {
-				log.Warn("resource pack unreadable", "pack", pk.Name(), "uuid", pk.UUID(), "err", err)
-				continue
-			}
-			in.Packs = append(in.Packs, src)
-		}
+		in.Packs = read()
 		if n := entityFiles(in.Packs); n <= maxHurtModels {
 			in.Hurtable = func(string) bool { return true }
 		} else {
@@ -912,6 +955,8 @@ func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, ite
 		}
 		res.Zip = nil
 		saveBuild(k, b) // packkeep.go
+		rememberBuild(base, k)
+		defer debug.FreeOSMemory() // a conversion takes many times what is kept of it
 		addPackLang(res.Lang)
 		buildMu.Lock()
 		if len(builds) >= 64 {

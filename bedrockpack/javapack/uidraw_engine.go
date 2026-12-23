@@ -50,17 +50,17 @@ func (t engineTextures) Size(path string) (int, int, bool) {
 	if tex == nil {
 		return 0, 0, false
 	}
-	if tex.tga {
-		if len(tex.data) >= 18 {
-			return int(binary.LittleEndian.Uint16(tex.data[12:])), int(binary.LittleEndian.Uint16(tex.data[14:])), true
+	tex.once.Do(func() {
+		b := tex.bytes()
+		if tex.tga {
+			if len(b) >= 18 {
+				tex.w, tex.h = int(binary.LittleEndian.Uint16(b[12:])), int(binary.LittleEndian.Uint16(b[14:]))
+			}
+		} else if c, _, err := image.DecodeConfig(bytes.NewReader(b)); err == nil {
+			tex.w, tex.h = c.Width, c.Height
 		}
-		return 0, 0, false
-	}
-	c, _, err := image.DecodeConfig(bytes.NewReader(tex.data))
-	if err != nil {
-		return 0, 0, false
-	}
-	return c.Width, c.Height, true
+	})
+	return tex.w, tex.h, tex.w > 0 && tex.h > 0
 }
 
 // engineDefs are the packs' definitions for the engine, over the part of the game's

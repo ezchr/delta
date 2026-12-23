@@ -7,7 +7,8 @@
 // With -target, formlab runs no server of its own: Delta is put in front of that Bedrock server
 // (with online-mode off), for trying a real world on Java.
 //
-// forms.json is a list of ModalFormRequest JSON objects (each may carry a "name"). A Java player
+// forms.json is a list of ModalFormRequest JSON objects (each may carry a "name", and "open": the
+// form each button opens, by index, -1 for none). A Java player
 // who joins (offline account) is shown form N when they type "/form N" (or chat "form N");
 // "/forms" lists them. Nothing here is specific to a pack or a server.
 package main
@@ -33,6 +34,7 @@ import (
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 	"github.com/sandertv/gophertunnel/minecraft/resource"
+	"runtime/debug"
 )
 
 var (
@@ -145,6 +147,19 @@ func player(c *minecraft.Conn, forms []json.RawMessage) {
 		}
 		var text string
 		switch p := pk.(type) {
+		case *packet.ModalFormResponse:
+			data, ok := p.ResponseData.Value()
+			b, err := strconv.Atoi(strings.TrimSpace(string(data)))
+			if n := int(p.FormID) - 1; ok && err == nil && n >= 0 && n < len(forms) {
+				var m struct{ Open []int }
+				_ = json.Unmarshal(forms[n], &m)
+				if b >= 0 && b < len(m.Open) && m.Open[b] >= 0 {
+					show(strconv.Itoa(m.Open[b]))
+				} else {
+					say(fmt.Sprintf("formlab: button %d opens nothing here", b))
+				}
+			}
+			continue
 		case *packet.Text:
 			text = p.Message
 		case *packet.CommandRequest:
@@ -164,5 +179,13 @@ func player(c *minecraft.Conn, forms []json.RawMessage) {
 			}
 			say(strings.Join(names, ", "))
 		}
+	}
+}
+
+// The process keeps the packs' screens in memory, which hardly change: without this Go lets the heap
+// grow to twice their size before it cleans up.
+func init() {
+	if os.Getenv("GOGC") == "" {
+		debug.SetGCPercent(40)
 	}
 }

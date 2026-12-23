@@ -17,6 +17,8 @@ import (
 
 	"delta/core/host"
 	_ "delta/core/service"
+	"os"
+	"runtime/debug"
 )
 
 // version is set with -ldflags "-X main.version=...".
@@ -96,3 +98,11 @@ func jb_last_error() *C.char { return C.CString(host.LastError()) }
 func jb_free(p *C.char) { C.free(unsafe.Pointer(p)) }
 
 func main() {}
+
+// The process keeps the packs' screens in memory, which hardly change: without this Go lets the heap
+// grow to twice their size before it cleans up.
+func init() {
+	if os.Getenv("GOGC") == "" {
+		debug.SetGCPercent(40)
+	}
+}

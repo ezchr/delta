@@ -105,14 +105,22 @@ func (b *builder) boundPictures(lib *uiLib, dirs map[string]map[[2]int]bool, at 
 		}
 		sort.Ints(group.Sizes)
 		var sheets []provider
-		var sheet *image.NRGBA
-		var rows [][]rune
+		// Small pictures (item icons) are kept in cells of their own size: the client scales a
+		// glyph to its font's height, and every font holds a copy of the sheets.
+		type cellSheet struct {
+			img  *image.NRGBA
+			rows [][]rune
+		}
+		open := map[int]*cellSheet{}
 		next := rune(0xE000)
-		flush := func() {
-			if sheet == nil {
+		flush := func(cell int) {
+			cs := open[cell]
+			if cs == nil {
 				return
 			}
-			used := sheet.SubImage(image.Rect(0, 0, sheetCols*big, len(rows)*big))
+			delete(open, cell)
+			rows := cs.rows
+			used := cs.img.SubImage(image.Rect(0, 0, sheetCols*cell, len(rows)*cell))
 			var buf bytes.Buffer
 			if (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&buf, used) == nil {
 				name := "font/bound" + strconv.Itoa(g) + "_" + strconv.Itoa(len(sheets))
@@ -126,7 +134,6 @@ func (b *builder) boundPictures(lib *uiLib, dirs map[string]map[[2]int]bool, at 
 				}
 				sheets = append(sheets, p)
 			}
-			sheet, rows = nil, nil
 		}
 		for _, key := range keys {
 			t := lib.textures[key]
@@ -141,36 +148,50 @@ func (b *builder) boundPictures(lib *uiLib, dirs map[string]map[[2]int]bool, at 
 				continue
 			}
 			// Fitted into a big x big cell, its bottom on the cell's bottom, centred across.
-			w, h := img.Bounds().Dx(), img.Bounds().Dy()
-			if w > h {
-				w, h = big, max(1, big*h/w)
-			} else {
-				w, h = max(1, big*w/h), big
+			sw, sh := img.Bounds().Dx(), img.Bounds().Dy()
+			fitted := func(c int) (int, int) {
+				if sw > sh {
+					return c, max(1, c*sh/sw)
+				}
+				return max(1, c*sw/sh), c
 			}
-			cell := resize(img, w, h)
-			if sheet == nil {
-				sheet = image.NewNRGBA(image.Rect(0, 0, sheetCols*big, sheetRows*big))
+			c := big
+			for _, small := range []int{32, 16} {
+				if small < c && max(sw, sh) <= small {
+					c = small
+				}
 			}
-			if len(rows) == 0 || len(rows[len(rows)-1]) == sheetCols {
-				rows = append(rows, nil)
+			w, h := fitted(c)
+			pic := resize(img, w, h)
+			cs := open[c]
+			if cs == nil {
+				cs = &cellSheet{img: image.NewNRGBA(image.Rect(0, 0, sheetCols*c, sheetRows*c))}
+				open[c] = cs
 			}
-			row := len(rows) - 1
-			at0 := image.Pt(len(rows[row])*big+(big-w)/2, row*big+big-h)
-			draw.Draw(sheet, image.Rectangle{Min: at0, Max: at0.Add(image.Pt(w, h))}, cell, image.Point{}, draw.Src)
-			rows[row] = append(rows[row], next)
+			if len(cs.rows) == 0 || len(cs.rows[len(cs.rows)-1]) == sheetCols {
+				cs.rows = append(cs.rows, nil)
+			}
+			row := len(cs.rows) - 1
+			at0 := image.Pt(len(cs.rows[row])*c+(c-w)/2, row*c+c-h)
+			draw.Draw(cs.img, image.Rectangle{Min: at0, Max: at0.Add(image.Pt(w, h))}, pic, image.Point{}, draw.Src)
+			cs.rows[row] = append(cs.rows[row], next)
+			adv := ((c-w)/2+opaqueWidth(pic))*big/c + 1
+			w, h = fitted(big)
 			if at.bound == nil {
 				at.bound = map[string]boundRef{}
 			}
-			at.bound[key] = boundRef{Group: g, R: next, Adv: (big-w)/2 + opaqueWidth(cell) + 1, W: w, H: h}
+			at.bound[key] = boundRef{Group: g, R: next, Adv: adv, W: w, H: h}
 			next++
 			if next == 0xF900 {
 				break // a font's private use area is full
 			}
-			if len(rows) == sheetRows && len(rows[row]) == sheetCols {
-				flush()
+			if len(cs.rows) == sheetRows && len(cs.rows[row]) == sheetCols {
+				flush(c)
 			}
 		}
-		flush()
+		for _, c := range []int{16, 32, big} {
+			flush(c)
+		}
 		if len(sheets) == 0 {
 			continue
 		}
@@ -241,7 +262,7 @@ var boundSizes = []int{12, 16, 24, 32, 48, 64}
 // is drawn at: glyphs of 64, drawn bigger by their fonts. A smaller group's pictures drawn bigger
 // than 64 (screen backgrounds) are cut into line bands as the screens' own pictures are
 // (bigBoundWants), so the text over them stays on top.
-var boundBigSizes = []int{96, 128, 160, 192, 224, 256}
+var boundBigSizes = []int{96, 128, 192, 256}
 
 const boundBigMost = 128
 

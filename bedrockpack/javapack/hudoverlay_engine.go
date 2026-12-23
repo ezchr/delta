@@ -235,7 +235,7 @@ func (v *HudView) overlay(g HudGlobals, helper bool) map[string]HudVal {
 			v.ready.Store(!v.off)
 		})
 	}
-	if v.off || v.s == nil {
+	if v.off || !v.built {
 		return nil
 	}
 	v.mu.Lock()
@@ -257,7 +257,10 @@ func (v *HudView) overlay(g HudGlobals, helper bool) map[string]HudVal {
 	for _, n := range []string{"#hud_title_text_string", "#hud_subtitle_text_string", "#hud_actionbar_text_string"} {
 		v.vals[n] = g[n]
 	}
-	s := v.s
+	s := v.goScreen()
+	if s == nil {
+		return nil
+	}
 	s.InputEvent()
 	s.Run(6)
 	cs, keys := hudKeyed(s.Root)

@@ -66,7 +66,10 @@ type uiLib struct {
 }
 
 type uiTexture struct {
-	data   []byte
+	data   []byte        // the picture's file, when it is not one of a pack's (a cut one)
+	read   func() []byte // reads it from its pack
+	once   sync.Once     // w, h
+	w, h   int
 	tga    bool
 	rank   int    // picRank+1 of the file data came from (0: none yet); a lower rank replaces it
 	pack   int    // index in the pack stack of the pack data came from
@@ -74,6 +77,14 @@ type uiTexture struct {
 	isNine bool
 	game   bool   // from the game's own pack: made only when a screen is seen to draw it
 	base   [2]int // base_size, 0 when not given
+}
+
+// bytes is the picture's file.
+func (t *uiTexture) bytes() []byte {
+	if t.data == nil && t.read != nil {
+		return t.read()
+	}
+	return t.data
 }
 
 func loadUILib(packs []*Source) *uiLib { return loadUILibOn(nil, packs) }
@@ -173,20 +184,21 @@ func loadUILibOn(game *Source, packs []*Source) *uiLib {
 				lib.textures[key] = t
 			}
 			t.game = isGame
-			f, _ := s.File(n)
 			switch ext {
 			case ".png", ".tga", ".jpg", ".jpeg":
 				// ResourcePackManager::loadTexture / ResourcePackLoader::load: the top pack that
 				// has the path gives the picture, and inside that pack the first extension of the
 				// image list (.tga, .png, .jpg, .jpeg) that exists.
-				if r := picRank(ext) + 1; t.data == nil || si > t.pack || r < t.rank {
-					t.data, t.tga, t.rank, t.pack = f, ext == ".tga", r, si
+				if r := picRank(ext) + 1; t.rank == 0 || si > t.pack || r < t.rank {
+					t.read = func() []byte { f, _ := s.File(n); return f }
+					t.tga, t.rank, t.pack = ext == ".tga", r, si
 				}
 			case ".json":
 				var meta struct {
 					Nine any    `json:"nineslice_size"`
 					Base [2]int `json:"base_size"`
 				}
+				f, _ := s.File(n)
 				if json.Unmarshal(stripJSON(f), &meta) == nil {
 					t.base = meta.Base
 					switch v := meta.Nine.(type) {
@@ -211,7 +223,7 @@ func loadUILibOn(game *Source, packs []*Source) *uiLib {
 		}
 	}
 	for k, t := range lib.textures {
-		if t.data == nil {
+		if t.rank == 0 {
 			delete(lib.textures, k)
 		}
 	}

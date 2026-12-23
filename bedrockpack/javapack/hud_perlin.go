@@ -23,7 +23,7 @@ func perlinHudLib(game *Source, packs []*Source) *uiLib {
 	if path, _ := perlinFind(); path == "" {
 		return nil
 	}
-	return loadUILibOn(game, packs)
+	return &uiLib{gameSrc: game, packSrc: packs} // the helper reads the packs itself
 }
 
 // perlinHud lays the HUD out at w x h with the globals and factories given (showAll: every

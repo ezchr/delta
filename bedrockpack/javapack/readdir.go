@@ -28,6 +28,11 @@ func ReadDir(dir string) (*Source, error) {
 		if info, err := d.Info(); err != nil || info.Size() > maxFileSize {
 			return nil
 		}
+		if readLater(name) {
+			s.setLater(name, func() ([]byte, error) { return os.ReadFile(p) })
+			s.keep(name, own)
+			return nil
+		}
 		b, err := os.ReadFile(p)
 		if err != nil {
 			return err

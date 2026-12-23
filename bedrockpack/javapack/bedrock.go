@@ -25,7 +25,27 @@ import (
 type Source struct {
 	UUID, Version, Name string
 	files               map[string][]byte // lower-case path -> content
+	// later reads a picture or sound when it is asked for (files has a nil for it): they are most
+	// of a pack and are only needed while it is converted, but a Source is kept as long as its
+	// screens are drawn.
+	later map[string]func() ([]byte, error)
 	names               map[string]string // lower-case path -> the path as the pack has it, when different
+}
+
+// readLater reports whether a file is read when asked for (later).
+func readLater(name string) bool {
+	switch path.Ext(name) {
+	case ".png", ".tga", ".jpg", ".jpeg", ".ogg", ".fsb":
+		return true
+	}
+	return false
+}
+
+func (s *Source) setLater(name string, read func() ([]byte, error)) {
+	if s.later == nil {
+		s.later = map[string]func() ([]byte, error){}
+	}
+	s.files[name], s.later[name] = nil, read
 }
 
 // keep records a file's own spelling of its path (lower is the key it is stored under).
@@ -88,12 +108,20 @@ func ReadSource(r io.ReaderAt, size int64, uuid, version, contentKey string) (*S
 		if f.UncompressedSize64 > maxFileSize || unusedFile(name) {
 			continue
 		}
-		rc, err := f.Open()
-		if err != nil {
+		read := func() ([]byte, error) {
+			rc, err := f.Open()
+			if err != nil {
+				return nil, err
+			}
+			defer rc.Close()
+			return io.ReadAll(io.LimitReader(rc, maxFileSize))
+		}
+		if contentKey == "" && readLater(name) {
+			s.setLater(strings.TrimPrefix(name, root), read)
+			s.keep(strings.TrimPrefix(name, root), ownPath(own, depth))
 			continue
 		}
-		b, err := io.ReadAll(io.LimitReader(rc, maxFileSize))
-		_ = rc.Close()
+		b, err := read()
 		if err != nil {
 			continue
 		}
@@ -213,7 +241,12 @@ func cfb8(block cipher.Block, iv, data []byte) []byte {
 
 // File returns a file of the pack by path (case-insensitive).
 func (s *Source) File(name string) ([]byte, bool) {
-	b, ok := s.files[strings.ToLower(strings.TrimPrefix(name, "/"))]
+	name = strings.ToLower(strings.TrimPrefix(name, "/"))
+	if read := s.later[name]; read != nil {
+		b, err := read()
+		return b, err == nil
+	}
+	b, ok := s.files[name]
 	return b, ok
 }
 

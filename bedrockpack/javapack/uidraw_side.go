@@ -567,9 +567,7 @@ func (b *builder) drawSidebar() {
 			}
 		}
 		if look.isNine {
-			c := *t
-			c.nine, c.isNine = look.nine, true
-			t = &c
+			t = &uiTexture{data: t.data, read: t.read, tga: t.tga, rank: t.rank, pack: t.pack, nine: look.nine, isNine: true, game: t.game, base: t.base}
 		}
 		if t.isNine || uniform(img) {
 			if ni := ab.nine(img, t); ni != nil {
@@ -608,16 +606,27 @@ func (b *builder) drawSidebar() {
 	b.res.Side = sa
 }
 
-// sharpBands cuts a picture drawn w x h GUI pixels into glyphs one line tall, up to three
-// picture pixels to a GUI pixel where the picture has them: an icon is as sharp as on Bedrock.
+// sharpBands cuts a picture drawn w x h GUI pixels into glyphs one line tall, with the detail
+// the picture has (sharpness): it is as sharp as on Bedrock.
 func (ab *atlasBuilder) sharpBands(img *image.NRGBA, w, h int) []bandPiece {
-	f := min(3, (img.Bounds().Dx()+w-1)/w)
+	f := sharpness(img, w, h)
+	return ab.cutSharp(resize(img, w*f, h*f), w, h, f)
+}
+
+// sharpness is how many picture pixels a GUI pixel gets, each way, in a picture drawn w x h GUI
+// pixels: all the picture has, up to 4 (the GUI scale of a big window).
+func sharpness(img *image.NRGBA, w, h int) int {
+	b := img.Bounds()
+	return max(1, min(4, max((b.Dx()+w-1)/w, (b.Dy()+h-1)/h)))
+}
+
+// cutSharp cuts a picture of w*f x h*f pixels, drawn w x h GUI pixels, into glyphs one line tall.
+func (ab *atlasBuilder) cutSharp(big *image.NRGBA, w, h, f int) []bandPiece {
 	if f <= 1 {
-		return ab.bands(resize(img, w, h))
+		return ab.bands(big)
 	}
-	big := resize(img, w*f, h*f)
 	var out []bandPiece
-	const wide = 80
+	wide := 240 / f // a glyph is at most 256 pixels wide
 	for y, i := 0, 0; y < h; y, i = y+uiRow, i+1 {
 		for x := 0; x < w; x += wide {
 			r := image.Rect(x*f, y*f, min(x+wide, w)*f, min(y+uiRow, h)*f)

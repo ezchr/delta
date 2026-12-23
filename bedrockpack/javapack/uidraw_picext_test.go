@@ -42,7 +42,7 @@ func TestPictureStackOrder(t *testing.T) {
 	low := &Source{files: map[string][]byte{"textures/ui/a.png": []byte("lowpng"), "textures/ui/b.png": []byte("bpng"), "textures/ui/b.tga": []byte("btga")}}
 	high := &Source{files: map[string][]byte{"textures/ui/a.jpg": []byte("highjpg")}}
 	lib := loadUILibOn(nil, []*Source{low, high})
-	if a := lib.textures["textures/ui/a"]; a == nil || string(a.data) != "highjpg" {
+	if a := lib.textures["textures/ui/a"]; a == nil || string(a.bytes()) != "highjpg" {
 		t.Fatal("the top pack that has the path gives the picture, whatever its extension")
 	}
 	if b := lib.textures["textures/ui/b"]; b == nil || !b.tga {

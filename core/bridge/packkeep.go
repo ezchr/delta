@@ -5,6 +5,9 @@ import (
 	"encoding/gob"
 	"os"
 	"path/filepath"
+	"runtime/debug"
+	"strings"
+	"sync"
 
 	"github.com/ezchr/delta/bedrockpack/javapack"
 	"github.com/google/uuid"
@@ -46,6 +49,37 @@ func saveBuild(k string, b *packBuild) {
 	}
 }
 
+var (
+	lastMu     sync.Mutex
+	lastBuilds = map[string]string{} // base key (all but the forms' wants) -> key of its newest build
+)
+
+func lastPath(base string) string { return filepath.Join(packCfg().dir, "java", base+".last") }
+
+// rememberBuild notes k as the newest conversion of base.
+func rememberBuild(base, k string) {
+	lastMu.Lock()
+	defer lastMu.Unlock()
+	lastBuilds[base] = k
+	if packCfg().dir != "" {
+		_ = os.WriteFile(lastPath(base), []byte(k), 0o644)
+	}
+}
+
+// lastBuild is the key of the newest conversion of base, "" when there is none.
+func lastBuild(base string) string {
+	lastMu.Lock()
+	defer lastMu.Unlock()
+	if k := lastBuilds[base]; k != "" {
+		return k
+	}
+	if packCfg().dir == "" {
+		return ""
+	}
+	b, _ := os.ReadFile(lastPath(base))
+	return strings.TrimSpace(string(b))
+}
+
 // loadBuild is the conversion kept for key k, nil when there is none or its Java pack is gone.
 func loadBuild(k string, sources func() ([]*javapack.Source, *javapack.Source)) *packBuild {
 	if packCfg().dir == "" {
@@ -68,7 +102,10 @@ func loadBuild(k string, sources func() ([]*javapack.Source, *javapack.Source)) 
 	}
 	touchJavaPack(kb.SHA)
 	if res.Draw != nil {
-		go res.Draw.Warm() // the layout helper loads the packs and prebuilds their screens now
+		go func() {
+			res.Draw.Warm() // the layout helper loads the packs and prebuilds their screens now
+			debug.FreeOSMemory()
+		}()
 	}
 	return &packBuild{res: res, sha: kb.SHA, id: kb.ID, slots: kb.Slots, state: kb.State}
 }

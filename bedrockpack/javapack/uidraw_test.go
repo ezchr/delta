@@ -80,6 +80,9 @@ func TestDrawScreensPreview(t *testing.T) {
 		t.Fatal("no drawn screens")
 	}
 	t.Logf("atlas: %d sheets, %d glyphs, %d bytes; pack %d bytes", res.Draw.Sheets, res.Draw.Glyphs, res.Draw.Bytes, len(res.Zip))
+	if z := os.Getenv("DELTA_UI_ZIP"); z != "" {
+		os.WriteFile(z, res.Zip, 0o644)
+	}
 	files := unzipAll(t, res.Zip)
 	if fontDir != "" {
 		for _, n := range []string{"ascii.png", "nonlatin_european.png"} {
@@ -147,6 +150,11 @@ func TestDrawScreensPreview(t *testing.T) {
 			}
 		}
 		c := res.Draw.Compile(dl)
+		for _, m := range c.Missing { // a picture the packs or the game have came out blank
+			if res.Draw.uiLib().textures[m] != nil {
+				t.Errorf("%s: %s is blank", d.Name(), m)
+			}
+		}
 		img := r.render(c)
 		f, _ := os.Create(filepath.Join(out, d.Name()+".png"))
 		png.Encode(f, img)
@@ -277,8 +285,12 @@ func itoa(i int) string { return strconv.Itoa(i) }
 
 // render draws the compiled lines as the client would, with the dialog's dark background.
 func (fs *fontSim) render(c *Compiled) *image.NRGBA {
+	z := 1 // DELTA_UI_ZOOM: screen pixels to a GUI pixel
+	if v, err := strconv.Atoi(os.Getenv("DELTA_UI_ZOOM")); err == nil {
+		z = v
+	}
 	h := len(c.Lines)*uiRow + 20
-	img := image.NewNRGBA(image.Rect(0, 0, c.Width+20, h))
+	img := image.NewNRGBA(image.Rect(0, 0, (c.Width+20)*z, h*z))
 	draw.Draw(img, img.Bounds(), &image.Uniform{color.NRGBA{16, 16, 16, 255}}, image.Point{}, draw.Src)
 	for li, line := range c.Lines {
 		x := 10
@@ -307,9 +319,9 @@ func (fs *fontSim) render(c *Compiled) *image.NRGBA {
 						tint.SetNRGBA(xx, yy, p)
 					}
 				}
-				scaleOver(img, image.Rect(x, y, x+dw, y+dh), tint)
+				scaleOver(img, image.Rect(x*z, y*z, (x+dw)*z, (y+dh)*z), tint)
 				if run.Bold {
-					scaleOver(img, image.Rect(x+1, y, x+1+dw, y+dh), tint)
+					scaleOver(img, image.Rect((x+1)*z, y*z, (x+1+dw)*z, (y+dh)*z), tint)
 				}
 				x += g.advance
 				if run.Bold {
@@ -320,6 +332,9 @@ func (fs *fontSim) render(c *Compiled) *image.NRGBA {
 	}
 	// click areas, as thin outlines
 	for _, hit := range c.Hits {
+		if z > 1 {
+			break
+		}
 		for xx := hit.X; xx < hit.X+hit.W; xx++ {
 			img.Set(10+xx, 10+hit.Y+hit.H-1, color.NRGBA{255, 0, 255, 120})
 		}

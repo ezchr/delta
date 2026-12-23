@@ -54,6 +54,7 @@ var perlinState struct {
 	looked bool
 	off    bool // missing or broken: the Go engine lays out
 	procs  map[string]*perlinProc
+	idle   bool // perlinIdle runs
 	warned map[string]bool
 }
 
@@ -278,6 +279,10 @@ func perlinProcFor(path string, packs []string) (*perlinProc, error) {
 		p = &perlinProc{}
 		perlinState.procs[key] = p
 	}
+	if !perlinState.idle {
+		perlinState.idle = true
+		go perlinIdle()
+	}
 	perlinState.mu.Unlock()
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -306,6 +311,31 @@ func perlinProcFor(path string, packs []string) (*perlinProc, error) {
 	perlinWarn("fonts:"+r.Fonts, "fonts: "+r.Fonts)
 	return p, nil
 }
+
+// perlinIdle stops the helpers no screen used for perlinIdleAfter, but the last used one (each
+// holds its packs in memory); one is started again when its packs' screens are drawn again.
+func perlinIdle() {
+	for range time.Tick(30 * time.Second) {
+		perlinState.mu.Lock()
+		last := ""
+		for k, p := range perlinState.procs {
+			if last == "" || p.used.After(perlinState.procs[last].used) {
+				last = k
+			}
+		}
+		for k, p := range perlinState.procs {
+			if k == last || time.Since(p.used) < perlinIdleAfter || !p.mu.TryLock() {
+				continue
+			}
+			p.stop()
+			p.mu.Unlock()
+			delete(perlinState.procs, k)
+		}
+		perlinState.mu.Unlock()
+	}
+}
+
+const perlinIdleAfter = 2 * time.Minute
 
 func (p *perlinProc) start(path string) error {
 	p.stop()

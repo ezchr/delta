@@ -30,6 +30,7 @@ import (
 	"delta/core/service"
 
 	"github.com/google/uuid"
+	"runtime/debug"
 )
 
 // version is set with -ldflags "-X main.version=...".
@@ -474,4 +475,12 @@ func (m *multiListener) Addr() net.Addr {
 		return &net.TCPAddr{}
 	}
 	return m.lns[0].Addr()
+}
+
+// The process keeps the packs' screens in memory, which hardly change: without this Go lets the heap
+// grow to twice their size before it cleans up.
+func init() {
+	if os.Getenv("GOGC") == "" {
+		debug.SetGCPercent(40)
+	}
 }
