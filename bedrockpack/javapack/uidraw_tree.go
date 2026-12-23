@@ -1903,6 +1903,19 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 		y0, y1 := math.Max(y, c[1]), math.Min(y+h, c[1]+c[3])
 		return y0, y1 - y0, y1-y0 >= 2
 	}
+	// Outside a clips_children panel nothing is drawn: item icons and texts too, which cannot be
+	// cut (a picture of the pack's is, spriteVariant), so they are drawn when they are mostly in.
+	var box *[4]float64
+	if n.ctl != nil && b.data.Side == nil && !b.data.seenAll {
+		box = b.staticClip(n, b.scale)
+	}
+	inBox := func(x, y, w, h float64) bool {
+		if box == nil || w <= 0 || h <= 0 {
+			return true
+		}
+		iw, ih := math.Min(x+w, box[2])-math.Max(x, box[0]), math.Min(y+h, box[3])-math.Max(y, box[1])
+		return iw >= w*0.6 && ih >= h*0.6
+	}
 	switch n.typ {
 	case "image":
 		func() {
@@ -1954,6 +1967,9 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 			x, w := n.x, n.w
 			if t := b.lib.textures[tex]; t != nil && !t.isNine && y == n.y && h == n.h {
 				x, y, w, h = keepRatio(b, n, tex, x, y, w, h)
+			}
+			if b.lib.textures[tex] == nil && !inBox(x, y, w, h) {
+				return
 			}
 			if n.ctl != nil && b.data.Side == nil {
 				var ok bool
@@ -2036,6 +2052,19 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 				if !inClip(y, 8) {
 					continue
 				}
+				if box != nil {
+					lw := float64(textWidth(line, size))
+					lx := n.x
+					switch align {
+					case 1:
+						lx += (n.w - lw) / 2
+					case 2:
+						lx += n.w - lw
+					}
+					if y < box[1]-2 || y+8 > box[3]+2 || lx >= box[2] || lx+lw <= box[0] {
+						continue
+					}
+				}
 				var pics []lineGlyph
 				if b.data.Side == nil {
 					line, pics = b.lib.lineGlyphs(line, size)
@@ -2057,7 +2086,7 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 			return
 		}()
 	case "jk_item":
-		if b.data.ItemTexture != nil && inClip(n.y, n.h) {
+		if b.data.ItemTexture != nil && inClip(n.y, n.h) && inBox(n.x, n.y, n.w, n.h) {
 			if v, err := strconv.ParseFloat(strings.TrimSpace(n.props["#jk_item"]), 64); err == nil && v > 0 {
 				if tex := b.data.ItemTexture(int(v)); tex != "" {
 					out.Images = append(out.Images, DrawImage{Tex: strings.ToLower(tex), X: round(n.x), Y: round(n.y), W: round(n.w), H: round(n.h)})

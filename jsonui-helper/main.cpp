@@ -18,6 +18,8 @@
 // text and wrapped lines, resolved properties (texture, uv, uv_size, colour, ...) and property bag,
 // and the draw order (indices of the images, labels and custom renderers drawn).
 #include <jsonui/jsonui.hpp>
+#include <jsonui/assets.hpp>
+#include <jsonui/sprite.hpp>
 
 #include <chrono>
 #include <cmath>
@@ -314,9 +316,14 @@ struct helper {
         num(o, d(tBind, tLayout));
         o += ",\"compiled\":" + std::to_string(screen.compilation_count()) + ",\"evals\":" + std::to_string(screen.evaluation_count());
         o += ",\"reused\":" + std::to_string(screen.last_evaluation().reused) + ",\"rebuilt\":" + std::to_string(screen.last_evaluation().rebuilt);
+        // Controls inside a scroll view: the host scrolls and cuts those itself.
+        std::vector<char> scrolled(fr.controls.size());
+        const auto pics = ctx->resources();
         o += ",\"controls\":[";
         for (std::size_t i = 0; i < fr.controls.size(); ++i) {
             const auto& c = fr.controls[i];
+            if (c.parent_index != jsonui::no_control && std::size_t(c.parent_index) < i)
+                scrolled[i] = scrolled[c.parent_index] || fr.controls[c.parent_index].type == "scroll_view";
             o += i ? ",{" : "{";
             o += "\"p\":";
             o += c.parent_index == jsonui::no_control ? "-1" : std::to_string(c.parent_index);
@@ -334,7 +341,35 @@ struct helper {
             num(o, c.bounds.x), o += ",", num(o, c.bounds.y), o += ",", num(o, c.bounds.width), o += ",", num(o, c.bounds.height);
             o += "],\"clip\":[";
             num(o, c.clip.x), o += ",", num(o, c.clip.y), o += ",", num(o, c.clip.width), o += ",", num(o, c.clip.height);
-            o += "],\"alpha\":";
+            o += "]";
+            if (scrolled[i])
+                o += ",\"scrolled\":true";
+            // A picture as it is drawn: where (GUI units) and which part of the texture (texels),
+            // [x, y, w, h, u, v, uw, vh, texture w, h]; [] when nothing of it shows. Not given for
+            // one drawn in several parts (nine-slice, tiled).
+            if (const auto* t = c.type == "image" ? c.properties.Find("texture") : nullptr; t && t->IsString() && pics) {
+                if (const auto tex = pics->texture(t->StringOrEmpty(), jsonui::texture_file_system(c.properties))) {
+                    auto node = c;
+                    if (scrolled[i])
+                        node.clip = {-1e6f, -1e6f, 2e6f, 2e6f};
+                    const auto quads = jsonui::sprite_geometry(node, *tex);
+                    if (quads.size() < 2) {
+                        o += ",\"quad\":[";
+                        if (!quads.empty()) {
+                            const auto& q = quads[0];
+                            const float v[] = {q.destination.x, q.destination.y, q.destination.width, q.destination.height,
+                                               q.source.x, q.source.y, q.source.width, q.source.height,
+                                               float(tex->width), float(tex->height)};
+                            for (int k = 0; k < 10; ++k) {
+                                o += k ? "," : "";
+                                num(o, v[k]);
+                            }
+                        }
+                        o += "]";
+                    }
+                }
+            }
+            o += ",\"alpha\":";
             num(o, c.alpha);
             o += c.enabled ? ",\"enabled\":true" : ",\"enabled\":false";
             if (!c.text.empty()) {

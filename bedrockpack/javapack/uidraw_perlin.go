@@ -396,6 +396,8 @@ type perlinControl struct {
 	Rect    [4]float64     `json:"rect"`
 	Clip    [4]float64     `json:"clip"`
 	Alpha   float64        `json:"alpha"`
+	Inside  bool           `json:"scrolled"`
+	Quad    []float64      `json:"quad"`
 	Enabled bool           `json:"enabled"`
 	Text    string         `json:"text"`
 	Lines   []string       `json:"lines"`
@@ -587,6 +589,15 @@ func perlinControls(pcs []perlinControl, f float64) ([]*jsonui.Control, map[*jso
 	for i, pc := range pcs {
 		c := &jsonui.Control{ID: i, Name: pc.ID, Type: pc.Type, Props: pc.Props, Bag: pc.Bag, Visible: true, EffVisible: true,
 			Layer: pc.Layer, Rect: [4]float64{pc.Rect[0] * f, pc.Rect[1] * f, pc.Rect[2] * f, pc.Rect[3] * f}, Alpha: 1}
+		if !pc.Inside {
+			c.Clip = &[4]float64{pc.Clip[0] * f, pc.Clip[1] * f, pc.Clip[2] * f, pc.Clip[3] * f}
+		}
+		if pc.Quad != nil {
+			c.Quad = append([]float64{}, pc.Quad...)
+			for k := 0; k < 4 && k < len(c.Quad); k++ {
+				c.Quad[k] *= f
+			}
+		}
 		if c.Props == nil {
 			c.Props = map[string]any{}
 		}

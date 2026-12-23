@@ -153,6 +153,10 @@ func (b *uiBuild) propOrBound(n *uiInst, k string) any {
 // staticClip is the rect (drawn pixels) the control's clipping ancestors (clips_children) leave
 // it, when none of them scrolls (a scrolling panel cuts by its own rules); nil when none clips.
 func (b *uiBuild) staticClip(n *uiInst, sc float64) *[4]float64 {
+	if c := n.ctl.Clip; c != nil { // the layout helper's
+		x, y := n.x+(c[0]-n.ctl.Rect[0])*sc, n.y+(c[1]-n.ctl.Rect[1])*sc
+		return &[4]float64{x, y, x + c[2]*sc, y + c[3]*sc}
+	}
 	var r *[4]float64
 	for p := n.ctl.Parent; p != nil; p = p.Parent {
 		if p.Type == "scroll_view" {
@@ -187,6 +191,18 @@ func (b *uiBuild) spriteVariant(n *uiInst, tex string, x, y, w, h float64) (stri
 		return tex, x, y, w, h, true
 	}
 	tw, th := float64(iw), float64(ih)
+	if q := n.ctl.Quad; q != nil && !t.isNine {
+		// The layout helper says where the picture is drawn and which part of it: taken as it is.
+		if len(q) < 10 || q[8] <= 0 || q[9] <= 0 {
+			return tex, x, y, w, h, false
+		}
+		x, y, w, h = n.x+(q[0]-n.ctl.Rect[0])*b.scale, n.y+(q[1]-n.ctl.Rect[1])*b.scale, q[2]*b.scale, q[3]*b.scale
+		fx, fy := tw/q[8], th/q[9]
+		if w <= 0 || h <= 0 || q[6] <= 0 || q[7] <= 0 {
+			return tex, x, y, w, h, false
+		}
+		return b.variantSteps(n, t, tex, iw, ih, q[4]*fx, q[5]*fy, (q[4]+q[6])*fx, (q[5]+q[7])*fy), x, y, w, h, true
+	}
 	u0, v0, u1, v1 := 0.0, 0.0, tw, th
 	if a, c, ok := numPair(b.propOrBound(n, "uv")); ok {
 		u0, v0 = a, c
@@ -259,6 +275,12 @@ func (b *uiBuild) spriteVariant(n *uiInst, tex string, x, y, w, h float64) (stri
 			x, y, w, h = cx0, cy0, cx1-cx0, cy1-cy0
 		}
 	}
+	return b.variantSteps(n, t, tex, iw, ih, u0, v0, u1, v1), x, y, w, h, true
+}
+
+// variantSteps is the picture variant for the part u0, v0 .. u1, v1 of tex as the control draws it.
+func (b *uiBuild) variantSteps(n *uiInst, t *uiTexture, tex string, iw, ih int, u0, v0, u1, v1 float64) string {
+	tw, th := float64(iw), float64(ih)
 	var steps []string
 	if u0 > 0 || v0 > 0 || u1 < tw || v1 < th {
 		steps = append(steps, cropStep(iw, ih, u0/tw, v0/th, u1/tw, v1/th))
@@ -275,7 +297,7 @@ func (b *uiBuild) spriteVariant(n *uiInst, tex string, x, y, w, h float64) (stri
 	if len(steps) > 0 {
 		tex = tex + "#" + strings.Join(steps, "#")
 	}
-	return tex, x, y, w, h, true
+	return tex
 }
 
 // nineOf reads a nineslice_size: a number, [x, y] or [left, top, right, bottom].

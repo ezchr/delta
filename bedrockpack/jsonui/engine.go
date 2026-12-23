@@ -195,6 +195,12 @@ func (c *Control) Scope() map[string]any {
 
 // Control is one control of a screen.
 type Control struct {
+	// Set when another renderer laid the control out: the rect its ancestors cut it to (nil: not
+	// known, or a scrolling panel cuts it), and a picture's drawn part (Quad: x, y, w, h, u, v, uw,
+	// vh, texture w, h; empty but not nil when nothing of it shows).
+	Clip *[4]float64
+	Quad []float64
+
 	ID          int
 	Name, Type  string
 	Props       map[string]any
