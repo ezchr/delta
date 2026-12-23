@@ -166,7 +166,7 @@ type lineGlyph struct {
 
 // textHeight is how tall text of size ts is.
 func textHeight(ts int) int {
-	switch ts {
+	switch sizeOf(ts) {
 	case textSmall:
 		return 6
 	case textLarge:

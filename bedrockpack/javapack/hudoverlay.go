@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -66,6 +67,14 @@ type HudOverlay struct {
 	// Panels are the HUD panel markers (hud.go) a label of the overlay writes: drawn here, not
 	// as a sidebar.
 	Panels []string
+	// Draws are the kinds of text (HudTitle, HudActionbar, HudTip) the overlay shows whole, Fades
+	// those of them the client takes away after a time (hud_factory.go).
+	Draws, Fades []string
+	ID           string            // of the packs' HUD
+	Samples      map[string]string // the texts its boxes were laid out with
+	Letters      map[rune]int      // the packs' own letters' advances
+	Glyphs       map[rune]int      // the packs' own characters' advances (0: no picture)
+	wants        *hudWants
 }
 
 // HudElem is one control of the HUD: a picture or a label.
@@ -93,6 +102,10 @@ type HudElem struct {
 	// Scopes are the bindings of the control and of the controls it is in, outermost first; a
 	// control shows when no scope's #visible is false.
 	Scopes [][]HudOp
+
+	// Thin: its line fonts have the thin letters too (hud_picture.go), a texture for each line in
+	// the client: only the labels seen to need them (Input.PicWants).
+	Thin bool
 
 	Tex    string // a picture's texture, until writeFont
 	GlyphH int    // its glyph's height
@@ -217,6 +230,7 @@ func (o *HudOverlay) Pieces(g HudGlobals, bar string) []HudPiece {
 	var vals map[string]HudVal
 	if o.Engine {
 		vals = o.eng.overlay(g, o.Perlin)
+		o.wantTexts(g)
 	}
 	for _, e := range o.Elems {
 		var txt string
@@ -243,19 +257,23 @@ func (o *HudOverlay) Pieces(g HudGlobals, bar string) []HudPiece {
 		if len(lines) > e.Lines {
 			lines = lines[:e.Lines]
 		}
+		lo, hi := e.slots()
+		thin := thinText(txt)
 		top := -int(math.Round(e.VFrac * float64(len(lines)*hudLineHeight) / hudLineSlot))
 		for i, l := range lines {
-			t, w := HudText(l)
+			ps, w := o.line(l, e, thin)
 			if w == 0 {
 				continue
 			}
 			slot := top + i*hudLineHeight/hudLineSlot
-			if slot < -2*hudMaxLines || slot > 2*hudMaxLines {
+			if slot < lo || slot > hi {
 				continue
 			}
+			for j := range ps {
+				ps[j].Font = e.Font + strconv.Itoa(slot-lo)
+			}
 			x := -int(math.Round(e.HFrac * float64(w)))
-			out = append(out, HudPiece{Text: HudSpace(x), Font: HudSpaceFont},
-				HudPiece{Text: t, Font: e.Font + strconv.Itoa(slot+2*hudMaxLines), Color: e.Color, NoShadow: !e.Shadow},
+			out = append(append(append(out, HudPiece{Text: HudSpace(x), Font: HudSpaceFont}), ps...),
 				HudPiece{Text: HudSpace(-x - w), Font: HudSpaceFont})
 		}
 	}
@@ -336,7 +354,9 @@ type hudLayout struct {
 }
 
 type hudUI struct {
-	items  int // item pictures added
+	lines  int             // the most lines of the labels being added (0: hudMaxLines)
+	sheets []hudGlyphSheet // the packs' own characters
+	items  int             // item pictures added
 	b      *builder
 	defs   map[string]map[string]any // "namespace.name" and "name" -> definition
 	bases  map[string]string         // the same -> the definition it is based on ("name@base")
@@ -436,7 +456,14 @@ func (ui *hudUI) finish() {
 		elems[n], lays[n] = ui.ov.Elems[i], ui.lays[i]
 	}
 	ui.ov.Elems = elems
+	ui.hudGlyphs()
+	ui.thinLetters()
+	if f := faceOf(withFace(0, b.lib().letters)); f != nil {
+		ui.ov.Letters = f.adv[textNormal]
+		b.files["assets/"+Namespace+"/textures/font/letters.png"] = f.png
+	}
 	for k := range elems {
+		elems[k].Thin = !elems[k].Image && slices.Contains(b.in.PicWants, "hudthin|"+elems[k].Path)
 		ui.writeFont(k, &elems[k])
 	}
 	ui.writeSpaces()
@@ -931,6 +958,9 @@ func (ui *hudUI) image(name string, node, vars map[string]any, px, py lin, wp, h
 		w, h = lin{0, float64(src.Bounds().Dx())}, lin{0, float64(src.Bounds().Dy())}
 		*wp, *hp = w, h
 	}
+	if ui.ov.Engine {
+		return ui.tiles(name, tex, node, src, px.add(w.mul(-to[0])), py.add(h.mul(-to[1])), w, h, layer)
+	}
 	src = fitGlyph(src)
 	gw, gh := src.Bounds().Dx(), src.Bounds().Dy()
 	// Java draws a glyph as wide as its last column with a pixel in it, and moves on one more.
@@ -986,7 +1016,7 @@ func fitGlyph(src *image.NRGBA) *image.NRGBA {
 }
 
 func (ui *hudUI) label(name string, node, vars map[string]any, px, py, w, h lin, wAuto, hAuto bool, to [2]float64, scopes [][]HudOp, layer float64) {
-	e := HudElem{Name: name, Color: "#FFFFFF", Lines: hudMaxLines, Scopes: scopes}
+	e := HudElem{Name: name, Color: "#FFFFFF", Lines: max(hudMaxLines, ui.lines), Scopes: scopes}
 	txt, _ := value(node, vars, "text").(string)
 	switch {
 	case strings.HasPrefix(txt, "#"):
@@ -1063,7 +1093,7 @@ func (ui *hudUI) label(name string, node, vars map[string]any, px, py, w, h lin,
 	} else {
 		y = py.add(h.mul(-to[1]))
 		if n := h.B; h.A == 0 && n > 0 {
-			e.Lines = max(1, min(hudMaxLines, int(n)/hudLineHeight))
+			e.Lines = max(1, min(max(hudMaxLines, ui.lines), int(n/scale)/hudLineHeight))
 		}
 	}
 	if a, ok := value(node, vars, "alpha").(float64); ok && a <= 0 {
@@ -1110,11 +1140,9 @@ func (ui *hudUI) writeFont(k int, e *HudElem) {
 	var chars []string
 	_ = json.Unmarshal([]byte(hudASCIIChars), &chars)
 	e.Font = Namespace + ":hud/e" + strconv.Itoa(k) + "_"
-	for j := -2 * hudMaxLines; j <= 2*hudMaxLines; j++ {
-		ui.b.json(fmt.Sprintf("assets/%s/font/hud/e%d_%d.json", Namespace, k, j+2*hudMaxLines), map[string]any{"providers": []any{
-			map[string]any{"type": "space", "advances": map[string]int{" ": 4}},
-			map[string]any{"type": "bitmap", "file": "minecraft:font/ascii.png", "ascent": 7 - region - j*hudLineSlot, "chars": chars},
-		}})
+	lo, hi := e.slots()
+	for j := lo; j <= hi; j++ {
+		ui.b.json(fmt.Sprintf("assets/%s/font/hud/e%d_%d.json", Namespace, k, j-lo), map[string]any{"providers": ui.lineFont(7-region-j*hudLineSlot, chars, e.Thin)})
 	}
 }
 

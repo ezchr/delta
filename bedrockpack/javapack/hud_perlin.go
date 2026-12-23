@@ -29,6 +29,11 @@ func perlinHudLib(game *Source, packs []*Source) *uiLib {
 // perlinHud lays the HUD out at w x h with the globals and factories given (showAll: every
 // control laid out shown). ok is false when the helper failed.
 func (lib *uiLib) perlinHud(globals, factories map[string]any, showAll bool, w, h float64) (*jsonui.Control, perlinHudInfo, bool) {
+	return lib.perlinHudAt(globals, factories, showAll, w, h, hudSettle)
+}
+
+// perlinHudAt is perlinHud with the HUD's animations run for time seconds.
+func (lib *uiLib) perlinHudAt(globals, factories map[string]any, showAll bool, w, h, time float64) (*jsonui.Control, perlinHudInfo, bool) {
 	path, fonts := perlinFind()
 	if path == "" || lib.gameSrc == nil {
 		return nil, perlinHudInfo{}, false
@@ -43,14 +48,14 @@ func (lib *uiLib) perlinHud(globals, factories map[string]any, showAll bool, w, 
 	}
 	// Both of the HUD's text factories are given every time: a factory not given keeps what the
 	// last request made.
-	for _, f := range []string{"hud_title_text_factory", "hud_actionbar_text_factory"} {
+	for _, f := range []string{"hud_title_text_factory", "hud_actionbar_text_factory", "hud_tip_text_factory"} {
 		if _, ok := factories[f]; !ok {
 			factories[f] = []any{}
 		}
 	}
 	// A new screen each time, settled for hudSettle seconds: the screen's entrance fade is over
 	// and a title is in its stay time (a static frame; the title's fade-out is not played).
-	req := map[string]any{"op": "layout", "ref": "hud.hud_screen", "w": w, "h": h, "scale": 1, "time": hudSettle,
+	req := map[string]any{"op": "layout", "ref": "hud.hud_screen", "w": w, "h": h, "scale": 1, "time": time,
 		"fresh": true, "defer_hidden": false, "globals": globals, "factories": factories, "show_all": showAll}
 	var fr perlinFrame
 	for try := 0; ; try++ {
@@ -140,14 +145,30 @@ func (v *HudView) perlinShown(kind, text string) (hudShown, bool) {
 // perlinOverlay is HudView.Overlay on the helper: what each control shows (by key) with the
 // server's texts. A control the helper did not lay out is hidden.
 func (v *HudView) perlinOverlay(g HudGlobals) (map[string]HudVal, bool) {
-	root, info, ok := v.plib.perlinHud(perlinHudGlobals(g["#hud_title_text_string"], g["#hud_subtitle_text_string"], g["#hud_actionbar_text_string"]), nil, false, hudLayoutW1, hudLayoutH1)
-	if !ok {
+	tip := g["#tip_text"]
+	rest := HudGlobals{}
+	for k, t := range g {
+		if k != "#tip_text" {
+			rest[k] = t
+		}
+	}
+	out := map[string]HudVal{}
+	if !v.perlinVals(out, rest, hudSettle, false) || tip != "" && !v.perlinVals(out, HudGlobals{"#tip_text": tip}, hudTipAt, true) {
 		return nil, false
 	}
+	return out, true
+}
+
+// perlinVals adds what the controls show with g after at seconds to out (tip: the tip's only).
+func (v *HudView) perlinVals(out map[string]HudVal, g HudGlobals, at float64, tip bool) bool {
+	vals, made := factoryGlobals(g)
+	root, info, ok := v.plib.perlinHudAt(vals, made, false, hudLayoutW1, hudLayoutH1, at)
+	if !ok {
+		return false
+	}
 	cs, keys := hudKeyed(root)
-	out := make(map[string]HudVal, len(cs))
 	for i, c := range cs {
-		if !hudDraws(c) {
+		if !hudDraws(c) || tip && inHudFactory(info.paths[c]) != HudTip {
 			continue
 		}
 		hv := HudVal{Shown: jsonui.EffAlpha(c) > 0}
@@ -156,7 +177,7 @@ func (v *HudView) perlinOverlay(g HudGlobals) (map[string]HudVal, bool) {
 		}
 		out[keys[i]] = hv
 	}
-	return out, true
+	return true
 }
 
 // hudOverlayPerlin builds the overlay's elements from the helper's HUD: the controls the packs
@@ -194,12 +215,12 @@ func (b *builder) hudOverlayPerlin() bool {
 		}
 		own[c], rect1[c], rect2[c] = keys[i], c.Rect, c2.Rect
 	}
-	if len(own) == 0 {
-		return false
+	if len(own) > 0 {
+		lib.hudItemPlaces(g, own, rect1, rect2)
 	}
-	lib.hudItemPlaces(g, own, rect1, rect2)
-	ui := &hudUI{b: b, defs: map[string]map[string]any{}, bases: map[string]string{}, ov: &HudOverlay{Engine: true, eng: b.res.hud}, panels: map[string]bool{}, vars: map[string][]string{}}
+	ui := &hudUI{b: b, defs: map[string]map[string]any{}, bases: map[string]string{}, ov: &HudOverlay{Engine: true, eng: b.res.hud, wants: &hudWants{}}, panels: map[string]bool{}, vars: map[string][]string{}}
 	ui.engineElems(cs, own, rect1, rect2)
+	b.hudFactoryElems(ui, lib)
 	if len(ui.ov.Elems) == 0 {
 		return false
 	}

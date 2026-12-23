@@ -33,6 +33,8 @@ import (
 
 // uiLib is every control definition of the packs' ui files, by "namespace.name".
 type uiLib struct {
+	letters, ten int // the packs' own letters and the MinecraftTen letters (uidraw_face.go), 0: none
+	places map[string]map[[3]int]bool // where the laid-out screens have each picture (place)
 	defs map[string]map[string]any
 	keys map[string]string // "namespace.name" -> its key in the file ("name@base"), for the base
 	ns   map[string]string // "namespace.name" -> namespace
@@ -236,6 +238,7 @@ func loadUILibOn(game *Source, packs []*Source) *uiLib {
 	lib.npc = npcScreen(lib)
 	lib.root, lib.croot = lib.formRoot("long_form"), lib.formRoot("custom_form")
 	lib.side = lib.sideControls()
+	lib.letters, lib.ten = facesOf(game, packs)
 	return lib
 }
 
@@ -515,6 +518,7 @@ type uiInst struct {
 	vars     map[string]any // vs(): made from ctl's scope when first needed
 	ctl      *jsonui.Control
 	lines    []string // a label's lines as the engine wrapped them (§ codes kept); nil: wrap here
+	least int // how many lines the game shows of a label whose lines are wrapped again
 	lineStep float64  // and how far apart they are, in drawn pixels
 	typ      string
 	props    map[string]string
@@ -1545,7 +1549,7 @@ func (b *uiBuild) size(n *uiInst, pw, ph float64) {
 	}
 	tw, th := 0.0, 0.0
 	if n.typ == "label" {
-		tw, th = labelSize(b.labelText(n), -1, b.small())
+		tw, th = labelSize(b.labelText(n), -1, withFace(b.small(), b.lib.letters))
 	}
 	kidsW := func() float64 { return b.sideExtent(n, 0, sx, pw, ph) }
 	kidsH := func() float64 { return b.sideExtent(n, 1, sy, pw, ph) }
@@ -1568,7 +1572,7 @@ func (b *uiBuild) size(n *uiInst, pw, ph float64) {
 	n.w = w
 	if n.typ == "label" {
 		if s, ok := sy.(string); ok && (s == "default" || strings.HasSuffix(s, "%c")) {
-			_, th = labelSize(b.labelText(n), w, b.small())
+			_, th = labelSize(b.labelText(n), w, withFace(b.small(), b.lib.letters))
 			defH = th
 		}
 	}
@@ -2022,6 +2026,9 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 					size = textNormal
 				}
 			}
+			if b.data.Side == nil {
+				size = withFace(size, b.lib.letters)
+			}
 			lines := wrapText(t, n.w, size)
 			lh := float64(sizedLineHeight(size))
 			if n.lines != nil {
@@ -2034,7 +2041,12 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 				}
 			} else if n.h > 0 {
 				if most := int((n.h + 1) / lh); most >= 1 && len(lines) > most {
-					lines = lines[:most]
+					// As many lines as the game shows in this box, closer together if they must.
+					if n.least > most {
+						most = min(len(lines), n.least+1)
+						lh = max(float64(textHeight(size)+1), n.h/float64(most))
+					}
+					lines = lines[:min(most, len(lines))]
 				}
 			}
 			if b.data.Side != nil {
@@ -2042,9 +2054,15 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 			}
 			top := 0.0
 			if f, _ := b.val(n, "font_type").(string); strings.EqualFold(f, "MinecraftTen") {
-				lines = tenLines(lines, int(n.w+0.5), size)
 				if n.h > 0 && len(lines) > 0 {
 					top = 0.28 * n.h / float64(len(lines)) // the room that font leaves over its capitals
+				}
+				if b.lib.ten != 0 && b.data.Side == nil {
+					var over float64
+					lines, size, over = tenLabel(lines, size, b.lib.ten)
+					top -= over
+				} else {
+					lines = tenLines(lines, int(n.w+0.5), size)
 				}
 			}
 			for i, line := range lines {

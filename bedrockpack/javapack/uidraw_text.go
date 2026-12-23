@@ -49,7 +49,8 @@ const largeText = 1.5
 // largeLineHeight is the distance between the lines of a label in large text.
 const largeLineHeight = 15
 
-// Text sizes: the client's 8 pixel text, the small text and the large text.
+// Text sizes: the client's 8 pixel text, the small text and the large text; with the number of
+// the letters above them (uidraw_face.go).
 const (
 	textNormal = iota
 	textSmall
@@ -64,7 +65,7 @@ func largeAdvance(a int) int { return int(0.5+float64(a-1)*largeText) + 1 }
 
 // sizedLineHeight is the distance between a label's lines in text of size ts.
 func sizedLineHeight(ts int) int {
-	switch ts {
+	switch sizeOf(ts) {
 	case textSmall:
 		return smallLineHeight
 	case textLarge:
@@ -74,6 +75,15 @@ func sizedLineHeight(ts int) int {
 }
 
 func runeAdvance(r rune, bold bool, ts int) int {
+	if f := faceOf(ts); f != nil {
+		if w, ok := f.adv[sizeOf(ts)][r]; ok {
+			if bold {
+				w++
+			}
+			return w
+		}
+		ts = sizeOf(ts)
+	}
 	w, ok := uiWidths()[r]
 	if ok && ts == textSmall {
 		w = smallAdvance(w)

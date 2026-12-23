@@ -165,7 +165,7 @@ func (ui *hudUI) engineElems(cs []*jsonui.Control, own map[*jsonui.Control]strin
 				continue
 			}
 			node := map[string]any{"texture": tex, "uv": c.Props["uv"], "uv_size": c.Props["uv_size"], "alpha": c.Alpha}
-			for _, k := range []string{"nineslice_size", "tiled", "clip_ratio"} {
+			for _, k := range []string{"nineslice_size", "tiled", "clip_ratio", "keep_ratio", "fill"} {
 				if v, ok := c.Props[k]; ok {
 					node[k] = v
 				}
@@ -191,8 +191,10 @@ func (ui *hudUI) engineElems(cs []*jsonui.Control, own map[*jsonui.Control]strin
 			ui.label(c.Name, node, nil, px, py, w, h, wAuto, hAuto, to, nil, layer)
 		}
 		if len(ui.ov.Elems) > n {
-			e := &ui.ov.Elems[len(ui.ov.Elems)-1]
-			e.Path, e.Text, e.Prop = key, "", ""
+			for i := n; i < len(ui.ov.Elems); i++ { // a picture's tiles
+				e := &ui.ov.Elems[i]
+				e.Path, e.Text, e.Prop = key, "", ""
+			}
 		}
 	}
 }
@@ -240,7 +242,7 @@ func (v *HudView) overlay(g HudGlobals, helper bool) map[string]HudVal {
 	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	key := strconv.FormatBool(helper) + "\x00" + g["#hud_title_text_string"] + "\x00" + g["#hud_subtitle_text_string"] + "\x00" + g["#hud_actionbar_text_string"]
+	key := strconv.FormatBool(helper) + "\x00" + g["#hud_title_text_string"] + "\x00" + g["#hud_subtitle_text_string"] + "\x00" + g["#hud_actionbar_text_string"] + "\x00" + g["#tip_text"]
 	if r, ok := v.ovCache[key]; ok {
 		return r
 	}

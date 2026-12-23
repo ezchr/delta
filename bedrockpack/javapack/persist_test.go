@@ -51,7 +51,7 @@ func TestResultKept(t *testing.T) {
 	for _, r := range []*Result{&r1, &r2} {
 		if r.HudOverlay != nil {
 			o := *r.HudOverlay
-			o.eng = nil
+			o.eng, o.wants = nil, nil
 			r.HudOverlay = &o
 		}
 	}
@@ -100,8 +100,8 @@ func TestResultAllKept(t *testing.T) {
 		case reflect.Struct:
 			for i := 0; i < ty.NumField(); i++ {
 				f := ty.Field(i)
-				if f.Type == reflect.TypeOf(&HudView{}) {
-					continue // made again from the packs when read (DecodeResult)
+				if f.Type == reflect.TypeOf(&HudView{}) || f.Type == reflect.TypeOf(&hudWants{}) {
+					continue // made again from the packs when read (DecodeResult), or empty then
 				}
 				if !f.IsExported() {
 					t.Errorf("%s: %s.%s is not kept", at, ty, f.Name)

@@ -131,13 +131,13 @@ func (p *Player) showDrawnForm(id uint32, bf *bedrockForm) bool {
 		return false
 	}
 	if bf.Type == "custom_form" {
-		data := &javapack.DrawData{Title: string(bf.Title), Small: p.settings().menuSmall(), ItemTexture: p.itemTexture,
+		data := &javapack.DrawData{Title: string(bf.Title), Small: p.menuSmallNow(), ItemTexture: p.itemTexture,
 			Custom: customElements(bf), Toggles: map[string]bool{}, Scroll: map[string]int{}}
 		return p.drawForm(id, data, jp.res.Draw)
 	}
 	var content string
 	_ = json.Unmarshal(bf.Content, &content)
-	data := &javapack.DrawData{Title: string(bf.Title), Body: content, Small: p.settings().menuSmall(), ItemTexture: p.itemTexture}
+	data := &javapack.DrawData{Title: string(bf.Title), Body: content, Small: p.menuSmallNow(), ItemTexture: p.itemTexture}
 	elems := bf.Buttons
 	if len(elems) == 0 {
 		elems = bf.Elements
@@ -177,8 +177,12 @@ func (p *Player) drawForm(id uint32, data *javapack.DrawData, atlas *javapack.Dr
 		return false
 	}
 	c := atlas.Compile(dl)
-	addIconWants(atlas.Wants()) // packwants.go: made for the next conversion
-	addPicWants(atlas.PicWants())
+	menu := javapack.MenuOriginal
+	if data.Small {
+		menu = javapack.MenuSmall
+	}
+	addIconWants(menu, atlas.Wants()) // packwants.go: made for the next conversion
+	addPicWants(menu, atlas.PicWants())
 	w := p.pk()
 	w.VarInt(0) // a dialog given inline
 	w.Byte(text.TagCompound)
@@ -391,7 +395,7 @@ func (p *Player) showDrawnNPC() bool {
 		return false
 	}
 	n := &p.npc
-	data := &javapack.DrawData{NPC: true, Title: n.title, Body: n.body, Small: p.settings().menuSmall(),
+	data := &javapack.DrawData{NPC: true, Title: n.title, Body: n.body, Small: p.menuSmallNow(),
 		ItemTexture: p.itemTexture, Toggles: map[string]bool{}, Scroll: map[string]int{}}
 	for _, b := range n.buttons {
 		data.Buttons = append(data.Buttons, javapack.FormButtonIn{Text: b.label})

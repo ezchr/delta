@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"github.com/ezchr/delta/bedrockpack/javapack"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -33,6 +34,14 @@ type playerSettings struct {
 
 // menuSmall reports whether drawn screens use the small layout.
 func (s playerSettings) menuSmall() bool { return s.MenuSize != "original" }
+
+// menu is the menu size a pack is converted for (javapack.Input.MenuSize).
+func (s playerSettings) menu() string {
+	if s.menuSmall() {
+		return javapack.MenuSmall
+	}
+	return javapack.MenuOriginal
+}
 
 var settingsMu sync.Mutex
 
@@ -103,6 +112,7 @@ func (p *Player) setSetting(key, val string) {
 		settingsMu.Unlock()
 	}
 	p.showSettings()
+	p.resizePack()
 }
 
 // showSettings shows the settings dialog. p.mu is held.
@@ -116,7 +126,7 @@ func (p *Player) showSettings() {
 	text.ComponentTag(w, "title", &title)
 	text.BoolTag(w, "pause", false)
 	text.StringTag(w, "after_action", "none")
-	writeBody(w, []string{"§lJSON UI menu size§r\nHow big a server's own menu screens are drawn. Small size fits a smaller window."})
+	writeBody(w, []string{"§lJSON UI menu size§r\nHow big a server's own menu screens are drawn. Small size fits a smaller window. Changing it loads the menus again."})
 	text.ListStart(w, "actions", text.TagCompound, 2)
 	mark := func(on bool, name string) text.Component {
 		if on {

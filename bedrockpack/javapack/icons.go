@@ -77,28 +77,25 @@ var iconVariants = func() (out []iconVariant) {
 // drops the whole font for one such glyph), so the lifts go both ways: ascent is height - 4 + lift.
 var iconLifts = []int{-2, 2}
 
-// iconLadder are the heights a variant takes: a box gets the biggest that fits it, so a pack
-// has few variants whatever its boxes.
-var iconLadder = []int{12, 16, 24, 32}
+// itemLifts are the lifts of the client's own textures: 2 pixels apart, so one lands within a pixel.
+// Only the textures a screen draws at a height get a glyph of it (iconHave).
+var itemLifts = []int{-4, -2, 0, 2}
 
-// usedIconVariants are the variants for boxes of these heights: the biggest height of the
-// ladder that fits each, with every lift.
+// maxIconBox is the biggest height a variant takes.
+const maxIconBox = 96
+
+// usedIconVariants are the variants for boxes of these heights, with every lift.
 func usedIconVariants(boxes map[int]bool) []iconVariant {
 	seen := map[iconVariant]bool{}
 	var out []iconVariant
 	for b := range boxes {
-		h := 0
-		for _, l := range iconLadder {
-			if l <= b {
-				h = l
-			}
-		}
-		if h == 0 {
+		h := min(b, maxIconBox)
+		if h < 6 {
 			continue
 		}
-		for _, k := range iconLifts {
+		for _, k := range itemLifts {
 			v := iconVariant{h, k}
-			if !seen[v] {
+			if !seen[v] && v != (iconVariant{iconCell, 0}) {
 				seen[v] = true
 				out = append(out, v)
 			}
@@ -730,7 +727,7 @@ func (b *builder) iconHave() map[int]map[iconVariant]bool {
 // seenSizes is seenImageSizes of the packs, worked out once.
 func (b *builder) seenSizes() map[string]map[[2]int]bool {
 	if b.seen == nil {
-		b.seen = seenImageSizes(b.lib())
+		b.seen = seenImageSizes(b.lib(), b.in.MenuSize)
 	}
 	return b.seen
 }

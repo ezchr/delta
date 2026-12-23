@@ -14,9 +14,11 @@
 package main
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"hash/fnv"
 	"log"
 	"net"
 	"net/http"
@@ -40,6 +42,7 @@ import (
 var (
 	packsArg = flag.String("packs", "", "Bedrock resource pack folders or .mcpack/.zip files, ';'-separated")
 	formsArg = flag.String("forms", "", "forms JSON (a list)")
+	hudArg   = flag.String("hud", "", "HUD text JSON: {\"title\", \"actionbar\", \"tip\", \"boss\"}, kept on screen")
 	bedrock  = flag.String("bedrock", "127.0.0.1:19140", "the Bedrock server's address")
 	javaAddr = flag.String("java", "127.0.0.1:25570", "Delta's Java listener")
 	dataDir  = flag.String("data", "formlab-data", "Delta's data folder")
@@ -59,6 +62,15 @@ func main() {
 		log.Fatal(err)
 	} else if err := json.Unmarshal(b, &forms); err != nil {
 		log.Fatal(err)
+	}
+	if *hudArg != "" {
+		b, err := os.ReadFile(*hudArg)
+		if err == nil {
+			err = json.Unmarshal(b, &hud)
+		}
+		if err != nil {
+			log.Fatalf("hud: %v", err)
+		}
 	}
 	var packs []*resource.Pack
 	for _, p := range strings.Split(*packsArg, ";") {
@@ -121,13 +133,83 @@ func serve(l *minecraft.Listener, forms []json.RawMessage) {
 	}
 }
 
+// hud is the text of -hud.
+var hud struct{ Title, Actionbar, Tip, Boss string }
+
+// keepHUD keeps the HUD text on a player's screen, sent again each second as servers do.
+func keepHUD(c *minecraft.Conn, stop chan struct{}) {
+	if hud.Boss != "" {
+		_ = c.WritePacket(&packet.BossEvent{BossEntityUniqueID: c.GameData().EntityUniqueID, EventType: packet.BossEventShow,
+			BossBarTitle: hud.Boss, HealthPercentage: 0.7})
+	}
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	for {
+		if hud.Title != "" {
+			_ = c.WritePacket(&packet.SetTitle{ActionType: packet.TitleActionSetTitle, Text: hud.Title, RemainDuration: 100})
+		}
+		if hud.Actionbar != "" {
+			_ = c.WritePacket(&packet.SetTitle{ActionType: packet.TitleActionSetActionBar, Text: hud.Actionbar, RemainDuration: 100})
+		}
+		if hud.Tip != "" {
+			_ = c.WritePacket(&packet.Text{TextType: packet.TextTypeTip, Message: hud.Tip})
+		}
+		select {
+		case <-stop:
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// blockHash is the network id of a block without states (UseBlockNetworkIDHashes).
+func blockHash(name string) int32 {
+	b := []byte{10, 0, 0, 8, 4, 0, 'n', 'a', 'm', 'e', byte(len(name)), 0}
+	b = append(append(b, name...), 10, 6, 0, 's', 't', 'a', 't', 'e', 's', 0, 0)
+	h := fnv.New32a()
+	h.Write(b)
+	return int32(h.Sum32())
+}
+
+// sendFloor sends a stone floor at y 64: a client in a world without chunks waits 30 seconds for one.
+func sendFloor(c *minecraft.Conn) {
+	var data []byte
+	for i := range 8 { // empty sections under it, from y -64
+		data = append(data, 9, 0, byte(int8(i-4)))
+	}
+	data = append(data, 9, 1, 4, 1<<1|1)
+	for range 128 {
+		data = append(data, 1, 0, 1, 0) // a bit a block, up the column: the lowest one stone
+	}
+	for _, v := range []int32{2, blockHash("minecraft:air"), blockHash("minecraft:stone")} {
+		data = binary.AppendVarint(data, int64(v))
+	}
+	data = append(data, 1, 2) // biome 1 (plains), the same in every section
+	for range 23 {
+		data = append(data, 0xff)
+	}
+	data = append(data, 0)
+	_ = c.WritePacket(&packet.NetworkChunkPublisherUpdate{Position: protocol.BlockPos{0, 65, 0}, Radius: 64})
+	for x := int32(-4); x <= 4; x++ {
+		for z := int32(-4); z <= 4; z++ {
+			_ = c.WritePacket(&packet.LevelChunk{Position: protocol.ChunkPos{x, z}, SubChunkCount: 9, RawPayload: data})
+		}
+	}
+}
+
 func player(c *minecraft.Conn, forms []json.RawMessage) {
 	defer c.Close()
-	if err := c.StartGame(minecraft.GameData{WorldName: "formlab", PlayerPosition: mgl32.Vec3{0, 70, 0},
+	if err := c.StartGame(minecraft.GameData{WorldName: "formlab", PlayerPosition: mgl32.Vec3{0.5, 66.62, 0.5}, UseBlockNetworkIDHashes: true, ChunkRadius: 4,
 		WorldSpawn: protocol.BlockPos{0, 70, 0}, PlayerGameMode: 1, WorldGameMode: 1, Time: 6000,
 		GameRules: []protocol.GameRule{{Name: "dodaylightcycle", Value: false}}}); err != nil {
 		log.Printf("start game: %v", err)
 		return
+	}
+	sendFloor(c)
+	if hud.Title+hud.Actionbar+hud.Tip+hud.Boss != "" {
+		stop := make(chan struct{})
+		defer close(stop)
+		go keepHUD(c, stop)
 	}
 	say := func(s string) {
 		_ = c.WritePacket(&packet.Text{TextType: packet.TextTypeRaw, Message: s})

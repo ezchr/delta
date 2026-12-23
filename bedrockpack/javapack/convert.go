@@ -23,7 +23,7 @@ import (
 )
 
 // Version changes when the converter's output changes (part of the conversion cache key).
-const Version = 25
+const Version = 28
 
 // The resource pack formats of Java 26.2 (88) to 26.4 (104), and of 1.21.4 (46), the oldest client
 // whose item definitions can do what the converted ones do (Input.OldClients).
@@ -35,6 +35,12 @@ const (
 
 // Namespace is the Java namespace the converted assets live in.
 const Namespace = "delta"
+
+// The menu sizes (Input.MenuSize).
+const (
+	MenuSmall    = "small"
+	MenuOriginal = "original"
+)
 
 // Input is what a conversion needs.
 type Input struct {
@@ -63,6 +69,10 @@ type Input struct {
 	// PicWants are the packs' own pictures servers' forms named and sizes they were drawn at with
 	// no glyphs of their own ("texture|w|h", DrawAtlas.PicWants): made at those sizes.
 	PicWants []string
+	// MenuSize makes the drawn screens' pictures for one of the two sizes a player chooses
+	// (DrawData.Small): MenuSmall or MenuOriginal; "" for both. The client keeps every picture
+	// decoded, so a pack for one size takes much less of its memory.
+	MenuSize string
 	// FineOffsets puts the screens' pictures on every pixel of a line, as on Bedrock, with the
 	// picture sheets in all 18 fonts. Off (the default), a piece of a picture sits on every 2nd
 	// pixel (a pixel higher than on Bedrock at most) and half the fonts hold the sheets: the
@@ -216,6 +226,7 @@ func (r *Result) Empty() bool {
 
 type builder struct {
 	flips map[string]flipbook // animated textures by path (flipbook.go)
+	picPlaces map[string]map[[3]int]bool // where forms drew the PicWants: w, h, pixels below a line's top
 	// variants and seen are the icon variants and picture sizes of the drawn screens (icons.go).
 	variants []iconVariant
 	seen     map[string]map[[2]int]bool

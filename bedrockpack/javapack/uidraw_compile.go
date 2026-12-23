@@ -113,6 +113,11 @@ func (a *DrawAtlas) Compile(dl *DrawList) *Compiled {
 	}
 	all := a.emits(dl, c)
 	for _, e := range all {
+		if e.isText && !e.uni && e.bottom > e.row+1 {
+			// A large text on three lines is drawn from its middle one, above that line's top: the
+			// pictures under it on the third are then a line away, not more than uiMaxDY.
+			e.row, e.dy = e.row+1, e.dy-uiRow
+		}
 		lines = max(lines, e.bottom+1)
 	}
 	resolveLines(all, lines, uiMaxDY)
@@ -143,6 +148,10 @@ func (a *DrawAtlas) emits(dl *DrawList, c *Compiled) []*uiEmit {
 	for order, op := range dl.Ops {
 		if op >= 0 {
 			im := dl.Images[op]
+			if base := unscaled(im.Tex); base != im.Tex && a.nine[im.Tex] == nil && a.plain[im.Tex] == nil {
+				a.wantPic(im) // a frame at a scale it was not made at: its full borders this time
+				im.Tex = base
+			}
 			var es []*uiEmit
 			pi := a.plain[im.Tex]
 			exact := pi != nil && pi.sizes[[2]int{im.W, im.H}] != nil
@@ -159,7 +168,7 @@ func (a *DrawAtlas) emits(dl *DrawList, c *Compiled) []*uiEmit {
 				es = a.nineEmits(ni, im, order, pictures[box])
 			} else if pi != nil {
 				es = plainEmits(pi, im, order, a.fine)
-				if !exact || pi.soft[[2]int{im.W, im.H}] {
+				if !exact || a.fine && pi.soft[[2]int{im.W, im.H}] || !a.fine && pi.sharp[sharpKey(im)] == nil {
 					a.wantPic(im) // drawn at the nearest size it has, or softer: made at this one next time
 				}
 			}
@@ -297,6 +306,17 @@ func plainEmits(pi *plainInfo, im DrawImage, order int, fine bool) []*uiEmit {
 		return nil
 	}
 	var out []*uiEmit
+	if ps := pi.sharp[[3]int{w, h, y % uiRow}]; ps != nil && !fine {
+		// Cut at the screen's lines for this height: every piece from its line's top.
+		for _, p := range ps {
+			row := y/uiRow + p.band
+			out = append(out, &uiEmit{x: x + p.x, row: row, bottom: row, h: uiRow, order: order, text: string(p.g.r), advance: p.g.advance, color: 0xFFFFFF})
+		}
+		return out
+	}
+	if !fine {
+		y = loosePlace(y)
+	}
 	for _, p := range gs {
 		i, g := p.band, p.g
 		row := (y + i*uiRow) / uiRow
@@ -365,7 +385,9 @@ func textEmits(t DrawText, order int) []*uiEmit {
 	}
 	var out []*uiEmit
 	tall := 8
-	if t.Size == textLarge {
+	if f := faceOf(t.Size); f != nil && f.ten {
+		tall = tenHeight(sizeOf(t.Size))
+	} else if sizeOf(t.Size) == textLarge {
 		tall = 12 // its lower part is on the next line: kept over what that line draws
 	}
 	for _, r := range runs {
@@ -402,11 +424,11 @@ func (a *DrawAtlas) iconEmit(im DrawImage, order int) *uiEmit {
 		return nil
 	}
 	// The variant of about the box's size whose glyph top lands nearest the one that centres the
-	// picture (iconVariants); the biggest of those within a pixel.
+	// picture (iconVariants), the nearest to the box's size first.
 	fit := min(im.W, im.H)
 	size, lift, line, bestErr := iconCell, iconCell-11, 0, 1<<30
 	try := func(v iconVariant) {
-		if v.size > fit+2 || v.size < fit*2/3 {
+		if v.size > fit+2 || v.size < min(fit, maxIconBox)*2/3 {
 			return
 		}
 		top2 := 2*im.Y + im.H - v.size // twice the top that centres it
@@ -415,10 +437,8 @@ func (a *DrawAtlas) iconEmit(im DrawImage, order int) *uiEmit {
 			l = 0
 		}
 		e := abs(2*(l*uiRow+11-v.size-v.lift) - top2) // twice the error
-		if e > 2 {
-			e += 1000 // more than a pixel off: only when nothing lands
-		}
-		if e < bestErr || (e <= 2 && bestErr <= 2 && v.size > size) {
+		e += 4 * abs(v.size-min(fit, maxIconBox)) // the box's own size before the exact place
+		if e < bestErr {
 			size, lift, line, bestErr = v.size, v.size+v.lift-11, l, e
 		}
 	}
@@ -573,7 +593,7 @@ func (a *DrawAtlas) line(row, width int, es []*uiEmit, hits []DrawHit) []DrawRun
 		}
 		move(e.x - cursor)
 		dy := e.drawDY()
-		if dy < 0 {
+		if dy < 0 && !e.isText {
 			dy = 0
 		}
 		if !e.isText && !a.fine && (dy%uiRow)%2 == 1 {
@@ -582,10 +602,12 @@ func (a *DrawAtlas) line(row, width int, es []*uiEmit, hits []DrawHit) []DrawRun
 			dy--
 		}
 		font := UIFont(min(dy, uiMaxDY))
-		switch e.small {
-		case textSmall:
+		switch f := faceOf(e.small); {
+		case f != nil && f.ten:
+			font = tenFont(e.small, min(dy, uiMaxDY))
+		case sizeOf(e.small) == textSmall:
 			font = SmallFont(min(dy, uiMaxDY))
-		case textLarge:
+		case sizeOf(e.small) == textLarge:
 			font = LargeFont(min(dy, uiMaxDY))
 		}
 		push(DrawRun{Text: e.text, Font: font, Color: e.color, Bold: e.bold, Italic: e.italic, Click: -1})
@@ -661,6 +683,25 @@ func (a *DrawAtlas) Wants() []string {
 	return out
 }
 
+// loosePlace is the nearest height to y the fonts hold every picture at: 0 or 4 pixels below a
+// line's top.
+func loosePlace(y int) int {
+	switch p := y % uiRow; {
+	case p < 2:
+		return y - p
+	case p < 7:
+		return y - p + 4
+	default:
+		return y - p + uiRow
+	}
+}
+
+// sharpKey is a picture's size and how far below a line's top it starts (plainEmits: an even offset).
+func sharpKey(im DrawImage) [3]int {
+	p := max(0, im.Y) % uiRow
+	return [3]int{im.W, im.H, p - p%2}
+}
+
 func (a *DrawAtlas) wantPic(im DrawImage) {
 	if im.W <= 0 || im.H <= 0 {
 		return
@@ -669,7 +710,7 @@ func (a *DrawAtlas) wantPic(im DrawImage) {
 	if a.picWants == nil {
 		a.picWants = map[string]bool{}
 	}
-	a.picWants[im.Tex+"|"+strconv.Itoa(im.W)+"|"+strconv.Itoa(im.H)] = true
+	a.picWants[im.Tex+"|"+strconv.Itoa(im.W)+"|"+strconv.Itoa(im.H)+"|"+strconv.Itoa(sharpKey(im)[2])] = true
 	a.wantMu.Unlock()
 }
 

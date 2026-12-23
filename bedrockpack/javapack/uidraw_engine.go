@@ -258,7 +258,7 @@ func (lib *uiLib) engineScreen(d *DrawData, sc float64) (*jsonui.Screen, error) 
 	s.Data = data
 	s.Lang = lib.texts()
 	s.DeferHidden = true
-	ts := (&uiBuild{scale: sc}).small()
+	ts := withFace((&uiBuild{scale: sc}).small(), lib.letters)
 	s.Layout = &jsonui.Layout{Fonts: jsonui.Fonts{Default: engineFont{ts, sc}, GUIScale: 3, LineH: float64(sizedLineHeight(ts)) / sc},
 		Textures: engineTextures{lib}}
 	s.AllGridItems = true // the bridge scrolls: every row is laid out, the view cut by emit
@@ -504,6 +504,8 @@ func (cv *engineConv) node(c *jsonui.Control, game bool, clip *[4]float64) *uiIn
 			if size, same := cv.labelSize(c); same {
 				n.lines = lb.lines
 				n.lineStep = float64(sizedLineHeight(size)) + jsonui.LinePad(c)*perlinTextScale(cv.scale)*jsonui.FontScale(c)
+			} else {
+				n.least = len(lb.lines)
 			}
 		} else {
 			n.d["text"] = cv.s.LabelText(c)
@@ -609,7 +611,7 @@ func (cv *engineConv) labelSize(c *jsonui.Control) (int, bool) {
 	case textLarge:
 		drawn = largeText
 	}
-	return size, math.Abs(jsonui.FontScale(c)*perlinTextScale(cv.scale)-drawn) < 0.05
+	return withFace(size, cv.lib.letters), math.Abs(jsonui.FontScale(c)*perlinTextScale(cv.scale)-drawn) < 0.05
 }
 
 // toggle shows a toggle's checked or unchecked look, by the state the bridge or the form holds.

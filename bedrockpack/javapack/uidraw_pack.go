@@ -117,6 +117,9 @@ type plainInfo struct {
 	// soft are the sizes made with less detail than the picture has (sharpBudget): a form that
 	// draws one asks for the sharp one.
 	soft map[[2]int]bool
+	// sharp are pictures at full detail for one place each: w, h and the pixels below a line's
+	// top they start at, cut at the lines, so only two fonts hold them (writeUIFonts).
+	sharp map[[3]int][]bandPiece
 }
 
 func (pi *plainInfo) soften(sz [2]int) {
@@ -126,12 +129,13 @@ func (pi *plainInfo) soften(sz [2]int) {
 	pi.soft[sz] = true
 }
 
-// sharpBudget is the most bytes of pixels made at a picture's full detail before any form drew it,
-// wantedBudget those of pictures forms drew. Every font a picture can be drawn with (one per offset
-// below a line, ten) holds its own copy of the sheets in the client's memory.
+// Every font a picture can be drawn with holds its own copy of its sheet in the client's memory. So
+// a picture is cut for the places it is drawn at (plainInfo.sharp: two fonts), placeBudget bytes of
+// pixels at most, and once more plainly for any other place (loosePlace: four fonts). With
+// Input.FineOffsets every picture is in all 18, sharpBudget bytes at their full detail.
 const (
-	sharpBudget  = 8 << 20
-	wantedBudget = 24 << 20
+	sharpBudget = 8 << 20
+	placeBudget = 64 << 20
 )
 
 type barKey struct {
@@ -195,13 +199,18 @@ type uiGlyph struct {
 
 type atlasBuilder struct {
 	next    rune
+	from    *atlasBuilder // the one that numbers the glyphs, when not this
 	glyphs  map[[2]int][]*uiGlyph // cell size -> glyphs
 	byHash  map[string]glyphRef
 	cells   map[uint64][]cellRef // add's glyphs by a hash of their pixels
 	scratch *image.NRGBA
+	flat    map[[2]int][]*uiGlyph // the glyphs of plainInfo.sharp
 }
 
 func (ab *atlasBuilder) rune() rune {
+	if ab.from != nil {
+		return ab.from.rune()
+	}
 	r := ab.next
 	ab.next++
 	switch ab.next {
@@ -287,6 +296,20 @@ func (b *builder) picWants() map[string]map[[2]int]bool {
 	out := map[string]map[[2]int]bool{}
 	for _, w := range b.in.PicWants {
 		p := strings.Split(w, "|")
+		if len(p) == 4 {
+			if d, err := strconv.Atoi(p[3]); err == nil && d >= 0 && d < uiRow {
+				x, _ := strconv.Atoi(p[1])
+				y, _ := strconv.Atoi(p[2])
+				if b.picPlaces == nil {
+					b.picPlaces = map[string]map[[3]int]bool{}
+				}
+				if b.picPlaces[p[0]] == nil {
+					b.picPlaces[p[0]] = map[[3]int]bool{}
+				}
+				b.picPlaces[p[0]][[3]int{x, y, d}] = true
+			}
+			p = p[:3]
+		}
 		if len(p) != 3 {
 			continue
 		}
@@ -303,6 +326,10 @@ func (b *builder) picWants() map[string]map[[2]int]bool {
 	return out
 }
 
+// looseBudget is how many bytes of pictures are kept at full detail for places they were not cut for
+// (the client has them four times).
+const looseBudget = 10 << 20
+
 // drawScreens builds the atlas and its fonts when a pack has screens for forms.
 func (b *builder) drawScreens() {
 	lib := b.lib()
@@ -310,7 +337,7 @@ func (b *builder) drawScreens() {
 		return
 	}
 	ab := &atlasBuilder{next: spaceBase + 32, glyphs: map[[2]int][]*uiGlyph{}, byHash: map[string]glyphRef{}}
-	at := &DrawAtlas{lib: lib, nine: map[string]*nineInfo{}, plain: map[string]*plainInfo{}, bars: map[barKey]glyphRef{}}
+	at := &DrawAtlas{lib: lib, nine: map[string]*nineInfo{}, plain: map[string]*plainInfo{}, bars: map[barKey]glyphRef{}, fine: b.in.FineOffsets}
 	seen := b.seenSizes()
 	sizes, dynamic, boundDirs := staticImageSizesDirs(lib, seenScales(seen))
 	scaleList := seenScales(seen)
@@ -362,6 +389,7 @@ func (b *builder) drawScreens() {
 		t     *uiTexture
 		img   *image.NRGBA
 		nine  bool
+		unseen bool // no laid-out screen and no form drew it
 		sizes [][2]int
 		imgs  []*image.NRGBA
 		want  map[[2]int]bool // sizes forms drew it at
@@ -473,7 +501,7 @@ func (b *builder) drawScreens() {
 			}
 		}
 		why := fmt.Sprintf("static=%d seen=%d wanted=%d shaped=%v button=%v", len(sizes[key]), len(seen[key]), len(wanted), shaped, buttonPic)
-		p := &prepared{t: t, img: img, why: why, want: wanted}
+		p := &prepared{t: t, img: img, why: why, want: wanted, unseen: len(seen[key]) == 0 && len(wanted) == 0 && !buttonPic}
 		sw, sh := img.Bounds().Dx(), img.Bounds().Dy()
 		// The sizes a screen was seen to draw it at, or a form wanted, come first, so a cap never drops them; at
 		// most 8 sizes, or as many as were seen (up to 32).
@@ -492,13 +520,14 @@ func (b *builder) drawScreens() {
 		bySize(guessed) // in a fixed order too, so the same packs make the same glyphs
 		order = append(order, guessed...)
 		most := min(32, max(8, len(order)))
-		if px := 0; len(seen[key]) == 0 && len(wanted) == 0 && !buttonPic && len(order) > 2 {
+		unseen := len(seen[key]) == 0 && len(wanted) == 0 && !buttonPic
+		if px := 0; unseen && len(order) > 2 {
 			// A big picture no layout reached (a title's logo, 1024 wide at 16 sizes): two sizes to
 			// stand in, a form that draws it asks for its own.
 			for _, sz := range order {
 				px += max(sz[0], sz[1]*sw/sh) * sz[1] * 4
 			}
-			if px > 1<<20 {
+			if px > 1<<18 {
 				order = [][2]int{order[len(order)/2], order[len(order)-1]}
 			}
 		}
@@ -523,7 +552,39 @@ func (b *builder) drawScreens() {
 		}
 		return p
 	}
-	sharp, sharpWanted := sharpBudget, wantedBudget
+	sharp, placed, loosed := sharpBudget, placeBudget, looseBudget
+	loose := &atlasBuilder{from: ab, glyphs: map[[2]int][]*uiGlyph{}, byHash: map[string]glyphRef{}}
+	if at.fine {
+		loose = ab
+	}
+	// places cuts a picture at its full detail for the places forms drew it at, or, before any
+	// did, the ones the laid-out screens have it at.
+	places := func(pi *plainInfo, key string, im *image.NRGBA, sz [2]int, f int) {
+		if at.fine {
+			return
+		}
+		do := func(set map[[3]int]bool, most int) (n int) {
+			for d := 0; d < uiRow && n < most; d++ {
+				k := [3]int{sz[0], sz[1], d}
+				if !set[k] || placed < len(im.Pix) {
+					continue
+				}
+				n++
+				if pi.sharp[k] != nil {
+					continue
+				}
+				placed -= len(im.Pix)
+				if pi.sharp == nil {
+					pi.sharp = map[[3]int][]bandPiece{}
+				}
+				pi.sharp[k] = ab.cutPlace(im, sz[0], sz[1], f, d)
+			}
+			return n
+		}
+		if do(b.picPlaces[key], uiRow) == 0 {
+			do(lib.places[key], 2)
+		}
+	}
 	ordered(b, len(keys), func(i int) *prepared { return prepare(keys[i]) }, func(i int, p *prepared) {
 		key := keys[i]
 		if p == nil {
@@ -542,7 +603,8 @@ func (b *builder) drawScreens() {
 			pi := &plainInfo{sw: p.img.Bounds().Dx(), sh: p.img.Bounds().Dy(), sizes: map[[2]int][]bandPiece{}}
 			for j, sz := range p.sizes {
 				if p.imgs[j] != nil {
-					pi.sizes[sz] = ab.bands(p.imgs[j])
+					places(pi, key, p.imgs[j], sz, 1)
+					pi.sizes[sz] = loose.bands(p.imgs[j])
 				}
 			}
 			if len(pi.sizes) > 0 {
@@ -552,20 +614,30 @@ func (b *builder) drawScreens() {
 		}
 		pi := &plainInfo{sw: p.img.Bounds().Dx(), sh: p.img.Bounds().Dy(), sizes: map[[2]int][]bandPiece{}}
 		for j, sz := range p.sizes {
-			im, left := p.imgs[j], &sharp
+			im := p.imgs[j]
 			f := im.Bounds().Dx() / sz[0]
-			if p.want[sz] {
-				left = &sharpWanted
-			}
-			if f > 1 {
-				if *left < len(im.Pix) {
+			places(pi, key, im, sz, f)
+			if at.fine {
+				if f > 1 && sharp < len(im.Pix) {
 					im, f = resize(p.img, sz[0], sz[1]), 1
 					pi.soften(sz)
-				} else {
-					*left -= len(im.Pix)
+				} else if f > 1 {
+					sharp -= len(im.Pix)
 				}
+			} else if f > 1 {
+				// The copy for any place, in four fonts: at its full detail while the budget lasts.
+				// Asked for by the form that draws it all the same (soft).
+				if loosed < len(im.Pix) {
+					im, f = resize(p.img, sz[0], sz[1]), 1
+				} else {
+					loosed -= len(im.Pix)
+				}
+				pi.soften(sz)
 			}
-			pi.sizes[sz] = ab.cutSharp(im, sz[0], sz[1], f)
+			if p.unseen && sharpness(p.img, sz[0], sz[1]) > 1 {
+				pi.soften(sz)
+			}
+			pi.sizes[sz] = loose.cutSharp(im, sz[0], sz[1], f)
 		}
 		if atlasDebug {
 			px := 0
@@ -590,9 +662,8 @@ func (b *builder) drawScreens() {
 	at.icons = b.in.FormIcons
 	at.variants, at.have = b.iconVariants(), b.iconHave()
 	b.boundPictures(lib, boundDirs, at)
-	at.fine = b.in.FineOffsets
 	at.formIcons, at.formIconAdv = b.res.FormIcons, b.iconAdv
-	b.writeUIFonts(ab, at)
+	b.writeUIFonts(ab, loose, at)
 	b.res.Draw = at
 	if atlasDebug {
 		sort.Slice(debugCounts, func(i, j int) bool { return debugCounts[i].n > debugCounts[j].n })
@@ -793,9 +864,22 @@ func bandsOf(ni *nineInfo, h, phase int) []uiBand {
 	return out
 }
 
+// place notes where a laid-out screen has a picture, on the screen at scale f.
+func (lib *uiLib) place(im DrawImage, f float64) {
+	if lib.places == nil {
+		lib.places = map[string]map[[3]int]bool{}
+	}
+	im.Tex = lib.scaledNine(im.Tex, f)
+	im.Y, im.W, im.H = round(float64(im.Y)*f), scaledDim(im.W, f), scaledDim(im.H, f)
+	if lib.places[im.Tex] == nil {
+		lib.places[im.Tex] = map[[3]int]bool{}
+	}
+	lib.places[im.Tex][sharpKey(im)] = true
+}
+
 // seenImageSizes lays the screens out for every text their bindings look for in a form's title
 // or text, at each size, and gives the sizes each picture was drawn at.
-func seenImageSizes(lib *uiLib) map[string]map[[2]int]bool {
+func seenImageSizes(lib *uiLib, menu string) map[string]map[[2]int]bool {
 	seen := map[string]map[[2]int]bool{}
 	if lib.gameSrc == nil && len(lib.game) <= len(uiGameServerForm) {
 		return seen // no game pack: the packs' own pictures are all made
@@ -804,8 +888,8 @@ func seenImageSizes(lib *uiLib) map[string]map[[2]int]bool {
 		if dl == nil {
 			return
 		}
-		addIconBoxes(seen, dl)
-		scales := shownScales(dl)
+		addIconBoxes(seen, dl, menu)
+		scales := shownScales(dl, menu)
 		if seen[scalesKey] == nil {
 			seen[scalesKey] = map[[2]int]bool{}
 		}
@@ -817,7 +901,14 @@ func seenImageSizes(lib *uiLib) map[string]map[[2]int]bool {
 				seen[im.Tex] = map[[2]int]bool{}
 			}
 			for _, f := range scales {
+				if k := lib.scaledNine(im.Tex, f); k != im.Tex {
+					if seen[k] == nil {
+						seen[k] = map[[2]int]bool{}
+					}
+					seen[k][[2]int{scaledDim(im.W, f), scaledDim(im.H, f)}] = true
+				}
 				seen[im.Tex][[2]int{scaledDim(im.W, f), scaledDim(im.H, f)}] = true
+				lib.place(im, f)
 			}
 		}
 	}
@@ -864,17 +955,24 @@ func seenImageSizes(lib *uiLib) map[string]map[[2]int]bool {
 				if dl == nil {
 					continue
 				}
-				addIconBoxes(seen, dl)
+				addIconBoxes(seen, dl, menu)
 				for _, im := range dl.Images {
 					if seen[im.Tex] == nil {
 						seen[im.Tex] = map[[2]int]bool{}
 					}
 					scales := append(append([]float64{1}, smallScales...), bigScales...)
-					if strings.HasPrefix(im.Tex, seenPic+"#") {
-						scales = shownScales(dl) // big pictures: the scales this screen is shown at
+					if menu != "" || strings.HasPrefix(im.Tex, seenPic+"#") {
+						scales = shownScales(dl, menu) // big pictures: the scales this screen is shown at
 					}
 					for _, f := range scales {
+						if k := lib.scaledNine(im.Tex, f); k != im.Tex {
+							if seen[k] == nil {
+								seen[k] = map[[2]int]bool{}
+							}
+							seen[k][[2]int{scaledDim(im.W, f), scaledDim(im.H, f)}] = true
+						}
 						seen[im.Tex][[2]int{scaledDim(im.W, f), scaledDim(im.H, f)}] = true
+						lib.place(im, f)
 					}
 				}
 			}
@@ -893,8 +991,18 @@ const iconBoxKey = "\x00icon boxes"
 
 // shownScales are the scales a screen laid out as dl is shown at: 1, the small size's and the
 // original size's (a screen's pictures are made at those, not at every scale there is).
-func shownScales(dl *DrawList) []float64 {
+// menu is Input.MenuSize.
+func shownScales(dl *DrawList, menu string) []float64 {
+	if menu == MenuSmall {
+		if dl.W <= SmallWidth && dl.H <= SmallHeight {
+			return []float64{1}
+		}
+		return []float64{smallScaleFor(dl)}
+	}
 	scales := []float64{1, smallScaleFor(dl)}
+	if menu == MenuOriginal {
+		scales = nil
+	}
 	for _, sc := range originalScales {
 		if fitsOriginal(dl, sc) || sc == originalScales[len(originalScales)-1] {
 			scales = append(scales, sc)
@@ -904,8 +1012,8 @@ func shownScales(dl *DrawList) []float64 {
 	return scales
 }
 
-func addIconBoxes(seen map[string]map[[2]int]bool, dl *DrawList) {
-	scales := shownScales(dl)
+func addIconBoxes(seen map[string]map[[2]int]bool, dl *DrawList, menu string) {
+	scales := shownScales(dl, menu)
 	for _, im := range dl.Images {
 		if im.Tex != seenPic && !dynamicTexture(im.Tex) {
 			continue
@@ -1238,12 +1346,12 @@ func (b *builder) writeSheets(ab *atlasBuilder, at *DrawAtlas, prefix string) []
 		sheets = append(sheets, sheetDef{Namespace + ":" + name + ".png", jobs[i].drawH, s.chars})
 		at.Glyphs += len(jobs[i].part)
 	})
-	at.Sheets = len(sheets)
+	at.Sheets += len(sheets)
 	return sheets
 }
 
 // writeUIFonts writes the sheets and the fonts delta:ui0 .. delta:ui17.
-func (b *builder) writeUIFonts(ab *atlasBuilder, at *DrawAtlas) {
+func (b *builder) writeUIFonts(ab, loose *atlasBuilder, at *DrawAtlas) {
 	type provider struct {
 		Type     string             `json:"type"`
 		File     string             `json:"file,omitempty"`
@@ -1252,6 +1360,12 @@ func (b *builder) writeUIFonts(ab *atlasBuilder, at *DrawAtlas) {
 		Chars    []string           `json:"chars,omitempty"`
 		Advances map[string]float64 `json:"advances,omitempty"`
 		ID       string             `json:"id,omitempty"`
+	}
+	b.writeFaces()
+	flat := b.writeSheets(&atlasBuilder{glyphs: ab.flat}, at, "ui/flat")
+	var apart []sheetDef
+	if loose != ab {
+		apart = b.writeSheets(loose, at, "ui/loose")
 	}
 	sheets := b.writeSheets(ab, at, "ui/sheet")
 	adv := map[string]float64{" ": 4}
@@ -1262,8 +1376,8 @@ func (b *builder) writeUIFonts(ab *atlasBuilder, at *DrawAtlas) {
 	for dy := 0; dy <= uiMaxDY; dy++ {
 		ascent := func(v int) *int { return &v }
 		ps := []provider{{Type: "space", Advances: adv}}
-		for i, f := range []string{"minecraft:font/ascii.png", "minecraft:font/nonlatin_european.png"} {
-			ps = append(ps, provider{Type: "bitmap", File: f, Height: 8, Ascent: ascent(7 - dy), Chars: uiFontRows[i]})
+		for _, l := range b.letterRows() {
+			ps = append(ps, provider{Type: "bitmap", File: l.file, Height: 8, Ascent: ascent(7 - dy), Chars: l.rows})
 		}
 		for _, s := range sheets {
 			if !at.fine && (dy%uiRow)%2 == 1 {
@@ -1274,24 +1388,39 @@ func (b *builder) writeUIFonts(ab *atlasBuilder, at *DrawAtlas) {
 			}
 			ps = append(ps, provider{Type: "bitmap", File: s.file, Height: s.height, Ascent: ascent(7 - dy), Chars: s.chars})
 		}
+		if d := dy % uiRow; d == 0 || d == 4 { // a picture at a place it was not cut for (loosePlace)
+			for _, s := range apart {
+				if 7-dy <= s.height {
+					ps = append(ps, provider{Type: "bitmap", File: s.file, Height: s.height, Ascent: ascent(7 - dy), Chars: s.chars})
+				}
+			}
+		}
+		if dy%uiRow == 0 { // drawn from a line's top, on its own line or the one above (resolveLines)
+			for _, s := range flat {
+				ps = append(ps, provider{Type: "bitmap", File: s.file, Height: s.height, Ascent: ascent(7 - dy), Chars: s.chars})
+			}
+		}
 		ps = append(ps, provider{Type: "reference", ID: "minecraft:include/unifont"})
 		data, _ := json.Marshal(map[string]any{"providers": ps})
 		b.files["assets/"+Namespace+"/font/ui"+strconv.Itoa(dy)+".json"] = data
 
 		small := []provider{{Type: "space", Advances: map[string]float64{" ": float64(smallAdvance(4))}}}
-		for i, f := range []string{"minecraft:font/ascii.png", "minecraft:font/nonlatin_european.png"} {
-			small = append(small, provider{Type: "bitmap", File: f, Height: 6, Ascent: ascent(6 - dy), Chars: uiFontRows[i]})
+		for _, l := range b.letterRows() {
+			small = append(small, provider{Type: "bitmap", File: l.file, Height: 6, Ascent: ascent(6 - dy), Chars: l.rows})
 		}
 		small = append(small, provider{Type: "reference", ID: "minecraft:include/unifont"})
 		data, _ = json.Marshal(map[string]any{"providers": small})
 		b.files["assets/"+Namespace+"/font/us"+strconv.Itoa(dy)+".json"] = data
 
+	}
+	for dy := uiMinDY(textLarge, 12); dy <= uiMaxDY; dy++ {
+		ascent := func(v int) *int { return &v }
 		large := []provider{{Type: "space", Advances: map[string]float64{" ": float64(largeAdvance(4))}}}
-		for i, f := range []string{"minecraft:font/ascii.png", "minecraft:font/nonlatin_european.png"} {
-			large = append(large, provider{Type: "bitmap", File: f, Height: 12, Ascent: ascent(7 - dy), Chars: uiFontRows[i]})
+		for _, l := range b.letterRows() {
+			large = append(large, provider{Type: "bitmap", File: l.file, Height: 12, Ascent: ascent(7 - dy), Chars: l.rows})
 		}
 		large = append(large, provider{Type: "reference", ID: "minecraft:include/unifont"})
-		data, _ = json.Marshal(map[string]any{"providers": large})
+		data, _ := json.Marshal(map[string]any{"providers": large})
 		b.files["assets/"+Namespace+"/font/ul"+strconv.Itoa(dy)+".json"] = data
 	}
 }
@@ -1306,6 +1435,45 @@ func (ab *atlasBuilder) bands(img *image.NRGBA) []bandPiece {
 			if g, ok := ab.add(piece); ok {
 				out = append(out, bandPiece{i, x - b.Min.X, g})
 			}
+		}
+	}
+	return out
+}
+
+// cutPlace cuts a picture of w*f x h*f pixels, drawn w x h GUI pixels from d pixels below a line's
+// top, at the lines.
+func (ab *atlasBuilder) cutPlace(big *image.NRGBA, w, h, f, d int) []bandPiece {
+	out := []bandPiece{}
+	wide := 240 / f
+	for i := 0; i*uiRow < h+d; i++ {
+		for x := 0; x < w; x += wide {
+			cell := image.NewNRGBA(image.Rect(0, 0, (min(x+wide, w)-x)*f, uiRow*f))
+			for y := max(0, d-i*uiRow) * f; y < uiRow*f; y++ {
+				sy := y + (i*uiRow-d)*f
+				if sy >= h*f {
+					break
+				}
+				for xx := range cell.Bounds().Dx() {
+					cell.SetNRGBA(xx, y, big.NRGBAAt(big.Bounds().Min.X+x*f+xx, big.Bounds().Min.Y+sy))
+				}
+			}
+			ow := opaqueWidth(cell)
+			if ow == 0 {
+				continue
+			}
+			key := "flat" + string(cell.Pix) + fmt.Sprint(cell.Bounds())
+			g, ok := ab.byHash[key]
+			if !ok {
+				k := [2]int{cell.Bounds().Dx(), cell.Bounds().Dy()}
+				if ab.flat == nil {
+					ab.flat = map[[2]int][]*uiGlyph{}
+				}
+				u := &uiGlyph{img: cell, r: ab.rune()}
+				ab.flat[k] = append(ab.flat[k], u)
+				g = glyphRef{u.r, int(0.5+float64(float32(ow)*(float32(uiRow)/float32(uiRow*f)))) + 1}
+				ab.byHash[key] = g
+			}
+			out = append(out, bandPiece{i, x, g})
 		}
 	}
 	return out

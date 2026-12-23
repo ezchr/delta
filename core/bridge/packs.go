@@ -229,6 +229,9 @@ func init() {
 type javaPack struct {
 	*packBuild
 	required bool
+	menu     string // the menu size its screens are made for (javapack.MenuSmall, MenuOriginal)
+	// resized converts the same packs for the other menu size (nil: the conversion failed).
+	resized func(menu string) *packBuild
 }
 
 // packBuild is one conversion, shared by the connections whose server sends the same packs and
@@ -263,7 +266,14 @@ func (p *Player) javaPackFor(conn *minecraft.Conn, gd minecraft.GameData, pal *b
 	if len(packs) == 0 {
 		return nil
 	}
-	b := buildJavaPack(p.log, packs, info.stack, gd.Items, gd.CustomBlocks, pal)
+	p.mu.Lock()
+	menu := p.settings().menu()
+	p.mu.Unlock()
+	slots, state := freeSlots(pal) // before the custom blocks take theirs
+	convert := func(menu string) *packBuild {
+		return buildJavaPack(p.log, packs, info.stack, gd.Items, gd.CustomBlocks, slots, state, menu)
+	}
+	b := convert(menu)
 	if b == nil {
 		return nil
 	}
@@ -281,7 +291,35 @@ func (p *Player) javaPackFor(conn *minecraft.Conn, gd minecraft.GameData, pal *b
 	for name, slot := range b.res.Blocks {
 		pal.SetCustomJava(name, b.state[slot], b.slots[slot].Solid)
 	}
-	return &javaPack{packBuild: b, required: info.required}
+	return &javaPack{packBuild: b, required: info.required, menu: menu, resized: convert}
+}
+
+// resizePack gives the player the pack of the menu size they chose: a client keeps every picture of
+// its pack decoded, so a pack has the pictures of one size only. p.mu is held.
+func (p *Player) resizePack() {
+	rem, menu := p.rem, p.settings().menu()
+	if rem == nil || rem.jpack == nil || rem.jpack.menu == menu || rem.jpack.res.Draw == nil || rem.jpack.resized == nil {
+		return
+	}
+	old := rem.jpack
+	p.BridgeMessage("§7Loading the menus in that size...")
+	goSafe("menu size", func() {
+		b := old.resized(menu)
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if b == nil || b.res.Empty() || p.rem != rem || rem.jpack != old || p.settings().menu() != menu {
+			return
+		}
+		rem.jpack = &javaPack{packBuild: b, required: old.required, menu: menu, resized: old.resized} // packsTick sends it
+	}, nil)
+}
+
+// menuSmallNow reports whether screens are drawn small: as the pack the client has was made.
+func (p *Player) menuSmallNow() bool {
+	if p.rem != nil && p.rem.jpack != nil {
+		return p.rem.jpack.menu != javapack.MenuOriginal
+	}
+	return p.settings().menuSmall()
 }
 
 // maxHurtModels is the most custom mobs that get a second, red set of models for the hurt flash
@@ -769,8 +807,9 @@ func prunePacks(log *slog.Logger) {
 }
 
 // buildJavaPack converts the server's packs for its items and blocks, or returns the build made
-// before for the same input (in memory). nil: the conversion failed.
-func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, items []protocol.ItemEntry, customBlocks []protocol.BlockEntry, pal *blocks.Palette) *packBuild {
+// before for the same input (in memory), with the drawn screens at one menu size. nil: the
+// conversion failed.
+func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, items []protocol.ItemEntry, customBlocks []protocol.BlockEntry, slots []javapack.Slot, state []uint32, menu string) *packBuild {
 	packs = slices.Clone(packs)
 	// Later packs override earlier ones in a conversion; the stack lists the top pack first.
 	rank := map[string]int{}
@@ -781,12 +820,12 @@ func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, ite
 
 	ensureGameUI(packs)
 	gameSrc, gameDir := gameUINow()
-	in := &javapack.Input{MaxParts: animParts, FullParts: animFullMobs > 0, FormIcons: formIconsOn, DrawScreens: formDrawOn, GameUI: gameSrc,
+	in := &javapack.Input{MaxParts: animParts, FullParts: animFullMobs > 0, FormIcons: formIconsOn, DrawScreens: formDrawOn, GameUI: gameSrc, MenuSize: menu,
 		JavaItem: func(id string) string { return javaItemName(id, 0, "") }}
 	var names []string
 	key := sha1.New()
-	fmt.Fprintf(key, "v%d,%s|p%d,%v|i%v|d%v|g%s|", javapack.Version, converterBuild(), in.MaxParts, in.FullParts, in.FormIcons, in.DrawScreens, gameDir)
-	in.IconWants, in.PicWants = iconWants(), picWants()
+	fmt.Fprintf(key, "v%d,%s|p%d,%v|i%v|d%v|g%s|m%s|", javapack.Version, converterBuild(), in.MaxParts, in.FullParts, in.FormIcons, in.DrawScreens, gameDir, menu)
+	in.IconWants, in.PicWants = iconWants(menu), append(picWants(menu), hudWants()...)
 	in.FineOffsets = strings.TrimSpace(option("drawn_offsets", "9")) == "18"
 	fmt.Fprintf(key, "o%v|", in.FineOffsets)
 	for _, pk := range packs {
@@ -806,8 +845,7 @@ func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, ite
 		in.Blocks = append(in.Blocks, javapack.Block{Name: b.Name, Props: b.Properties})
 		fmt.Fprintf(key, "b%s%v|", b.Name, b.Properties)
 	}
-	var state []uint32
-	in.Slots, state = freeSlots(pal)
+	in.Slots = slots
 	fmt.Fprintf(key, "s%d", len(in.Slots))
 	base := hex.EncodeToString(key.Sum(nil))
 	fmt.Fprintf(key, "w%s|%s|", strings.Join(in.IconWants, ","), strings.Join(in.PicWants, ","))

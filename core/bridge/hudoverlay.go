@@ -1,6 +1,8 @@
 package bridge
 
 import (
+	"cmp"
+
 	"github.com/ezchr/delta/bedrockpack/javapack"
 
 	"github.com/ezchr/go-mcjava/latest"
@@ -27,11 +29,13 @@ const (
 
 type hudOverlayState struct {
 	globals javapack.HudGlobals
-	bar     string // the server's action bar text
-	barAge  int    // ticks since bar was sent
-	wait    int    // ticks until the line is sent again
-	last    []byte // the line last sent
-	on      bool   // the line is on screen
+	bar     string         // the server's action bar text
+	barAge  int            // ticks since bar was sent
+	wait    int            // ticks until the line is sent again
+	last    []byte         // the line last sent
+	left    map[string]int // ticks a title, action bar or tip text the overlay draws is still shown
+	stay    int            // how long a title stays (0: as the game does)
+	on      bool           // the line is on screen
 
 	spawn, death hudPoint // where the compasses point (huditems.go)
 }
@@ -67,10 +71,55 @@ func (p *Player) overlayTitle(pk *packet.SetTitle, t string) {
 	case packet.TitleActionClear, packet.TitleActionReset:
 		delete(st.globals, "#hud_title_text_string")
 		delete(st.globals, "#hud_subtitle_text_string")
+	case packet.TitleActionSetDurations:
+		st.stay = int(pk.FadeInDuration + pk.RemainDuration + pk.FadeOutDuration)
+		return
 	default:
 		return
 	}
+	if t != "" {
+		switch pk.ActionType {
+		case packet.TitleActionSetTitle, packet.TitleActionTitleTextObject:
+			p.overlayStays(javapack.HudTitle, cmp.Or(st.stay, hudTitleStay))
+		case packet.TitleActionSetActionBar, packet.TitleActionActionbarTextObject:
+			p.overlayStays(javapack.HudActionbar, hudBarReal)
+		}
+	}
 	p.drawHudOverlay(false)
+}
+
+// hudTitleStay is how long a title is shown when the server does not say: fading in, there, fading out.
+const hudTitleStay = 10 + 70 + 20
+
+// overlayStays starts the time a text the overlay draws is shown for, when the client takes it away.
+func (p *Player) overlayStays(kind string, ticks int) {
+	if ov := p.hudOverlay(); ov != nil {
+		if draws, fades := ov.DrawsText(kind); draws && fades {
+			if p.hudOv.left == nil {
+				p.hudOv.left = map[string]int{}
+			}
+			p.hudOv.left[kind] = ticks
+		}
+	}
+}
+
+// overlayTip shows a tip message in the pack's HUD; false when the pack has no place of its own
+// for it.
+func (p *Player) overlayTip(s string) bool {
+	ov := p.hudOverlay()
+	if ov == nil {
+		return false
+	}
+	if draws, _ := ov.DrawsText(javapack.HudTip); !draws {
+		return false
+	}
+	if p.hudOv.globals == nil {
+		p.hudOv.globals = javapack.HudGlobals{}
+	}
+	p.hudOv.globals[javapack.HudGlobal(javapack.HudTip)] = s
+	p.overlayStays(javapack.HudTip, hudBarReal)
+	p.drawHudOverlay(false)
+	return true
 }
 
 // overlayActionBar shows s in the action bar with the overlay; false when there is no overlay
@@ -105,6 +154,9 @@ func (p *Player) drawHudOverlay(always bool) {
 		p.hudItemFrames()
 	}
 	pieces := ov.Pieces(st.globals, bar)
+	if w := ov.Wants(); len(w) > 0 {
+		addHudWants(w) // packwants.go: made for the next conversion
+	}
 	w := p.pk()
 	start := len(w.B)
 	writeHudLine(w, pieces)
@@ -149,6 +201,13 @@ func hudOverlayTick(p *Player) {
 		if st.barAge++; st.barAge == hudBarReal {
 			p.drawHudOverlay(true) // the server's text is over
 			return
+		}
+	}
+	for kind, n := range st.left {
+		if st.left[kind] = n - 1; n <= 1 {
+			delete(st.left, kind)
+			delete(st.globals, javapack.HudGlobal(kind))
+			p.drawHudOverlay(false)
 		}
 	}
 	if st.wait--; st.wait <= 0 {

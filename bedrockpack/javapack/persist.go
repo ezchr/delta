@@ -56,6 +56,7 @@ type savedAtlas struct {
 	Nine                  map[string]savedNine
 	PlainSize             map[string][2]int
 	Soft                  map[string][][2]int
+	Sharp                 map[string]map[[3]int][]savedBand
 	Plain                 map[string]map[[2]int][]savedBand
 	Bars                  map[savedBarKey]savedGlyph
 	Alphas                []uint8
@@ -109,6 +110,19 @@ func saveAtlas(a *DrawAtlas) *savedAtlas {
 			}
 			s.Soft[k] = append(s.Soft[k], sz)
 		}
+		for at, bs := range p.sharp {
+			if s.Sharp == nil {
+				s.Sharp = map[string]map[[3]int][]savedBand{}
+			}
+			if s.Sharp[k] == nil {
+				s.Sharp[k] = map[[3]int][]savedBand{}
+			}
+			out := make([]savedBand, len(bs))
+			for i, b := range bs {
+				out[i] = savedBand{b.band, b.x, sg(b.g)}
+			}
+			s.Sharp[k][at] = out
+		}
 		m := map[[2]int][]savedBand{}
 		for sz, bs := range p.sizes {
 			out := make([]savedBand, len(bs))
@@ -161,6 +175,16 @@ func loadAtlas(s *savedAtlas, libFn func() *uiLib) *DrawAtlas {
 			}
 			pi.sizes[sz] = out
 		}
+		for at, bs := range s.Sharp[k] {
+			if pi.sharp == nil {
+				pi.sharp = map[[3]int][]bandPiece{}
+			}
+			out := make([]bandPiece, len(bs))
+			for i, b := range bs {
+				out[i] = bandPiece{b.Band, b.X, lg(b.G)}
+			}
+			pi.sharp[at] = out
+		}
 		for _, sz := range s.Soft[k] {
 			pi.soften(sz)
 		}
@@ -197,7 +221,7 @@ func DecodeResult(b []byte, sources func() (packs []*Source, gameUI *Source)) (*
 	sources = sync.OnceValues(sources)
 	r.hud = lazyHudView(sources)
 	if r.HudOverlay != nil {
-		r.HudOverlay.eng = r.hud
+		r.HudOverlay.eng, r.HudOverlay.wants = r.hud, &hudWants{}
 	}
 	var once sync.Once
 	var lib *uiLib

@@ -567,6 +567,10 @@ func tintFaces(model map[string]any) {
 	}
 }
 
+// maxHurtPixels is the biggest texture that gets a red copy: a bigger one is a sign or a logo (its
+// frames in one strip), and the client keeps the copy in its item sheet, megabytes each.
+const maxHurtPixels = 512 * 512
+
 // hurtTexture is the texture tex (made by the converter) with red over every colour, "" if it
 // cannot be read.
 func (b *builder) hurtTexture(tex string) string {
@@ -577,7 +581,7 @@ func (b *builder) hurtTexture(tex string) string {
 	}
 	data, _ := b.file(file + ".png")
 	img, err := png.Decode(bytes.NewReader(data))
-	if err != nil {
+	if err != nil || img.Bounds().Dx()*img.Bounds().Dy() > maxHurtPixels {
 		return ""
 	}
 	out := image.NewNRGBA(image.Rect(0, 0, img.Bounds().Dx(), img.Bounds().Dy()))

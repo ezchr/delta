@@ -38,7 +38,7 @@ func TestDrawScreensPreview(t *testing.T) {
 	if g := os.Getenv("DELTA_UI_GAME"); g != "" {
 		game, _ = ReadDir(g)
 	}
-	in := &Input{Packs: []*Source{src}, DrawScreens: true, FormIcons: true, GameUI: game, FineOffsets: os.Getenv("DELTA_UI_COARSE") == ""}
+	in := &Input{Packs: []*Source{src}, DrawScreens: true, FormIcons: true, GameUI: game, MenuSize: os.Getenv("DELTA_UI_MENU"), FineOffsets: os.Getenv("DELTA_UI_COARSE") == ""}
 	res, err := Convert(in)
 	if err != nil {
 		t.Fatal(err)
@@ -61,6 +61,9 @@ func TestDrawScreensPreview(t *testing.T) {
 				continue
 			}
 			for _, small := range []bool{false, true} {
+				if m := in.MenuSize; m != "" && small != (m == MenuSmall) {
+					continue
+				}
 				dd := &DrawData{Title: s.Title, Body: s.Body, Small: small, Custom: s.Elements}
 				for _, b := range s.Buttons {
 					dd.Buttons = append(dd.Buttons, FormButtonIn{Text: b.Text, Image: b.Image})

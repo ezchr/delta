@@ -24,11 +24,17 @@ func wantsPath(name string) string {
 }
 
 // iconWants are the kept icon wants, sorted; picWants the packs' pictures' (javapack PicWants).
-func iconWants() []string { return readWants("icon_wants.txt") }
-func picWants() []string  { return readWants("pic_wants.txt") }
+// Each menu size has its own.
+func iconWants(menu string) []string { return readWants("icon_wants_" + menu + ".txt") }
+func picWants(menu string) []string  { return readWants("pic_wants_" + menu + ".txt") }
 
-func addIconWants(w []string) { addWants("icon_wants.txt", w) }
-func addPicWants(w []string)  { addWants("pic_wants.txt", w) }
+// hudWants are the texts and characters the packs' HUDs were seen to show (javapack HudOverlay.Wants):
+// the same for both menu sizes.
+func hudWants() []string     { return readWants("hud_wants.txt") }
+func addHudWants(w []string) { addWants("hud_wants.txt", w) }
+
+func addIconWants(menu string, w []string) { addWants("icon_wants_"+menu+".txt", w) }
+func addPicWants(menu string, w []string)  { addWants("pic_wants_"+menu+".txt", w) }
 
 func readWants(name string) []string {
 	p := wantsPath(name)

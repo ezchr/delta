@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/ezchr/delta/bedrockpack/jsonui"
 	"image"
+	"image/draw"
 	"image/png"
 	"math"
 	"strconv"
@@ -19,6 +20,7 @@ import (
 //	#n<l>,<t>,<r>,<b>      the control's nineslice_size in place of the texture's
 //	#g                     grayscale
 //	#a<percent>            alpha times percent / 100
+//	#s<percent>            a nine-slice at percent / 100 of its size: its borders shrink and grow with the screen
 //
 // The layout names a variant; the conversion makes the variants the screens were seen to draw
 // (and the ones forms asked for, PicWants) like any other picture.
@@ -94,6 +96,12 @@ func (lib *uiLib) makeVariant(key string) *uiTexture {
 			for i := 3; i < len(img.Pix); i += 4 {
 				img.Pix[i] = uint8(math.Round(float64(img.Pix[i]) * float64(v[0]) / 100))
 			}
+		case 's':
+			v := nums()
+			if len(v) != 1 || v[0] < 10 || v[0] > 400 {
+				return nil
+			}
+			img, out.nine = scaleNine(img, out.nine, float64(v[0])/100)
 		default:
 			return nil
 		}
@@ -104,6 +112,43 @@ func (lib *uiLib) makeVariant(key string) *uiTexture {
 	}
 	out.data = buf.Bytes()
 	return out
+}
+
+// scaleNine scales a nine-slice picture: its borders and its middle each on their own, so a border
+// of one pixel stays one and does not run into the middle.
+func scaleNine(img *image.NRGBA, nine [4]int, f float64) (*image.NRGBA, [4]int) {
+	sw, sh := img.Bounds().Dx(), img.Bounds().Dy()
+	cut := func(size, a, b int) ([4]int, [4]int) { // the parts' edges in the source and scaled
+		if a+b >= size { // as atlasBuilder.nine: the last pixel before the far border is the middle
+			a = min(a, (size-1)/2)
+			b = min(b, size-1-a)
+		}
+		s := [4]int{0, a, size - b, size}
+		var d [4]int
+		for i := range 3 {
+			d[i+1] = d[i]
+			if n := s[i+1] - s[i]; n > 0 {
+				d[i+1] += scaledDim(n, f)
+			}
+		}
+		return s, d
+	}
+	xs, xd := cut(sw, nine[0], nine[2])
+	ys, yd := cut(sh, nine[1], nine[3])
+	out := image.NewNRGBA(image.Rect(0, 0, xd[3], yd[3]))
+	for j := range 3 {
+		for i := range 3 {
+			w, h := xs[i+1]-xs[i], ys[j+1]-ys[j]
+			if w <= 0 || h <= 0 {
+				continue
+			}
+			part := image.NewNRGBA(image.Rect(0, 0, w, h))
+			draw.Draw(part, part.Bounds(), img, img.Bounds().Min.Add(image.Pt(xs[i], ys[j])), draw.Src)
+			to := image.Rect(xd[i], yd[j], xd[i+1], yd[j+1])
+			draw.Draw(out, to, resize(part, to.Dx(), to.Dy()), image.Point{}, draw.Src)
+		}
+	}
+	return out, [4]int{xd[1], yd[1], xd[3] - xd[2], yd[3] - yd[2]}
 }
 
 // cropStep is the #c step keeping fractions fx0..fx1, fy0..fy1 of a w x h texture.
@@ -296,6 +341,23 @@ func (b *uiBuild) variantSteps(n *uiInst, t *uiTexture, tex string, iw, ih int, 
 	}
 	if len(steps) > 0 {
 		tex = tex + "#" + strings.Join(steps, "#")
+	}
+	return b.lib.scaledNine(tex, b.scale)
+}
+
+// scaledNine is the picture of a nine-slice on a screen drawn at scale f; other pictures as they are.
+func (lib *uiLib) scaledNine(tex string, f float64) string {
+	p := int(math.Round(f * 100))
+	if t := lib.textures[baseOf(tex)]; p <= 0 || p == 100 || t == nil || strings.Contains(tex, "#s") || !t.isNine && !strings.Contains(tex, "#n") {
+		return tex
+	}
+	return variantKey(tex, "s"+strconv.Itoa(p))
+}
+
+// unscaled is a picture's key without the scale scaledNine gave it.
+func unscaled(tex string) string {
+	if i := strings.LastIndex(tex, "#s"); i > 0 {
+		return tex[:i]
 	}
 	return tex
 }

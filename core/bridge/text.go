@@ -91,6 +91,9 @@ func (p *Player) bedrockText(pk *packet.Text) {
 	}
 	switch pk.TextType {
 	case packet.TextTypePopup, packet.TextTypeJukeboxPopup, packet.TextTypeTip:
+		if pk.TextType == packet.TextTypeTip && p.overlayTip(msg) {
+			return
+		}
 		p.sendActionBar(msg)
 	default:
 		p.Message(msg)
@@ -142,6 +145,11 @@ func (p *Player) bedrockTitle(pk *packet.SetTitle) {
 		kind = javapack.HudSubtitle
 	case packet.TitleActionSetActionBar, packet.TitleActionActionbarTextObject:
 		kind = javapack.HudActionbar
+	}
+	if ov := p.hudOverlay(); ov != nil && kind != "" {
+		if draws, _ := ov.DrawsText(kind); draws {
+			return // the pack's own box for it is in the overlay
+		}
 	}
 	if v := p.hudView; v != nil && v.Ready() && kind != "" && t != "" {
 		if shown, _ := v.Shown(kind, t); !shown {
