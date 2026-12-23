@@ -72,6 +72,18 @@ type movement struct {
 	// srvSprint: the server's last movement attribute has the sprint modifier (self.go).
 	srvSprint bool
 
+	// climb and lastDY: movement_climb.go.
+	climb climbState
+	water waterState // movement_water.go
+	slowBlk slowState // movement_blocks.go
+	// lift, stand, edge: how far the position told to BDS is from the client's (movement_offset.go).
+	lift, stand, edge mgl64.Vec3
+	liftNew           bool // lift is of this tick
+	edgeLate          bool // the player began to sneak further out over an edge than BDS can hold it
+	lastDY float64
+	// tpReply: the next Pos+Rot is the client's answer to a relative teleport.
+	tpReply bool
+
 	lastInput   time.Time
 	corrections int
 	// tpLag is how many ticks the client takes to apply a teleport (measured on the timed ones).
@@ -93,6 +105,7 @@ type movement struct {
 type sentTick struct {
 	tick uint64
 	pos  mgl64.Vec3
+	vel  mgl64.Vec3 // the speed left after the tick's drag and gravity
 }
 
 type heldTeleport struct {
@@ -146,6 +159,7 @@ func init() {
 				// The client applied it before the movement of the tick after this one.
 				m.tpLag = 0.7*m.tpLag + 0.3*float64(m.tick-t.tick+1)
 			}
+			m.tpReply = !m.pending[0].absolute
 			m.pending = m.pending[1:]
 		}
 		return r.Err
@@ -162,6 +176,18 @@ func init() {
 		x, y, z := r.Float64(), r.Float64(), r.Float64()
 		yaw, pitch := r.Float32(), r.Float32()
 		flags := r.Byte()
+		if p.mv.tpReply {
+			// The client answers a teleport with "not on the ground, no collision" whatever is
+			// the case, and says nothing more while it stands still: after a small shift what
+			// it said before still holds.
+			p.mv.tpReply = false
+			if flags &^= 3; p.mv.onGround {
+				flags |= 1
+			}
+			if p.mv.hCollision {
+				flags |= 2
+			}
+		}
 		if r.Err == nil {
 			p.clientMove(&mgl64.Vec3{x, y, z}, &[2]float32{yaw, pitch}, flags)
 		}
@@ -503,7 +529,27 @@ func (p *Player) correction(pk *packet.CorrectPlayerMovePrediction) {
 		p.placeAt(srv, vec64(pk.Delta), m.yaw, m.pitch)
 		return
 	}
-	p.nudge(off, vec64(pk.Delta))
+	for i := range off {
+		if math.Abs(off[i]) < 1e-4 {
+			// The packet's float32 rounding: a client a hair inside the floor sinks through it.
+			off[i] = 0
+		}
+	}
+	m.climb, m.water, m.slowBlk = climbState{}, waterState{}, slowState{}
+	// The client itself stands lift and edge away from what BDS was told: it goes to the server's
+	// place (next to an edge the difference alone would push it off).
+	to := off.Add(m.lift).Add(m.edge)
+	if e := m.history[pk.Tick%historyLen]; e.tick == pk.Tick && !p.self.flying && !m.gliding {
+		// The speed as a difference: the client gets this some ticks later and may have jumped or
+		// landed since. The server's speed of back then would take the jump away.
+		dv := vec64(pk.Delta).Sub(e.vel)
+		k := math.Max(0, float64(m.tick)-float64(pk.Tick)+m.tpLag-1)
+		h := math.Pow(airDrag, k)
+		p.moveClient(to, mgl64.Vec3{dv[0] * h, dv[1] * math.Pow(0.98, k), dv[2] * h}, relDX|relDY|relDZ)
+	} else {
+		p.nudge(to, vec64(pk.Delta))
+	}
+	m.lift, m.edge = mgl64.Vec3{}, mgl64.Vec3{}
 	m.shiftHistory(pk.Tick, off)
 	m.lastPos = m.lastPos.Add(off)
 }
@@ -564,7 +610,12 @@ func (p *Player) sendInput() {
 	r := p.rem
 	m.lastInput = time.Now()
 	flags := protocol.NewInputFlags(packet.InputFlagCount)
-	pos := m.pos
+	p.standOffset()
+	p.assistClimb()
+	p.assistWater()
+	p.assistSlowBlocks()
+	p.settleLift()
+	pos := m.at()
 	if p.self.sleeping {
 		pos = m.sleepAt.Sub(mgl64.Vec3{0, eyeHeight, 0})
 		m.lastPos = pos
@@ -584,7 +635,7 @@ func (p *Player) sendInput() {
 	}
 	m.lastPos = pos
 	m.tick++
-	m.history[m.tick%historyLen] = sentTick{m.tick, pos}
+	m.history[m.tick%historyLen] = sentTick{tick: m.tick, pos: pos, vel: p.speedAfter(delta)}
 
 	var mv mgl32.Vec2
 	if m.keys&keyForward != 0 {
@@ -619,8 +670,16 @@ func (p *Player) sendInput() {
 	if m.shiftKey && m.sprinting && !p.self.flying {
 		p.stopJavaSprint() // BDS ends a sprint when the player sneaks; Java 26 sprints on
 	}
+	if sneaking && !m.wasSneaking && m.wasOnGround && !m.onGround && delta[1] > 0 {
+		// The key went down in the tick of a jump: the Java client still jumps at full speed and
+		// slows from the next tick on, BDS would stop the player before the jump.
+		sneaking = false
+	}
 	if sneaking {
 		mv = mv.Mul(0.3)
+	}
+	if m.edgeLate {
+		sneaking = false
 	}
 
 	jumpKey := m.keys&keyJump != 0
@@ -629,7 +688,12 @@ func (p *Player) sendInput() {
 	// with Jumping. It jumped 1-2 ticks early, 0.7 blocks above the client, and was corrected
 	// twice per hop (ServerCorrectionPolicy: off by more than the threshold). So BDS hears the
 	// jump key only on ticks the client may actually go up.
-	heldOnGround := jumpKey && m.wasOnGround && m.onGround && !p.self.flying && delta[1] <= 0
+	// The same when it walks off an edge or up a step meanwhile: only leaving the ground upwards is
+	// a jump (BDS jumped off the edge of a slab, a block above the client).
+	// And when it did not move up or down at all outside water: right after a teleport the client
+	// says it is in the air while it stands on the ground.
+	still := !m.onGround && delta[1] == 0 && m.waterGrav == waterOut
+	heldOnGround := jumpKey && !p.self.flying && (still || m.wasOnGround && (m.onGround || delta[1] <= 0))
 	if jumpKey && !heldOnGround {
 		// BDS toggles the flight of a player that may fly itself when JumpDown comes on twice
 		// within a few ticks (Bedrock's double tap), without saying so in its abilities. The Java

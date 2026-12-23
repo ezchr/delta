@@ -74,6 +74,35 @@ where the code is, and how to test it.
   the ground BDS stops them dead: the bridge stops the Java client too.
 - Bedrock resolves collisions in the order Y, X, Z; Java does the larger horizontal axis first.
   This can still cause small corrections at corners.
+- **Where the two games move a player differently, the bridge does the difference itself** instead of
+  waiting for the correction: it works out BDS's movement for the tick, reports that position, and
+  gives the client the same small step as a relative teleport (`shiftClient`). Near blocks the step is
+  only reported (`lift`), because a Java client pushed into a block falls or walks through it. The
+  rules, measured tick by tick against BDS 1.26.70:
+  - Climbing (`movement_climb.go`): BDS sets the 0.2 after gravity (0.2 a tick), Java before it
+    (0.1176). Scaffolding 0.15. Down a ladder 0.2 against 0.15. In a ladder's block Java walks at most
+    0.15 a tick, BDS at full speed.
+  - Water (`movement_water.go`): BDS takes the player for swimming only while the feet are more than
+    0.4 under the top of the water *block*; above that it moves as in the air, and walks as on dry
+    ground. Java swims as long as the feet touch water (surface at 8/9). At a wall with room 0.6
+    higher BDS throws the player up at 0.3, but only from under that line. Sprint-swimming with the
+    jump key held it goes straight up, without the look.
+  - Soul sand (`movement_blocks.go`): Java slows a player down in the air above it too, BDS only one
+    that walks on it. A player that lands against a block: BDS steps up (0.5625) from where it was
+    before the tick, Java from the ground.
+  - Chests are 0.95 high on BDS and 0.875 on Java; a sneaking player is held 0.275 out over an edge
+    against 0.3 (`movement_offset.go`). One that starts to sneak further out than that cannot move at
+    all on BDS, so BDS hears of the sneaking once there is ground under it.
+- The jump key held down is only told to BDS while the client goes up: BDS jumped again from slab
+  edges and steps, a block above the client.
+- For small differences BDS takes the client's position but keeps its own speed. A missed impulse
+  therefore shows up 4 to 7 ticks later, as a sudden jump: look for the cause that far back.
+- A correction's speed goes to the client as a difference to its speed at that tick. As an absolute
+  speed it came some ticks late (ping) and took away a jump made since, and each such correction
+  caused the next one. Differences under 0.0001 are left out: they are float32 rounding, and a client
+  a hair inside the floor sinks through it.
+- Known to be left: honey blocks, anvils (BDS has a wider box), sprinting on and off while jumping in
+  shallow water.
 - End gateways are solid on BDS but not on Java: walking into one gets corrected.
 - A teleport into chunks the Java client doesn't have yet makes it fall and get corrected: the
   teleport waits for those chunks (3 s at most).
