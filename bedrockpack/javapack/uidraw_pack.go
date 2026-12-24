@@ -58,6 +58,7 @@ type DrawAtlas struct {
 	picWants    map[string]bool     // the packs' pictures likewise (PicWants)
 	bound       map[string]boundRef // pictures bindings pick from folders (uidraw_bound.go)
 	fine        bool                // pictures at every pixel (Input.FineOffsets)
+	forms       formCache
 	boundGroups []boundGroup
 	formIcons   map[string]rune
 	formIconAdv map[string]uint8
@@ -154,28 +155,20 @@ func (a *DrawAtlas) LayoutForm(d *DrawData) (*DrawList, bool) {
 		return a.uiLib().LayoutForm(d)
 	}
 	k := string(key)
-	formCache.Lock()
-	if formCache.m == nil {
-		formCache.m = map[*DrawAtlas]map[string]formCached{}
-	}
-	if e, ok := formCache.m[a][k]; ok {
-		formCache.hits++
-		formCache.Unlock()
+	c := &a.forms
+	c.Lock()
+	if e, ok := c.m[k]; ok {
+		c.Unlock()
 		return e.dl, e.ok
 	}
-	formCache.Unlock()
+	c.Unlock()
 	dl, ok := a.uiLib().LayoutForm(d)
-	formCache.Lock()
-	m := formCache.m[a]
-	if m == nil || len(m) >= 512 {
-		if len(formCache.m) >= 16 {
-			formCache.m = map[*DrawAtlas]map[string]formCached{}
-		}
-		m = map[string]formCached{}
-		formCache.m[a] = m
+	c.Lock()
+	if c.m == nil || len(c.m) >= 512 {
+		c.m = map[string]formCached{}
 	}
-	m[k] = formCached{dl, ok}
-	formCache.Unlock()
+	c.m[k] = formCached{dl, ok}
+	c.Unlock()
 	return dl, ok
 }
 
@@ -184,10 +177,10 @@ type formCached struct {
 	ok bool
 }
 
-var formCache struct {
+// formCache is an atlas's laid-out forms, gone with it.
+type formCache struct {
 	sync.Mutex
-	m    map[*DrawAtlas]map[string]formCached
-	hits int
+	m map[string]formCached
 }
 
 type uiGlyph struct {
