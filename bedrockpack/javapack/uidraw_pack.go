@@ -1323,7 +1323,7 @@ func (b *builder) writeSheets(ab *atlasBuilder, at *DrawAtlas, prefix string) []
 			}
 		}
 		var buf bytes.Buffer
-		enc := &pngBest
+		enc := &pngFast
 		if enc.Encode(&buf, img) != nil {
 			return nil
 		}

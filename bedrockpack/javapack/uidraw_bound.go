@@ -121,7 +121,7 @@ func (b *builder) boundPictures(lib *uiLib, dirs map[string]map[[2]int]bool, at 
 			rows := cs.rows
 			used := cs.img.SubImage(image.Rect(0, 0, sheetCols*cell, len(rows)*cell))
 			var buf bytes.Buffer
-			if pngBest.Encode(&buf, used) == nil {
+			if encodePNG(&buf, used) == nil {
 				name := "font/bound" + strconv.Itoa(g) + "_" + strconv.Itoa(len(sheets))
 				b.files["assets/"+Namespace+"/textures/"+name+".png"] = buf.Bytes()
 				p := provider{Type: "bitmap", File: Namespace + ":" + name + ".png"}

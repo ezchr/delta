@@ -23,7 +23,7 @@ import (
 )
 
 // Version changes when the converter's output changes (part of the conversion cache key).
-const Version = 29
+const Version = 30
 
 // The resource pack formats of Java 26.2 (88) to 26.4 (104), and of 1.21.4 (46), the oldest client
 // whose item definitions can do what the converted ones do (Input.OldClients).
@@ -252,7 +252,6 @@ type builder struct {
 	geos        map[string]*geometry
 	texDone     map[string]texInfo // source path + kind -> Java texture
 	usedSafe    map[string]bool
-	small       map[string][]byte            // files smallPNG makes smaller when packed (smallLater)
 	blockStates map[string]map[string]string // Java block -> state key -> model
 
 	attMain   map[string]*attachable   // item -> its attachable
@@ -339,7 +338,6 @@ func Convert(in *Input) (*Result, error) {
 	b.sounds() // sounds.go
 	for n, data := range in.Files {
 		b.files[n] = data
-		delete(b.small, n)
 	}
 	z, err := b.zip()
 	if err != nil {
@@ -348,32 +346,6 @@ func Convert(in *Input) (*Result, error) {
 	sum := sha1.Sum(z)
 	b.res.Zip, b.res.SHA1 = z, hex.EncodeToString(sum[:])
 	return b.res, nil
-}
-
-// smallLater adds a PNG that smallPNG makes smaller when the zip is packed (on the workers).
-func (b *builder) smallLater(name string, png []byte) {
-	b.files[name] = png
-	if b.small == nil {
-		b.small = map[string][]byte{}
-	}
-	b.small[name] = png
-}
-
-// file is a file added so far, as the zip will have it.
-func (b *builder) file(name string) ([]byte, bool) {
-	data, ok := b.files[name]
-	if raw, later := b.small[name]; later && sameBytes(raw, data) {
-		data = smallPNG(data)
-		b.files[name] = data
-		delete(b.small, name)
-	}
-	return data, ok
-}
-
-// sameBytes says whether a and b are the same slice (not just equal bytes): a file smallLater
-// added that nothing has replaced since.
-func sameBytes(a, b []byte) bool {
-	return len(a) == len(b) && (len(a) == 0 || &a[0] == &b[0])
 }
 
 func (b *builder) json(name string, v any) {
@@ -401,10 +373,11 @@ func (b *builder) zip() ([]byte, error) {
 		err        error
 	}
 	var failed error
+	sheets := fontPictures(b.files)
 	ordered(b, len(names), func(i int) packed {
 		data := b.files[names[i]]
-		if raw, ok := b.small[names[i]]; ok && sameBytes(raw, data) {
-			data = smallPNG(data)
+		if _, given := b.in.Files[names[i]]; !given && strings.HasSuffix(names[i], ".png") {
+			data = optimizePNG(data, sheets[names[i]])
 		}
 		if n := names[i]; strings.HasSuffix(n, ".png") || strings.HasSuffix(n, ".ogg") {
 			// Compressed already: deflating them again gains next to nothing and cost Cobblemon's
@@ -610,7 +583,7 @@ func (b *builder) textureAt(dir, root, p string) (texInfo, bool) {
 	name := strings.TrimPrefix(strings.ToLower(p), "textures/")
 	safe := b.safeName("tex/"+dir, name)
 	file := "assets/" + Namespace + "/textures/" + dir + "/" + safe + ".png"
-	b.smallLater(file, png)
+	b.files[file] = png
 	if meta != nil {
 		b.files[file+".mcmeta"] = meta
 	}

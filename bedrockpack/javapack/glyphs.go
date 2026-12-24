@@ -104,7 +104,7 @@ func (b *builder) glyphSheets() {
 			continue
 		}
 		var buf bytes.Buffer
-		if err := pngBest.Encode(&buf, sheet); err != nil {
+		if err := encodePNG(&buf, sheet); err != nil {
 			continue
 		}
 		name := "font/glyph_" + strings.ToLower(strconv.FormatInt(int64(page), 16))

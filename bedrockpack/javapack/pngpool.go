@@ -17,9 +17,7 @@ func (p *pngPool) Get() *png.EncoderBuffer {
 }
 func (p *pngPool) Put(b *png.EncoderBuffer) { p.p.Put(b) }
 
-var (
-	pngFast = png.Encoder{BufferPool: &pngPool{}}
-	pngBest = png.Encoder{CompressionLevel: png.BestCompression, BufferPool: &pngPool{}}
-)
+// pngFast writes a picture on the way: the zip writes each again, small (optimizePNG).
+var pngFast = png.Encoder{BufferPool: &pngPool{}}
 
 func encodePNG(w io.Writer, m image.Image) error { return pngFast.Encode(w, m) }

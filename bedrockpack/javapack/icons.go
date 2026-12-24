@@ -458,7 +458,7 @@ func (b *builder) formIcons() {
 		}
 		used := sheet.SubImage(image.Rect(0, 0, sheetCols*iconCell, len(rows)*iconCell))
 		var buf bytes.Buffer
-		enc := &pngBest
+		enc := &pngFast
 		if err := enc.Encode(&buf, used); err == nil {
 			name := "font/icons_" + strconv.Itoa(len(providers))
 			b.files["assets/"+Namespace+"/textures/"+name+".png"] = buf.Bytes()

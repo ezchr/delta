@@ -579,7 +579,7 @@ func (b *builder) hurtTexture(tex string) string {
 	if _, ok := b.files[file+"_hurt.png"]; ok {
 		return tex + "_hurt"
 	}
-	data, _ := b.file(file + ".png")
+	data := b.files[file+".png"]
 	img, err := png.Decode(bytes.NewReader(data))
 	if err != nil || img.Bounds().Dx()*img.Bounds().Dy() > maxHurtPixels {
 		return ""
@@ -593,10 +593,10 @@ func (b *builder) hurtTexture(tex string) string {
 		}
 	}
 	var w bytes.Buffer
-	if pngBest.Encode(&w, out) != nil {
+	if encodePNG(&w, out) != nil {
 		return ""
 	}
-	b.smallLater(file+"_hurt.png", w.Bytes())
+	b.files[file+"_hurt.png"] = w.Bytes()
 	return tex + "_hurt"
 }
 
