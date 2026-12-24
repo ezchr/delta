@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ezchr/delta/bedrockpack/javapack"
+
 	"github.com/ezchr/go-mcjava/latest"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 )
@@ -109,8 +111,11 @@ func (p *Player) serverSidebar() (string, *objective) {
 func (p *Player) panelText(sep []string) []string {
 	st := &p.hudPanel
 	markers := make([]string, 0, len(st.panels))
+	ov := p.hudOverlayOrComing()
 	for m := range st.panels {
-		markers = append(markers, m)
+		if !p.overlayDrawsPanel(ov, m) {
+			markers = append(markers, m)
+		}
 	}
 	sort.Strings(markers)
 	var all []string
@@ -294,6 +299,46 @@ func (p *Player) removeHudPanel() {
 	if name, o := p.serverSidebar(); o != nil {
 		p.sendDisplayObjective(1, name)
 	}
+}
+
+// overlayDrawsPanel reports whether the overlay ov (nil: none) draws the text of the panel marker.
+func (p *Player) overlayDrawsPanel(ov *javapack.HudOverlay, marker string) bool {
+	if ov == nil {
+		return false
+	}
+	draws := func(kind string) bool {
+		d, _ := ov.DrawsText(kind)
+		return d
+	}
+	switch marker {
+	case slotTitleMarker:
+		return draws(javapack.HudTitle)
+	case slotBarMarker:
+		return draws(javapack.HudActionbar)
+	}
+	if ov.Engine {
+		return true
+	}
+	for _, kind := range []string{javapack.HudTitle, javapack.HudSubtitle, javapack.HudActionbar} {
+		if strings.Contains(p.hudOv.globals[javapack.HudGlobal(kind)], marker) && draws(kind) {
+			return true
+		}
+	}
+	return false
+}
+
+// overlayPackAnswered is called when the client has loaded the pack, or will not: the panels its
+// overlay draws were kept back until then (hudOverlayOrComing) and are forgotten, or shown.
+func (p *Player) overlayPackAnswered() {
+	if ov := p.hudOverlay(); ov != nil {
+		for m := range p.hudPanel.panels {
+			if p.overlayDrawsPanel(ov, m) {
+				delete(p.hudPanel.panels, m)
+				delete(p.hudPanel.expire, m)
+			}
+		}
+	}
+	p.drawHudPanel()
 }
 
 // clearHudPanels takes every panel off the screen and forgets them.
