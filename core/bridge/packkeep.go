@@ -27,15 +27,40 @@ type keptBuild struct {
 
 func buildPath(k string) string { return filepath.Join(packCfg().dir, "java", k+".build") }
 
-func saveBuild(k string, b *packBuild) {
-	if packCfg().dir == "" || b.res.Empty() {
-		return
-	}
+// keepBuild keeps a new conversion for key k: written to disk, and in memory the same form a
+// restart reads back (tables only; the packs' files are read again when a screen needs them), so
+// that what the conversion parsed is freed.
+func keepBuild(k string, b *packBuild, gameUI *javapack.Source, read func() []*javapack.Source) {
 	res, err := javapack.EncodeResult(b.res)
 	if err != nil {
 		if cfg.Log != nil {
 			cfg.Log.Warn("could not keep the converted pack's data", "err", err)
 		}
+		warmBuild(b.res)
+		return
+	}
+	if !b.res.Empty() {
+		saveBuild(k, b, res)
+	}
+	if lean, err := javapack.DecodeResult(res, func() ([]*javapack.Source, *javapack.Source) { return read(), gameUI }); err == nil {
+		b.res = lean
+	}
+	warmBuild(b.res)
+}
+
+// warmBuild has the layout helper load the packs and prebuild their screens now.
+func warmBuild(res *javapack.Result) {
+	if res.Draw != nil {
+		go func() {
+			res.Draw.Warm()
+			debug.FreeOSMemory()
+		}()
+	}
+}
+
+// saveBuild writes build b, its result encoded in res, for key k.
+func saveBuild(k string, b *packBuild, res []byte) {
+	if packCfg().dir == "" {
 		return
 	}
 	var buf bytes.Buffer
@@ -101,11 +126,6 @@ func loadBuild(k string, sources func() ([]*javapack.Source, *javapack.Source)) 
 		return nil
 	}
 	touchJavaPack(kb.SHA)
-	if res.Draw != nil {
-		go func() {
-			res.Draw.Warm() // the layout helper loads the packs and prebuilds their screens now
-			debug.FreeOSMemory()
-		}()
-	}
+	warmBuild(res)
 	return &packBuild{res: res, sha: kb.SHA, id: kb.ID, slots: kb.Slots, state: kb.State}
 }

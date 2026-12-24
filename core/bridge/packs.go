@@ -814,6 +814,13 @@ func prunePacks(log *slog.Logger) {
 // conversion failed.
 func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, items []protocol.ItemEntry, customBlocks []protocol.BlockEntry, slots []javapack.Slot, state []uint32, menu string) *packBuild {
 	packs = slices.Clone(packs)
+	// The key each was advertised with, then the one copy of each pack everyone shares: the
+	// build reads that one, so it stays the one the next connection gets.
+	keys := map[uuid.UUID]string{}
+	for i, pk := range packs {
+		keys[pk.UUID()] = pk.ContentKey()
+		packs[i] = packShare.shared(pk)
+	}
 	// Later packs override earlier ones in a conversion; the stack lists the top pack first.
 	rank := map[string]int{}
 	for i, id := range stack {
@@ -856,7 +863,7 @@ func buildJavaPack(log *slog.Logger, packs []*resource.Pack, stack []string, ite
 	read := func() []*javapack.Source {
 		var srcs []*javapack.Source
 		for _, pk := range packs {
-			src, err := javapack.ReadSource(pk, int64(pk.Len()), pk.UUID().String(), pk.Version(), pk.ContentKey())
+			src, err := javapack.ReadSource(pk, int64(pk.Len()), pk.UUID().String(), pk.Version(), keys[pk.UUID()])
 			if err != nil {
 				log.Warn("resource pack unreadable", "pack", pk.Name(), "uuid", pk.UUID(), "err", err)
 				continue
@@ -978,9 +985,6 @@ func convertPack(log *slog.Logger, base, k string, in *javapack.Input, state []u
 		}
 		b = &packBuild{res: res, sha: res.SHA1, id: serverPackID,
 			slots: in.Slots, state: state, took: time.Since(start)}
-		if res.Draw != nil {
-			go res.Draw.Warm() // the layout helper loads the packs and prebuilds their screens now
-		}
 		if !res.Empty() {
 			if err := storeJavaPack(res.SHA1, res.Zip); err != nil {
 				log.Warn("could not store the java pack", "err", err)
@@ -995,11 +999,17 @@ func convertPack(log *slog.Logger, base, k string, in *javapack.Input, state []u
 			log.Info("resource pack conversion: not converted", "what", m)
 		}
 		res.Zip = nil
-		saveBuild(k, b) // packkeep.go
+		old := lastBuild(base)
+		keepBuild(k, b, in.GameUI, read) // packkeep.go
 		rememberBuild(base, k)
+		in.Packs = nil
 		defer debug.FreeOSMemory() // a conversion takes many times what is kept of it
 		addPackLang(res.Lang)
 		buildMu.Lock()
+		if old != "" && old != k {
+			delete(builds, old) // replaced: connections that use it keep their pointer
+			delete(buildLocks, old)
+		}
 		if len(builds) >= 64 {
 			for old := range builds { // forget one: connections that use it keep their pointer
 				delete(builds, old)

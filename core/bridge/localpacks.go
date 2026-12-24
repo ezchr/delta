@@ -69,7 +69,7 @@ func serverPackCache(dir minecraft.DirResourcePackCache) minecraft.ResourcePackC
 		localCache.root = root
 	})
 	if localCache == nil {
-		return dir
+		return sharedCache{dir}
 	}
 	return localCache
 }
@@ -235,7 +235,7 @@ func (c *localPackCache) Load(ctx context.Context, key minecraft.ResourcePackCac
 	k := strings.ToLower(key.UUID.String()) + "_" + key.Version
 	p, ok := c.paths[k]
 	if !ok {
-		return c.dir.Load(ctx, key)
+		return sharedCache{c.dir}.Load(ctx, key)
 	}
 	c.mu.Lock()
 	l, reading := c.packs[k]
@@ -266,11 +266,11 @@ func (c *localPackCache) Load(ctx context.Context, key minecraft.ResourcePackCac
 	if !reading && cfg.Log != nil {
 		cfg.Log.Warn("server resource pack unreadable; downloading it", "path", p, "err", l.err)
 	}
-	return c.dir.Load(ctx, key)
+	return sharedCache{c.dir}.Load(ctx, key)
 }
 
 func (c *localPackCache) Store(ctx context.Context, key minecraft.ResourcePackCacheKey, pack *resource.Pack) error {
-	return c.dir.Store(ctx, key, pack)
+	return sharedCache{c.dir}.Store(ctx, key, pack)
 }
 
 // packReads is how many server packs are being read from disk: a join waiting on one is not

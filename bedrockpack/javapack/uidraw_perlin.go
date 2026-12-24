@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"weak"
 
 	"github.com/ezchr/delta/bedrockpack/jsonui"
 )
@@ -147,17 +148,21 @@ func perlinCacheDir() string {
 // perlinPackDir writes the files of a pack the helper reads (ui, textures, fonts, texts) to a
 // folder of its own, once per pack content.
 func perlinPackDir(s *Source) (string, error) {
-	if d, ok := perlinDirs.Load(s); ok {
+	w := weak.Make(s)
+	if d, ok := perlinDirs.Load(w); ok {
 		return d.(string), nil // written already (a Source does not change)
 	}
 	d, err := perlinWritePack(s)
 	if err == nil {
-		perlinDirs.Store(s, d)
+		if _, had := perlinDirs.LoadOrStore(w, d); !had {
+			runtime.AddCleanup(s, func(w weak.Pointer[Source]) { perlinDirs.Delete(w) }, w)
+		}
 	}
 	return d, err
 }
 
-// perlinDirs are the folders the packs were written to, by Source.
+// perlinDirs are the folders the packs were written to, by Source (held weakly: a Source that
+// nothing else uses is freed).
 var perlinDirs sync.Map
 
 // commonToggleBag is where the game's common.toggle says every toggle is on.
