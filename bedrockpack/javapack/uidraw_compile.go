@@ -484,16 +484,16 @@ func (a *DrawAtlas) iconEmit(im DrawImage, order int) *uiEmit {
 	fit := min(im.W, im.H)
 	size := max(min(fit, maxIconBox), 1)
 	top := max(0, centred(im.at[1], im.at[3], im.Y, im.H, size))
-	line := top / uiRow
+	// The glyph is on the line its bottom is on and stands above it: Java draws line by line, so
+	// what lies under it on the lines above is drawn first, and nothing below paints over it.
+	line := (top + size - 1) / uiRow
 	p := top - line*uiRow
-	if p+size > 2*uiRow && size >= 16-p {
-		line, p = line+1, p-uiRow // from the line below: the glyph stands above it, not over three
-	}
-	p = max(p, 7-size) // the client refuses an ascent over the height
-	if p+size > 2*uiRow {
-		// One glyph over more than two lines is painted over by what lies under it on the lines
-		// below (Java draws line by line): cut into pieces like the packs' own next time.
-		a.wantPic(im)
+	if p < 7-size { // the client refuses an ascent over the height: from the line above
+		if line > 0 {
+			line, p = line-1, p+uiRow
+		} else {
+			p = 7 - size
+		}
 	}
 	want := iconVariant{size, iconCell - 5 - size - p}
 	lift, exact := -p, size >= 6 && (a.have[idx][want] || want == (iconVariant{iconCell, 0}))
@@ -533,7 +533,7 @@ func (a *DrawAtlas) iconEmit(im DrawImage, order int) *uiEmit {
 		font, c = gameFontAt(idx, iconVariant{size, lift - size + 11})
 		adv = uint8(int(0.5+float64(int(adv)-1)*float64(size)/iconCell) + 1) // as the client rounds a scaled glyph
 	}
-	return &uiEmit{x: centred(im.at[0], im.at[2], im.X, im.W, size), row: line, bottom: line + 1, line: line, dy: -lift, h: size, order: order, text: string(c), advance: int(adv),
+	return &uiEmit{x: centred(im.at[0], im.at[2], im.X, im.W, size), row: line, bottom: line + max(0, (size-lift-1)/uiRow), line: line, dy: -lift, h: size, order: order, text: string(c), advance: int(adv),
 		color: 0xFFFFFF, font: font}
 }
 
