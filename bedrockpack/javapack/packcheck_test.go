@@ -55,8 +55,32 @@ type checkPack struct {
 
 	providers, glyphs int
 	decoded, distinct int
+	client            int            // and of the client's own letter sheets, decoded again for each provider
 	bad               []string       // fonts or providers the client would reject
 	kinds             map[string]int // decoded bytes by the pictures' names without numbers
+}
+
+// clientLetters are the decoded bytes of the client's letter sheets a pack's fonts may name.
+var clientLetters = map[string]int{"minecraft:font/ascii.png": 128 * 128 * 4,
+	"minecraft:font/nonlatin_european.png": 128 * 536 * 4, "minecraft:font/accented.png": 144 * 900 * 4}
+
+// families counts the pack's fonts by their names up to the first number.
+func (c *checkPack) families() string {
+	n := map[string]int{}
+	for id := range c.defs {
+		if i := strings.IndexAny(id, "0123456789"); i >= 0 {
+			id = id[:i]
+		}
+		n[id]++
+	}
+	var out []string
+	for id, k := range n {
+		if k > 1 {
+			out = append(out, fmt.Sprintf("%s %d", id, k))
+		}
+	}
+	sort.Strings(out)
+	return strings.Join(out, ", ")
 }
 
 func readCheckPack(t testing.TB, z []byte) *checkPack {
@@ -101,6 +125,7 @@ func readCheckPack(t testing.TB, z []byte) *checkPack {
 					}
 				}
 			}
+			c.client += clientLetters[p.File]
 			if im := c.image(p.File); im != nil {
 				n := im.Bounds().Dx() * im.Bounds().Dy() * 4
 				c.decoded += n
@@ -478,6 +503,7 @@ func runPackCheck(t *testing.T, packs []*Source, game *Source, forms []checkForm
 			}
 			sort.Strings(kinds)
 			t.Logf("decoded by kind: %s", strings.Join(kinds, ", "))
+			t.Logf("fonts by name: %s; %.1f MB more for the client's letter sheets", c.families(), float64(c.client)/(1<<20))
 			for _, m := range res.Stats.Missing {
 				t.Logf("not converted: %s", m)
 			}
