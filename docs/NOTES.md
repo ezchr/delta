@@ -686,6 +686,9 @@ What a Java client does by itself for a living mob, and cannot for one drawn wit
   texture lists; the look-alike sprites are in both). **A new client version needs that
   comparison again**: every `"file": "minecraft:..."` of the fonts must be a file of every
   version that can join.
+  A drawn screen's resized copies of these textures are in `delta:game<n>v<k>`, 256 textures
+  to a font and many sizes each (one provider per file and size), so there a missing file
+  costs those 256 on drawn screens; the list above is what keeps every file there.
 - **No glyph, plain label.** A URL picture (a dialog cannot draw a web picture; downloading
   it on the server and adding it to the pack would again be a pack sent in the middle of a
   menu), a texture the font has not, a client that declined or could not load the pack, a
