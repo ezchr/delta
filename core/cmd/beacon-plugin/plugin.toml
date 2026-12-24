@@ -1,4 +1,4 @@
-# Beacon plugin manifest for Delta (Beacon's docs/PLUGINS.md). Put it in plugins/delta/ next to
+# Beacon plugin manifest for Delta (Beacon's docs/plugins.md). Put it in plugins/delta/ next to
 # beacon.toml, with the delta-beacon program built from this folder.
 name = "delta"
 version = "dev"

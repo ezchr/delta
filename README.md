@@ -102,7 +102,7 @@ in Beacon.
 - The server's resource packs are converted for Java players as usual; Delta downloads them from
   each server.
 - Beacon restarts Delta if it crashes; Bedrock players never notice. The plugin API is Beacon's
-  `docs/PLUGINS.md` (Delta uses version 2, and works with a version 1 Beacon without the parts below).
+  `docs/plugins.md` (Delta uses version 2, and works with a version 1 Beacon without the parts below).
 
 ### Beacon's commands and moderation for Java players
 
@@ -132,7 +132,7 @@ off under `[plugins.delta]` (`commands = false`: Beacon's commands go to the ser
 ### Built into Beacon
 
 Beacon can also run Delta inside its own process (`[delta] mode = "builtin"` in beacon.toml, see
-Beacon's docs/PLUGINS.md): package `core/builtin` starts the Java listener, and each Java player's
+Beacon's docs/plugins.md): package `core/builtin` starts the Java listener, and each Java player's
 Bedrock side is an in-memory connection (`core/inproc`) that Beacon's relay serves as a Bedrock
 player's. Beacon then does the login forwarding, server switches, packs, commands and moderation;
 targets are `beacon:<server>`. Route by `host`, `port` or `local` (the local address, for several

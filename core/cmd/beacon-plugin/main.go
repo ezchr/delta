@@ -1,7 +1,7 @@
 // Command beacon-plugin is Delta as a Beacon plugin: Java players join the Bedrock servers behind
 // Beacon, with nothing installed on those servers. Beacon starts it from its plugins folder
 // (plugins/delta/plugin.toml) and it talks to Beacon over the plugin API (Beacon's
-// docs/PLUGINS.md): it gets the server list from Beacon and has Beacon sign each Java player's
+// docs/plugins.md): it gets the server list from Beacon and has Beacon sign each Java player's
 // login for the server they go to, so Beacon's forwarding keys stay in Beacon.
 //
 // One Java port (listen) serves every server: the player's server is picked by the address they
