@@ -118,7 +118,7 @@ func Run(c Config, l *jserver.Listener) {
 	// all of a radius-2 area, so it never said "spawn" and the join timed out. login_chunk_radius
 	// still sets a smaller one.
 	minecraft.LoginChunkRadius = fullChunkRadius
-	minecraft.LoginMaxChunkRadius = fullChunkRadius
+	minecraft.LoginMaxChunkRadius = clientMaxChunkRadius
 	if n, err := strconv.Atoi(strings.TrimSpace(option("login_chunk_radius", ""))); err == nil && n >= 1 && n <= 16 {
 		minecraft.LoginChunkRadius = int32(n)
 	}

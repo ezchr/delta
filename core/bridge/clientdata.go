@@ -39,11 +39,6 @@ type device struct {
 	MemoryTier     int    `json:"memory_tier"`
 	ClientRandomID int64  `json:"client_random_id"`
 	SelfSignedID   string `json:"self_signed_id"`
-	// PlayFabID is the account's PlayFab id (its master player account, as the multiplayer token's
-	// mid claim names it after gophertunnel's PlayFab LoginWithXbox), in lower case as clients send
-	// it; XUID is the account it belongs to. Empty until the first online login.
-	PlayFabID string `json:"playfab_id,omitempty"`
-	XUID      string `json:"xuid,omitempty"`
 }
 
 // windowsModels are device models as Windows 1.26.60 clients report them (WMI model, maker,
@@ -107,34 +102,6 @@ func newDevice() device {
 	}
 }
 
-// rememberPlayFab saves the account's PlayFab id from a login's identity.
-func (p *Player) rememberPlayFab(id login.IdentityData) {
-	pf := strings.ToLower(id.PlayFabID)
-	if pf == "" {
-		return
-	}
-	deviceMu.Lock()
-	defer deviceMu.Unlock()
-	file := p.deviceFile()
-	if file == "" {
-		return
-	}
-	var d device
-	if b, err := os.ReadFile(file); err != nil || json.Unmarshal(b, &d) != nil || d.DeviceID == "" {
-		return
-	}
-	if d.PlayFabID == pf && d.XUID == id.XUID {
-		return
-	}
-	if d.PlayFabID != "" {
-		p.log.Warn("the account's PlayFab id changed (another account in the token file?)", "was", d.PlayFabID, "now", pf, "xuid", id.XUID)
-	}
-	d.PlayFabID, d.XUID = pf, id.XUID
-	if err := writeJSON(file, d); err != nil {
-		p.log.Warn("device file not saved", "file", file, "err", err)
-	}
-}
-
 // writeJSON writes v to file through a temporary file.
 func writeJSON(file string, v any) error {
 	b, err := json.MarshalIndent(v, "", "  ")
@@ -156,7 +123,6 @@ func (p *Player) clientData(ctx context.Context, target string) login.ClientData
 		DeviceModel:       dev.DeviceModel,
 		DeviceID:          login.DeviceID(dev.DeviceID),
 		ClientRandomID:    dev.ClientRandomID,
-		SelfSignedID:      dev.SelfSignedID,
 		MemoryTier:        dev.MemoryTier,
 		CurrentInputMode:  packet.InputModeMouse,
 		DefaultInputMode:  packet.InputModeMouse,
@@ -174,13 +140,14 @@ func (p *Player) clientData(ctx context.Context, target string) login.ClientData
 		// CompatibleWithClientSideChunkGen, FilterProfanity, ClientIsEditorCapable, the platform
 		// ids, the party and ProfileHash: false/empty, as Windows sends them.
 	}
-	if p.login != nil && p.login.TokenSource != nil && dev.PlayFabID != "" {
-		cd.PlayFabID = dev.PlayFabID // otherwise gophertunnel takes the token's
+	if p.login == nil || p.login.TokenSource == nil {
+		cd.SelfSignedID = dev.SelfSignedID // Windows leaves it empty when logged in to Xbox
 	}
+	// No PlayFabID: Windows never writes the key, the id travels only in the token.
 	s := p.bedrockSkin(ctx)
 	s.apply(&cd)
 	p.log.Debug("login client data", "device", cd.DeviceModel, "language", cd.LanguageCode, "skin", cd.SkinID,
-		"arms", cd.ArmSize, "cape", s.cape != nil, "playfab", cd.PlayFabID)
+		"arms", cd.ArmSize, "cape", s.cape != nil)
 	return cd
 }
 

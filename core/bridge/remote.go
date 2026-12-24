@@ -113,9 +113,6 @@ func (p *Player) dialRemote(target string) (*Remote, error) {
 		return nil, err
 	}
 	p.log.Debug("joined the server", "took", time.Since(start).Round(time.Millisecond))
-	if p.login != nil && p.login.TokenSource != nil {
-		p.rememberPlayFab(conn.IdentityData()) // clientdata.go
-	}
 	p.keepSkin(conn.IdentityData().XUID)
 	gd := conn.GameData()
 	share.Items(gd.Items) // in place: the connection keeps the lists too
@@ -239,7 +236,7 @@ func (p *Player) dialWatched(ctx context.Context, target string, seen func(int))
 	// Now what the player sees: every chunk the server sends is kept, so one past their view costs memory
 	// for nothing. Two more than that, for the light at the edge and servers that hold the last ones back.
 	if n := min(p.viewDistance+2, fullChunkRadius); p.viewDistance > 0 && n != minecraft.LoginChunkRadius {
-		_ = conn.WritePacket(&packet.RequestChunkRadius{ChunkRadius: n, MaxChunkRadius: fullChunkRadius})
+		_ = conn.WritePacket(&packet.RequestChunkRadius{ChunkRadius: n, MaxChunkRadius: clientMaxChunkRadius})
 	}
 	stages := ""
 	for _, st := range conn.LoginStages() {
@@ -449,3 +446,6 @@ func (r *Remote) capture(pk packet.Packet) {
 // fullChunkRadius is the chunk radius asked of the server (it gives its own view distance when
 // that is less).
 const fullChunkRadius = 16
+
+// clientMaxChunkRadius is the most chunks a Windows PC says it can take, whatever radius it asks for.
+const clientMaxChunkRadius = 28

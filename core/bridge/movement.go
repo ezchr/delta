@@ -848,7 +848,7 @@ func (p *Player) sendInput() {
 		RawMoveVector:      inMv,
 		AnalogueMoveVector: inMv,
 		InputMode:          packet.InputModeMouse,
-		PlayMode:           packet.PlayModeNormal,
+		PlayMode:           packet.PlayModeScreen, // what a Windows PC sends
 		InteractionModel:   packet.InteractionModelCrosshair,
 		InteractPitch:      pitch,
 		InteractYaw:        yaw,

@@ -314,7 +314,7 @@ func skinFromTextures(ctx context.Context, dir string, t *texturesValue) (*bedro
 		rgba:   rgba,
 		slim:   t.Textures.Skin.Metadata.Model == "slim",
 		id:     customSkinPack + "." + hex.EncodeToString(sum[:]),
-		colour: "#b37b62", // what Windows sends with a custom skin
+		colour: "#ffb37b62", // (ARGB) what Windows sends with a custom skin
 	}
 	if t.Textures.Cape.URL != "" {
 		if data, hash, err := texturePNG(ctx, dir, t.Textures.Cape.URL); err == nil {
