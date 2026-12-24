@@ -52,6 +52,18 @@ func (p *Player) hudOverlay() *javapack.HudOverlay {
 	return jp.res.HudOverlay
 }
 
+// hudOverlayOrComing is hudOverlay, or the overlay of the pack the client is still loading: its
+// texts are not shown as plain ones for the time until then.
+func (p *Player) hudOverlayOrComing() *javapack.HudOverlay {
+	if ov := p.hudOverlay(); ov != nil {
+		return ov
+	}
+	if jp := p.packFor(); jp != nil && jp.res.HudOverlay != nil && len(jp.res.HudOverlay.Elems) > 0 && p.packPending() {
+		return jp.res.HudOverlay
+	}
+	return nil
+}
+
 // overlayTitle keeps a title, subtitle or action bar text the overlay may show.
 func (p *Player) overlayTitle(pk *packet.SetTitle, t string) {
 	if p.packFor() == nil {

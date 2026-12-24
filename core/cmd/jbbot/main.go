@@ -754,7 +754,7 @@ func (b *bot) handle(id int32, r *wire.Reader, body []byte, dec *jchunk.Decoder)
 		b.kicked = printable(body)
 		return fmt.Errorf("disconnected: %s", b.kicked)
 	case latest.ClientboundPlaySetTitleText, latest.ClientboundPlaySetSubtitleText, latest.ClientboundPlaySetActionBarText:
-		log.Printf("TITLE %#x %s", id, printable(body))
+		log.Printf("TITLE %#x %s", id, printableIcons(body))
 	case latest.ClientboundPlayCustomPayload:
 		ch := r.String(256)
 		log.Printf("PLUGIN %s %q", ch, printable(body[min(len(body), len(ch)+1):]))
@@ -908,7 +908,7 @@ func printableIcons(b []byte) string {
 	var out []byte
 	for i := 0; i < len(b); {
 		r, n := utf8.DecodeRune(b[i:])
-		if n == 3 && (r >= 0xE000 && r <= 0xF8FF || r >= 0x4E00 && r <= 0x9FFF || r >= 0xAC00 && r <= 0xD7A3) {
+		if n > 1 {
 			out = append(out, fmt.Sprintf(" U+%04X ", r)...)
 		} else {
 			out = append(out, b[i:i+n]...)

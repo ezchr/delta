@@ -582,6 +582,7 @@ func packsTick(p *Player) {
 	url := p.packURL(want.sha)
 	if url == "" {
 		p.packs.failed = true // nothing to download it from: items and blocks stay plain
+		p.overlayPackAnswered()
 		return
 	}
 	p.packs.url, p.packs.pushedAt = url, time.Now()
@@ -611,6 +612,7 @@ func (p *Player) packStatus(id uuid.UUID, status int32) {
 	defer func() {
 		if !p.packPending() {
 			p.showHeldForms()
+			p.overlayPackAnswered()
 		}
 	}()
 	switch status {
