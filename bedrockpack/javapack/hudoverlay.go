@@ -84,7 +84,9 @@ type HudElem struct {
 	Name  string
 	Image bool
 	// Font is the picture's font, or the prefix of a label's line fonts (Font + slot number).
+	// Glyph is the picture's glyph in its font (hudGlyph): the packs' pictures share one.
 	Font    string
+	Glyph   int
 	Advance int // a picture's glyph's advance
 	// Files are an item's pictures (the client's own textures) and Advances their glyphs';
 	// Moving is the item whose position picks the one shown (huditem.go).
@@ -245,7 +247,7 @@ func (o *HudOverlay) Pieces(g HudGlobals, bar string) []HudPiece {
 			continue
 		}
 		if e.Image {
-			glyph, adv := hudGlyph(0), e.Advance
+			glyph, adv := hudGlyph(e.Glyph), e.Advance
 			if len(e.Files) > 0 {
 				glyph, adv = e.frame(g)
 			}
@@ -356,15 +358,17 @@ type hudLayout struct {
 type hudUI struct {
 	lines  int             // the most lines of the labels being added (0: hudMaxLines)
 	sheets []hudGlyphSheet // the packs' own characters
-	items  int             // item pictures added
-	b      *builder
-	defs   map[string]map[string]any // "namespace.name" and "name" -> definition
-	bases  map[string]string         // the same -> the definition it is based on ("name@base")
-	ov     *HudOverlay
-	lays   []hudLayout
-	order  []float64 // layer of each element
-	panels map[string]bool
-	vars   map[string][]string
+	// pictures are the providers of the packs' HUD pictures' font.
+	pictures []any
+	items    int // item pictures added
+	b        *builder
+	defs     map[string]map[string]any // "namespace.name" and "name" -> definition
+	bases    map[string]string         // the same -> the definition it is based on ("name@base")
+	ov       *HudOverlay
+	lays     []hudLayout
+	order    []float64 // layer of each element
+	panels   map[string]bool
+	vars     map[string][]string
 }
 
 // hudOverlay converts the packs' HUD controls (b.res.HudOverlay).
@@ -465,6 +469,9 @@ func (ui *hudUI) finish() {
 	for k := range elems {
 		elems[k].Thin = !elems[k].Image && slices.Contains(b.in.PicWants, "hudthin|"+elems[k].Path)
 		ui.writeFont(k, &elems[k])
+	}
+	if len(ui.pictures) > 0 {
+		b.json("assets/"+Namespace+"/font/hud/pictures.json", map[string]any{"providers": ui.pictures})
 	}
 	ui.writeSpaces()
 	b.hudShaders(lays)
@@ -1117,7 +1124,9 @@ func scopeHas(ops []HudOp, prop string) bool {
 }
 
 // writeFont writes element k's font: a picture's glyph, or a label's line fonts (copies of
-// Java's ascii font, one per line slot).
+// Java's ascii font, one per line slot). The packs' pictures are glyphs of one font (a glyph's
+// height and ascent are its provider's); an item's, textures of the client's own, keep a font of
+// their own, so one a client does not have takes only its element along.
 func (ui *hudUI) writeFont(k int, e *HudElem) {
 	region := (k + 1) * hudRegion
 	if e.Image {
@@ -1131,10 +1140,9 @@ func (ui *hudUI) writeFont(k int, e *HudElem) {
 			ui.b.json("assets/"+Namespace+"/font/hud/e"+strconv.Itoa(k)+".json", map[string]any{"providers": provs})
 			return
 		}
-		ui.b.json("assets/"+Namespace+"/font/hud/e"+strconv.Itoa(k)+".json", map[string]any{"providers": []any{
-			map[string]any{"type": "bitmap", "file": Namespace + ":" + e.Tex + ".png",
-				"height": e.GlyphH, "ascent": 7 - region, "chars": []string{""}},
-		}})
+		e.Font, e.Glyph = Namespace+":hud/pictures", k
+		ui.pictures = append(ui.pictures, map[string]any{"type": "bitmap", "file": Namespace + ":" + e.Tex + ".png",
+			"height": e.GlyphH, "ascent": 7 - region, "chars": []string{hudGlyph(k)}})
 		return
 	}
 	var chars []string

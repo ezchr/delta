@@ -43,7 +43,12 @@ func TestGlyphSheets(t *testing.T) {
 			Chars          []string
 		}
 	}
-	if err := json.Unmarshal(files["assets/minecraft/font/default.json"], &font); err != nil {
+	for _, name := range []string{"default", "uniform"} {
+		if got := string(files["assets/minecraft/font/"+name+".json"]); got != `{"providers":[{"id":"delta:glyphs","type":"reference"}]}` {
+			t.Fatalf("%s.json = %s", name, got)
+		}
+	}
+	if err := json.Unmarshal(files["assets/delta/font/glyphs.json"], &font); err != nil {
 		t.Fatal(err)
 	}
 	if len(font.Providers) != 1 {

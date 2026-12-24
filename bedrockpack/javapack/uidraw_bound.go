@@ -2,9 +2,9 @@ package javapack
 
 import (
 	"bytes"
-	"encoding/json"
 	"image"
 	"image/draw"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -27,13 +27,20 @@ type boundRef struct {
 // boundGroup is a folder's pictures: their glyph size and the sizes they are drawn at.
 type boundGroup struct {
 	Size  int   // the glyphs' size (the biggest drawn)
-	Sizes []int // the sizes drawn, each a set of fonts (one per lift)
+	Sizes []int // the sizes drawn, each at every lift
+	Span  int   // its glyphs are the runes from 0xE000, this many
 	Fit   bool  // drawn at the biggest size whose picture (not cell) fits the box: paths outside textures/
 }
 
-// boundFont is the font of group g at size s and lift k.
-func boundFont(g, s, k int) string {
-	return Namespace + ":bound" + strconv.Itoa(g) + "s" + strconv.Itoa(s) + "k" + strconv.Itoa(k)
+// glyph is the font and the character that draw glyph r of group g at size s and lift k. A
+// provider has one height and ascent, so the group's sizes and lifts share fonts, their glyphs
+// at code points of their own in the private use planes.
+func (gr *boundGroup) glyph(g, s, k int, r rune) (string, rune) {
+	slot := max(0, slices.Index(gr.Sizes, s))*len(iconLifts) + max(0, slices.Index(iconLifts, k))
+	per, plane := planeSlots(gr.Span, len(gr.Sizes)*len(iconLifts))
+	font := Namespace + ":bound" + strconv.Itoa(g) + "_" + strconv.Itoa(slot/per)
+	slot %= per
+	return font, planeRune(slot, plane, gr.Span) + r - 0xE000
 }
 
 // boundPictures makes the glyphs and fonts of the pictures bindings pick from folders.
@@ -194,17 +201,30 @@ func (b *builder) boundPictures(lib *uiLib, dirs map[string]map[[2]int]bool, at 
 		if len(sheets) == 0 {
 			continue
 		}
+		group.Span = int(next - 0xE000)
 		at.boundGroups = append(at.boundGroups, group)
+		fonts := map[string][]provider{}
 		for _, s := range group.Sizes {
 			for _, k := range iconLifts {
-				ps := make([]provider, len(sheets))
-				for i, p := range sheets {
+				for _, p := range sheets {
 					p.Height, p.Ascent = s, s-iconCell+iconAscent+k
-					ps[i] = p
+					font := ""
+					chars := make([]string, len(p.Chars))
+					for i, row := range p.Chars {
+						chars[i] = strings.Map(func(r rune) rune {
+							if r != 0 {
+								font, r = group.glyph(g, s, k, r)
+							}
+							return r
+						}, row)
+					}
+					p.Chars = chars
+					fonts[font] = append(fonts[font], p)
 				}
-				data, _ := json.Marshal(map[string]any{"providers": ps})
-				b.files["assets/"+Namespace+"/font/"+strings.TrimPrefix(boundFont(g, s, k), Namespace+":")+".json"] = data
 			}
+		}
+		for font, ps := range fonts {
+			b.json("assets/"+Namespace+"/font/"+strings.TrimPrefix(font, Namespace+":")+".json", map[string]any{"providers": ps})
 		}
 	}
 }
@@ -253,8 +273,9 @@ func (a *DrawAtlas) boundEmit(im DrawImage, order int) *uiEmit {
 		a.wantPic(im) // cut at this size and place with the next conversion
 	}
 	adv := int(0.5+float64(ref.Adv-1)*float64(size)/float64(gr.Size)) + 1
+	font, r := gr.glyph(ref.Group, size, lift, ref.R)
 	return &uiEmit{x: centred(im.at[0], im.at[2], im.X, im.W, size), row: line, bottom: line + 1, line: line, dy: -(size + lift - 11), h: size, order: order,
-		text: string(ref.R), advance: adv, color: 0xFFFFFF, font: boundFont(ref.Group, size, lift)}
+		text: string(r), advance: adv, color: 0xFFFFFF, font: font}
 }
 
 // boundSizes are the sizes bound folder pictures are drawn at: a box gets the biggest that fits.

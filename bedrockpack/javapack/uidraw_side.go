@@ -50,8 +50,32 @@ const (
 	sideBackground = "0.4"
 )
 
-// SideFont is the sidebar's font of glyphs dy pixels below a line's top.
+// SideFont is the sidebar's font of letters dy pixels below a line's top.
 func SideFont(dy int) string { return sideFont + strconv.Itoa(dy) }
+
+// The pictures' glyphs stand as low as the whole sidebar, the letters do not, so the pictures are
+// in fonts of their own, each with sidePictureDYs heights at most: a height and ascent are a
+// provider's, the glyphs of each height have code points of their own.
+const sidePictureDYs = 16
+
+// planeSlots is how many copies of span glyphs a font holds, of the slots asked for, and how many
+// of them go in one private use plane (15 and 16, which planeRune counts through).
+func planeSlots(span, slots int) (font, plane int) {
+	plane = max(1, 0xFFF0/max(1, span))
+	return max(1, min(slots, 2*plane)), plane
+}
+
+// planeRune is the first character of copy slot of span glyphs, plane copies to a plane.
+func planeRune(slot, plane, span int) rune {
+	return rune(0xF0000 + slot/plane*0x10000 + slot%plane*span)
+}
+
+// picture is the font and the character that draw glyph r of the sheets dy pixels below a line's
+// top.
+func (a *SideAtlas) picture(r rune, dy int) (string, rune) {
+	per, plane := planeSlots(int(a.span), sidePictureDYs)
+	return sideFont + "p" + strconv.Itoa(dy/per), planeRune(dy%per, plane, int(a.span)) + r - a.first
+}
 
 // SideData is what the scoreboard gives the sidebar.
 type SideData struct {
@@ -70,6 +94,12 @@ type SideAtlas struct {
 	gameFn   func() *uiLib
 	at       *DrawAtlas
 	maxDY    int
+	// textDY is the lowest the letters' fonts go; 0 while converting, when seenText takes the
+	// lowest a text of any layout stands.
+	textDY, seenText int
+	// first, span: the sheets' glyphs are the characters first to first+span-1, which the picture
+	// fonts have at code points of their own; span 0: the sheets are in the letters' fonts.
+	first, span rune
 }
 
 // SideView is a sidebar drawn: the runs of its title and of the lines under it.
@@ -506,7 +536,11 @@ func (b *builder) drawSidebar() {
 	seen := map[string]map[[2]int]bool{}
 	var why []string
 	drawn, tall := false, 0
+	var layouts []*SideData
 	see := func(d *SideData, showAll bool) {
+		if !showAll {
+			layouts = append(layouts, d)
+		}
 		dl, ok := lib.layoutSide(d, showAll)
 		if !ok {
 			if len(dl.Missing) > 0 {
@@ -602,6 +636,14 @@ func (b *builder) drawSidebar() {
 	ab.bars(sa.at)
 	// Fonts down to the whole sidebar below a line.
 	sa.maxDY = max(uiMaxDY, min(sideMaxDY, tall+uiMaxDY))
+	// How low the texts stand over every layout, two lines to spare: the letters are in those
+	// fonts only (View leaves a sidebar with a text lower still as the game draws it).
+	for _, d := range layouts {
+		sa.View(d)
+	}
+	sa.at.PicWants() // drawn here to measure, not by a player
+	sa.at.Wants()
+	sa.textDY = min(sa.maxDY, max(uiMaxDY, sa.seenText+2*uiRow))
 	b.writeSideFonts(ab, sa)
 	b.res.Side = sa
 }
@@ -663,18 +705,61 @@ func (b *builder) writeSideFonts(ab *atlasBuilder, sa *SideAtlas) {
 		adv[string(rune(spaceBase+i))] = float64(int(1) << i)
 		adv[string(rune(spaceBase+16+i))] = -float64(int(1) << i)
 	}
-	for dy := 0; dy <= sa.maxDY; dy++ {
-		ps := []any{map[string]any{"type": "space", "advances": adv}}
+	lo, hi := rune(math.MaxInt32), rune(0)
+	for _, s := range sheets {
+		for _, row := range s.chars {
+			for _, r := range row {
+				if r != 0 {
+					lo, hi = min(lo, r), max(hi, r)
+				}
+			}
+		}
+	}
+	// A sheet set past the basic plane (no sidebar comes near) stays in the letters' fonts.
+	text := sa.maxDY
+	if lo <= hi && hi <= 0xFFFF {
+		sa.first, sa.span = lo, hi-lo+1
+		text = sa.textDY
+	}
+	sa.textDY = text
+	space := map[string]any{"type": "space", "advances": adv}
+	for dy := 0; dy <= text; dy++ {
+		ps := []any{space}
 		for i, f := range []string{"minecraft:font/ascii.png", "minecraft:font/nonlatin_european.png"} {
 			ps = append(ps, map[string]any{"type": "bitmap", "file": f, "height": 8, "ascent": 7 - dy, "chars": uiFontRows[i]})
 		}
-		for _, s := range sheets {
-			ps = append(ps, map[string]any{"type": "bitmap", "file": s.file, "height": s.height, "ascent": 7 - dy, "chars": s.chars})
+		if sa.span == 0 {
+			for _, s := range sheets {
+				ps = append(ps, map[string]any{"type": "bitmap", "file": s.file, "height": s.height, "ascent": 7 - dy, "chars": s.chars})
+			}
 		}
 		if dy == 0 {
 			ps = append(ps, map[string]any{"type": "reference", "id": "minecraft:include/unifont"})
 		}
 		b.json("assets/"+Namespace+"/font/sb"+strconv.Itoa(dy)+".json", map[string]any{"providers": ps})
+	}
+	if sa.span == 0 {
+		return
+	}
+	per, _ := planeSlots(int(sa.span), sidePictureDYs)
+	for from := 0; from <= sa.maxDY; from += per {
+		ps := []any{space}
+		name := ""
+		for dy := from; dy < from+per && dy <= sa.maxDY; dy++ {
+			for _, s := range sheets {
+				chars := make([]string, len(s.chars))
+				for i, row := range s.chars {
+					chars[i] = strings.Map(func(r rune) rune {
+						if r != 0 {
+							name, r = sa.picture(r, dy)
+						}
+						return r
+					}, row)
+				}
+				ps = append(ps, map[string]any{"type": "bitmap", "file": s.file, "height": s.height, "ascent": 7 - dy, "chars": chars})
+			}
+		}
+		b.json("assets/"+Namespace+"/font/"+strings.TrimPrefix(name, Namespace+":")+".json", map[string]any{"providers": ps})
 	}
 }
 
@@ -754,12 +839,19 @@ func (a *SideAtlas) View(d *SideData) (v *SideView, why string) {
 		if e.drawDY() > a.maxDY {
 			return nil, "too tall"
 		}
+		if e.isText && e.font == "" {
+			if a.textDY == 0 {
+				a.seenText = max(a.seenText, e.drawDY())
+			} else if e.drawDY() > a.textDY {
+				return nil, "too tall"
+			}
+		}
 		byLine[e.line] = append(byLine[e.line], e)
 	}
 	v = &SideView{W: dl.W, H: dl.H}
 	for row, es := range byLine {
 		sort.SliceStable(es, func(i, j int) bool { return es[i].order < es[j].order })
-		runs := sideRuns(es, -1-right-dl.W)
+		runs := a.sideRuns(es, -1-right-dl.W)
 		if row == 0 {
 			v.Title = runs
 		} else {
@@ -771,7 +863,7 @@ func (a *SideAtlas) View(d *SideData) (v *SideView, why string) {
 
 // sideRuns builds a line of the sidebar whose glyphs' 0 is at left from where the client starts
 // it.
-func sideRuns(es []*uiEmit, left int) []DrawRun {
+func (a *SideAtlas) sideRuns(es []*uiEmit, left int) []DrawRun {
 	var out []DrawRun
 	push := func(r DrawRun) {
 		if n := len(out); n > 0 {
@@ -801,7 +893,16 @@ func sideRuns(es []*uiEmit, left int) []DrawRun {
 		if e.font != "" {
 			font = SideFont(0)
 		}
-		push(DrawRun{Text: e.text, Font: font, Color: e.color, Bold: e.bold, Italic: e.italic, Shadow: e.shadow, Click: -1})
+		text := e.text
+		if a.span > 0 && !e.isText && e.font == "" {
+			text = strings.Map(func(r rune) rune {
+				if r >= a.first && r < a.first+a.span {
+					font, r = a.picture(r, e.drawDY())
+				}
+				return r
+			}, text)
+		}
+		push(DrawRun{Text: text, Font: font, Color: e.color, Bold: e.bold, Italic: e.italic, Shadow: e.shadow, Click: -1})
 		cursor += e.advance
 	}
 	move(SideWidth)

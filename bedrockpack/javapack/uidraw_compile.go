@@ -530,7 +530,7 @@ func (a *DrawAtlas) iconEmit(im DrawImage, order int) *uiEmit {
 		}
 	}
 	if size != iconCell || lift != iconCell-11 {
-		font, c = gameFontAt(idx, iconVariant{size, lift - size + 11})
+		font, c = gameFontAt(idx, a.gameVariants[iconVariant{size, lift - size + 11}])
 		adv = uint8(int(0.5+float64(int(adv)-1)*float64(size)/iconCell) + 1) // as the client rounds a scaled glyph
 	}
 	return &uiEmit{x: centred(im.at[0], im.at[2], im.X, im.W, size), row: line, bottom: line + max(0, (size-lift-1)/uiRow), line: line, dy: -lift, h: size, order: order, text: string(c), advance: int(adv),

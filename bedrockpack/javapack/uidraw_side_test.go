@@ -283,6 +283,7 @@ func TestSidebarRestyled(t *testing.T) {
 	if res.Side == nil {
 		t.Fatalf("no sidebar: %v", res.Stats.Missing)
 	}
+	fonts := readCheckPack(t, res.Zip)
 	for n := 0; n <= 20; n++ {
 		d := &SideData{Title: "Title"}
 		for i := 0; i < n; i++ {
@@ -297,6 +298,16 @@ func TestSidebarRestyled(t *testing.T) {
 		}
 		if len(v.Lines) > SideMaxLines {
 			t.Errorf("%d lines sent", len(v.Lines))
+		}
+		// Every character sent has a glyph in its font.
+		for _, line := range append([][]DrawRun{v.Title}, v.Lines...) {
+			for _, run := range line {
+				for _, r := range run.Text {
+					if _, ok := fonts.font(run.Font)[r]; !ok && r != ' ' {
+						t.Fatalf("%d lines: %U has no glyph in %s", n, r, run.Font)
+					}
+				}
+			}
 		}
 	}
 }

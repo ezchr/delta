@@ -24,16 +24,20 @@ import (
 // left out (character 0), so the sheet takes no character it draws nothing for. Only the private
 // use pages are taken: a sheet of the letters' pages would redraw Java's own text.
 //
-// The providers are in font files of their own under minecraft:default (and minecraft:uniform,
-// the default font of a client that forces Unicode): the client joins the
-// providers of every pack's default.json, so the game's own stay. A provider that fails to load
-// drops the whole font, so only sheets that decode, with a size the grid divides, are listed.
+// The providers are in a font of their own (glyphFont) that minecraft:default and
+// minecraft:uniform (the default font of a client that forces Unicode) refer to, so the client
+// loads each sheet once for both: it joins the providers of every pack's default.json, so the
+// game's own stay. A provider that fails to load drops the whole font, so only sheets that decode,
+// with a size the grid divides, are listed.
 
 // glyphHeight and glyphAscent are how big a cell of a glyph sheet is drawn: a line of text.
 const (
 	glyphHeight = 8
 	glyphAscent = 7
 )
+
+// glyphFont is the font the glyph sheets are in.
+const glyphFont = Namespace + ":glyphs"
 
 // glyphPages are the pages of glyph sheets taken: the private use area.
 const (
@@ -116,7 +120,8 @@ func (b *builder) glyphSheets() {
 	if len(providers) == 0 {
 		return
 	}
-	data, _ := json.Marshal(map[string]any{"providers": providers})
+	b.json("assets/"+Namespace+"/font/glyphs.json", map[string]any{"providers": providers})
+	data, _ := json.Marshal(map[string]any{"providers": []any{map[string]string{"type": "reference", "id": glyphFont}}})
 	b.files["assets/minecraft/font/default.json"] = data
 	// The uniform font is the default one of a client with "Force Unicode Font" on.
 	b.files["assets/minecraft/font/uniform.json"] = data

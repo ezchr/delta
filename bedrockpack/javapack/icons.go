@@ -137,13 +137,20 @@ func usedIconVariants(boxes map[int]bool) []iconVariant {
 
 type iconVariant struct{ size, lift int }
 
-// variantFontSize is how many textures a font of a variant has glyphs of.
-const variantFontSize = 256
+// variantFontSize is how many textures a variant has glyphs of in a font, fontVariants how many
+// variants a font holds.
+const (
+	variantFontSize = 256
+	fontVariants    = 128
+)
 
-// gameFontAt is glyph i of the client's own textures in variant v.
-func gameFontAt(i int, v iconVariant) (font string, c rune) {
-	return Namespace + ":game" + strconv.Itoa(i/variantFontSize) + "s" + strconv.Itoa(v.size) + "k" + strconv.Itoa(v.lift),
-		0xE000 + rune(i%variantFontSize)
+// gameFontAt is glyph i of the client's own textures in variant number n (of the pack's
+// gameVariants). A provider has one height and ascent, a font as many providers as it needs, so
+// the variants share fonts, each with code points of its own (from 0x4E00: these fonts have
+// nothing else in them).
+func gameFontAt(i, n int) (font string, c rune) {
+	return Namespace + ":game" + strconv.Itoa(i/variantFontSize) + "v" + strconv.Itoa(n/fontVariants),
+		0x4E00 + rune(n%fontVariants*variantFontSize+i%variantFontSize)
 }
 
 // newJava are the textures of javaTextureNames (Java 26.3) that a 26.2 client does not have: no
@@ -563,14 +570,16 @@ func (b *builder) formIcons() {
 			}
 		}
 	}
-	for _, v := range slices.SortedFunc(maps.Keys(all), func(a, b iconVariant) int {
+	b.gameVariants = map[iconVariant]int{}
+	for n, v := range slices.SortedFunc(maps.Keys(all), func(a, b iconVariant) int {
 		return cmp.Or(cmp.Compare(a.size, b.size), cmp.Compare(a.lift, b.lift))
 	}) {
+		b.gameVariants[v] = n
 		for i, f := range vanillaIconFiles() {
 			if !have[i][v] {
 				continue
 			}
-			font, c := gameFontAt(i, v)
+			font, c := gameFontAt(i, n)
 			game[font] = append(game[font], provider{Type: "bitmap", File: "minecraft:" + f + ".png", Height: v.size,
 				Ascent: v.size - iconCell + iconAscent + v.lift, Chars: []string{string(c)}})
 		}

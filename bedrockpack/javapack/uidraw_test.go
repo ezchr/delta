@@ -221,9 +221,17 @@ func newFontSim(t *testing.T, files map[string][]byte) *fontSim {
 		imgs[key] = n
 		return n
 	}
-	for i := 0; i <= 3*uiMaxDY+2+sideMaxDY+1; i++ {
+	n := 3*uiMaxDY + 2 + sideMaxDY + 1
+	pictures := 0 // the sidebar's picture fonts
+	for files["assets/"+Namespace+"/font/sbp"+itoa(pictures)+".json"] != nil {
+		pictures++
+	}
+	for i := 0; i < n+pictures; i++ {
 		dy, name, file := i, UIFont(i), "ui"
-		if i > 3*uiMaxDY+2 {
+		if i > n {
+			dy = i - n - 1
+			name, file = Namespace+":sbp"+itoa(dy), "sbp"
+		} else if i > 3*uiMaxDY+2 {
 			dy = i - 3*uiMaxDY - 3
 			name, file = SideFont(dy), "sb"
 		} else if i > 2*uiMaxDY+1 {

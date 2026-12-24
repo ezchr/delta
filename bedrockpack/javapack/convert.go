@@ -227,6 +227,8 @@ func (r *Result) Empty() bool {
 type builder struct {
 	flips map[string]flipbook // animated textures by path (flipbook.go)
 	picPlaces map[string]map[[3]int]bool // where forms drew the PicWants: w, h, pixels below a line's top
+	// gameVariants are the icon variants' numbers in the game textures' fonts (gameFontAt).
+	gameVariants map[iconVariant]int
 	// variants and seen are the icon variants and picture sizes of the drawn screens (icons.go).
 	variants []iconVariant
 	seen     map[string]map[[2]int]bool

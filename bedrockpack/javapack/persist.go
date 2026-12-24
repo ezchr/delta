@@ -48,6 +48,7 @@ type savedBarKey struct {
 type savedAtlas struct {
 	Variants              [][2]int
 	Have                  map[int][][2]int
+	GameVariants          map[[2]int]int
 	Bound                 map[string]boundRef
 	Fine                  bool
 	BoundGroups           []boundGroup
@@ -67,6 +68,9 @@ type savedAtlas struct {
 type savedSide struct {
 	At    *savedAtlas
 	MaxDY int
+	// TextDY, First, Span: SideAtlas's.
+	TextDY      int
+	First, Span rune
 	Game  bool
 }
 
@@ -84,6 +88,12 @@ func saveAtlas(a *DrawAtlas) *savedAtlas {
 		s.Variants = append(s.Variants, [2]int{v.size, v.lift})
 	}
 	s.Bound, s.BoundGroups, s.Fine = a.bound, a.boundGroups, a.fine
+	for v, n := range a.gameVariants {
+		if s.GameVariants == nil {
+			s.GameVariants = map[[2]int]int{}
+		}
+		s.GameVariants[[2]int{v.size, v.lift}] = n
+	}
 	if a.have != nil {
 		s.Have = map[int][][2]int{}
 		for i, vs := range a.have {
@@ -150,6 +160,12 @@ func loadAtlas(s *savedAtlas, libFn func() *uiLib) *DrawAtlas {
 		a.variants = append(a.variants, iconVariant{v[0], v[1]})
 	}
 	a.bound, a.boundGroups, a.fine = s.Bound, s.BoundGroups, s.Fine
+	for v, n := range s.GameVariants {
+		if a.gameVariants == nil {
+			a.gameVariants = map[iconVariant]int{}
+		}
+		a.gameVariants[iconVariant{v[0], v[1]}] = n
+	}
 	if s.Have != nil {
 		a.have = map[int]map[iconVariant]bool{}
 		for i, vs := range s.Have {
@@ -201,7 +217,7 @@ func EncodeResult(r *Result) ([]byte, error) {
 	s := savedResult{Res: *r, Draw: saveAtlas(r.Draw)}
 	s.Res.Zip, s.Res.Draw, s.Res.Side = nil, nil, nil
 	if r.Side != nil {
-		s.Side = &savedSide{At: saveAtlas(r.Side.at), MaxDY: r.Side.maxDY, Game: r.Side.game != nil || r.Side.gameOnce != nil}
+		s.Side = &savedSide{At: saveAtlas(r.Side.at), MaxDY: r.Side.maxDY, TextDY: r.Side.textDY, First: r.Side.first, Span: r.Side.span, Game: r.Side.game != nil || r.Side.gameOnce != nil}
 	}
 	var buf bytes.Buffer
 	if err := gob.NewEncoder(&buf).Encode(&s); err != nil {
@@ -248,7 +264,7 @@ func DecodeResult(b []byte, sources func() (packs []*Source, gameUI *Source)) (*
 		}
 	}
 	if s.Side != nil {
-		sa := &SideAtlas{at: loadAtlas(s.Side.At, libFn), maxDY: s.Side.MaxDY}
+		sa := &SideAtlas{at: loadAtlas(s.Side.At, libFn), maxDY: s.Side.MaxDY, textDY: s.Side.TextDY, first: s.Side.First, span: s.Side.Span}
 		if s.Side.Game {
 			sa.gameOnce = &sync.Once{}
 			sa.gameFn = func() *uiLib { _, game := sources(); return gameSideLib(game) }
