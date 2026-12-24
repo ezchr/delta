@@ -24,6 +24,7 @@ import (
 	"net/http"
 	_ "net/http/pprof"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -42,7 +43,7 @@ import (
 var (
 	packsArg = flag.String("packs", "", "Bedrock resource pack folders or .mcpack/.zip files, ';'-separated")
 	formsArg = flag.String("forms", "", "forms JSON (a list)")
-	hudArg   = flag.String("hud", "", "HUD text JSON: {\"title\", \"actionbar\", \"tip\", \"boss\"}, kept on screen")
+	hudArg   = flag.String("hud", "", "HUD text JSON: {\"title\", \"actionbar\", \"tip\", \"boss\"}, kept on screen; {5-9}, {+3} and {-17:00} in it change every second (live)")
 	bedrock  = flag.String("bedrock", "127.0.0.1:19140", "the Bedrock server's address")
 	javaAddr = flag.String("java", "127.0.0.1:25570", "Delta's Java listener")
 	dataDir  = flag.String("data", "formlab-data", "Delta's data folder")
@@ -133,6 +134,33 @@ func serve(l *minecraft.Listener, forms []json.RawMessage) {
 	}
 }
 
+// livePart is a part of a HUD text that changes while it is shown: {5-9} a number that goes up and
+// down between the two, {+3} one that grows from 3, {-17:00} the time left of 17 minutes, over and over.
+var livePart = regexp.MustCompile(`\{(\d+)-(\d+)\}|\{\+(\d+)\}|\{-(\d+):(\d\d)\}`)
+
+// live is text with its livePart parts as they are after d.
+func live(text string, d time.Duration) string {
+	sec := int(d / time.Second)
+	return livePart.ReplaceAllStringFunc(text, func(p string) string {
+		m := livePart.FindStringSubmatch(p)
+		n := make([]int, len(m))
+		for i := range m {
+			n[i], _ = strconv.Atoi(m[i])
+		}
+		switch {
+		case m[1] != "":
+			span := max(1, n[2]-n[1])
+			at := sec % (2 * span)
+			return strconv.Itoa(n[1] + min(at, 2*span-at))
+		case m[3] != "":
+			return strconv.Itoa(n[3] + sec)
+		}
+		total := max(1, n[4]*60+n[5])
+		left := total - sec%total
+		return fmt.Sprintf("%02d:%02d", left/60, left%60)
+	})
+}
+
 // hud is the text of -hud.
 var hud struct{ Title, Actionbar, Tip, Boss string }
 
@@ -142,17 +170,18 @@ func keepHUD(c *minecraft.Conn, stop chan struct{}) {
 		_ = c.WritePacket(&packet.BossEvent{BossEntityUniqueID: c.GameData().EntityUniqueID, EventType: packet.BossEventShow,
 			BossBarTitle: hud.Boss, HealthPercentage: 0.7})
 	}
+	start := time.Now()
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	for {
 		if hud.Title != "" {
-			_ = c.WritePacket(&packet.SetTitle{ActionType: packet.TitleActionSetTitle, Text: hud.Title, RemainDuration: 100})
+			_ = c.WritePacket(&packet.SetTitle{ActionType: packet.TitleActionSetTitle, Text: live(hud.Title, time.Since(start)), RemainDuration: 100})
 		}
 		if hud.Actionbar != "" {
-			_ = c.WritePacket(&packet.SetTitle{ActionType: packet.TitleActionSetActionBar, Text: hud.Actionbar, RemainDuration: 100})
+			_ = c.WritePacket(&packet.SetTitle{ActionType: packet.TitleActionSetActionBar, Text: live(hud.Actionbar, time.Since(start)), RemainDuration: 100})
 		}
 		if hud.Tip != "" {
-			_ = c.WritePacket(&packet.Text{TextType: packet.TextTypeTip, Message: hud.Tip})
+			_ = c.WritePacket(&packet.Text{TextType: packet.TextTypeTip, Message: live(hud.Tip, time.Since(start))})
 		}
 		select {
 		case <-stop:
