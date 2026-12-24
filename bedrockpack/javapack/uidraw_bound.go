@@ -235,13 +235,13 @@ func (a *DrawAtlas) boundEmit(im DrawImage, order int) *uiEmit {
 		// instead, asked for by the form (PicWants) and made with the next conversion.
 		return nil
 	}
-	// The lift whose glyph top lands nearest the one that centres it (the picture, not its
-	// cell, for a picture lower than its cell).
-	top2 := 2*im.Y + im.H - size
-	if gr.Fit {
-		h := ref.H * size / gr.Size
-		top2 = 2*im.Y + im.H + h - 2*size
+	// The picture at this size: its cell centred across, the picture on the cell's bottom. The
+	// lift whose picture lands nearest the one that centres it in its box.
+	w, h := size, size
+	if gr.Size > 0 && ref.W > 0 && ref.H > 0 {
+		w, h = ref.W*size/gr.Size, ref.H*size/gr.Size
 	}
+	top2 := 2*im.Y + im.H + h - 2*size // twice the cell's top
 	best, lift, line := 1<<30, iconLifts[0], 0
 	for _, k := range iconLifts {
 		l := max(0, (top2+2*(size+k-11)+uiRow)/(2*uiRow))
@@ -249,8 +249,11 @@ func (a *DrawAtlas) boundEmit(im DrawImage, order int) *uiEmit {
 			best, lift, line = e, k, l
 		}
 	}
+	if best > 1 || abs(w-im.W) > 1 || abs(h-im.H) > 1 {
+		a.wantPic(im) // cut at this size and place with the next conversion
+	}
 	adv := int(0.5+float64(ref.Adv-1)*float64(size)/float64(gr.Size)) + 1
-	return &uiEmit{x: im.X + (im.W-size)/2, row: line, bottom: line + 1, line: line, dy: -(size + lift - 11), h: size, order: order,
+	return &uiEmit{x: centred(im.at[0], im.at[2], im.X, im.W, size), row: line, bottom: line + 1, line: line, dy: -(size + lift - 11), h: size, order: order,
 		text: string(ref.R), advance: adv, color: 0xFFFFFF, font: boundFont(ref.Group, size, lift)}
 }
 

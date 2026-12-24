@@ -344,7 +344,7 @@ func (b *uiBuild) emitSlider(n *uiInst, out *DrawList, layer int, acc *[]uiDraw)
 			continue
 		}
 		cx := n.x + boxW/2 + float64(i)/float64(steps-1)*(n.w-boxW)
-		out.Images = append(out.Images, DrawImage{Tex: tex, X: round(cx - w/2), Y: round(n.y + n.h/2 - h/2), W: round(w), H: round(h)})
+		out.Images = append(out.Images, picture(tex, cx-w/2, n.y+n.h/2-h/2, w, h, 0))
 		*acc = append(*acc, uiDraw{layer + 3, len(*acc), len(out.Images) - 1})
 	}
 }

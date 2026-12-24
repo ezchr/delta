@@ -472,7 +472,44 @@ type DrawList struct {
 type DrawImage struct {
 	Tex        string // texture path, lower case, no extension
 	X, Y, W, H int
-	Tint       uint32 // the image's color (0xRRGGBB) the picture is multiplied by; 0: none
+	Tint       uint32     // the image's color (0xRRGGBB) the picture is multiplied by; 0: none
+	at         [4]float64 // x, y, w, h as laid out, before they were put on whole pixels
+}
+
+// picture is a picture laid out at x, y, w, h, on whole pixels.
+func picture(tex string, x, y, w, h float64, tint uint32) DrawImage {
+	im := DrawImage{Tex: tex, Tint: tint, at: [4]float64{x, y, w, h}}
+	im.X, im.Y, im.W, im.H = pixels(x, y, w, h)
+	return im
+}
+
+// pixels puts a rectangle on whole pixels by its edges, not by its corner and size: no edge ends
+// more than half a pixel from its place, and what touched still does.
+func pixels(x, y, w, h float64) (int, int, int, int) {
+	edge := func(at, size float64) (int, int) {
+		from := round(at)
+		n := round(at+size) - from
+		if n == 0 && size >= 0.5 {
+			n = 1
+		}
+		return from, n
+	}
+	px, pw := edge(x, w)
+	py, ph := edge(y, h)
+	return px, py, pw, ph
+}
+
+// hitAt is a click area over a rectangle, on the pixels its pictures are on.
+func hitAt(x, y, w, h float64, button int) DrawHit {
+	d := DrawHit{Button: button}
+	d.X, d.Y, d.W, d.H = pixels(x, y, w, h)
+	return d
+}
+
+// move shifts the picture by whole pixels.
+func (im *DrawImage) move(dx, dy int) {
+	im.X, im.Y = im.X+dx, im.Y+dy
+	im.at[0], im.at[1] = im.at[0]+float64(dx), im.at[1]+float64(dy)
 }
 
 type DrawText struct {
@@ -1981,11 +2018,11 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 					return
 				}
 			}
-			out.Images = append(out.Images, DrawImage{Tex: tex, X: round(x), Y: round(y), W: round(w), H: round(h), Tint: tint})
+			out.Images = append(out.Images, picture(tex, x, y, w, h, tint))
 			*acc = append(*acc, uiDraw{layer, len(*acc), len(out.Images) - 1})
 			if b.data.seenAll && tex == seenPic {
 				if step := b.framePart(n); step != "" { // the part of an animated button picture
-					out.Images = append(out.Images, DrawImage{Tex: variantKey(seenPic, step), X: round(x), Y: round(y), W: round(w), H: round(h)})
+					out.Images = append(out.Images, picture(variantKey(seenPic, step), x, y, w, h, 0))
 				}
 			}
 			return
@@ -2095,7 +2132,7 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 					case 2:
 						x += n.w - float64(textWidth(line, size))
 					}
-					out.Images = append(out.Images, DrawImage{Tex: g.tex, X: round(x), Y: round(y), W: g.w, H: g.h})
+					out.Images = append(out.Images, picture(g.tex, x, y, float64(g.w), float64(g.h), 0))
 					*acc = append(*acc, uiDraw{layer, len(*acc), len(out.Images) - 1})
 				}
 				out.Texts = append(out.Texts, DrawText{X: round(n.x), Y: round(y), W: round(n.w), Text: line, Color: col, Shadow: shadow, Align: align, Size: size, HUD: b.data.Side != nil})
@@ -2107,7 +2144,7 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 		if b.data.ItemTexture != nil && inClip(n.y, n.h) && inBox(n.x, n.y, n.w, n.h) {
 			if v, err := strconv.ParseFloat(strings.TrimSpace(n.props["#jk_item"]), 64); err == nil && v > 0 {
 				if tex := b.data.ItemTexture(int(v)); tex != "" {
-					out.Images = append(out.Images, DrawImage{Tex: strings.ToLower(tex), X: round(n.x), Y: round(n.y), W: round(n.w), H: round(n.h)})
+					out.Images = append(out.Images, picture(strings.ToLower(tex), n.x, n.y, n.w, n.h, 0))
 					*acc = append(*acc, uiDraw{layer, len(*acc), len(out.Images) - 1})
 				}
 			}
@@ -2135,7 +2172,7 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 			if ci, ok := b.val(n, "collection_index").(float64); ok && ci >= 0 {
 				coll = int(ci) // a button placed for one entry of the collection by hand
 			}
-			h := DrawHit{X: round(n.x), Y: round(hy), W: round(n.w), H: round(hh), Button: -1}
+			h := hitAt(n.x, hy, n.w, hh, -1)
 			switch {
 			case (pressed == "button.form_button_click" || pressed == "button.student_button") && coll >= 0:
 				h.Button = coll
@@ -2150,7 +2187,8 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 		}
 	case "jk_toggle":
 		if inClip(n.y, n.h) {
-			h := DrawHit{X: round(n.x), Y: round(n.y), W: round(n.w), H: round(n.h), Button: HitToggle, Key: n.toggle}
+			h := hitAt(n.x, n.y, n.w, n.h, HitToggle)
+			h.Key = n.toggle
 			if n.radio {
 				h.Arg = 1
 			}
@@ -2165,7 +2203,9 @@ func (b *uiBuild) emit(n *uiInst, out *DrawList, layer int, acc *[]uiDraw) {
 		}
 	case "edit_box":
 		if n.elem >= 0 && inClip(n.y, n.h) {
-			out.Hits = append(out.Hits, DrawHit{X: round(n.x), Y: round(n.y), W: round(n.w), H: round(n.h), Button: HitElement, Key: "text", Arg: n.elem})
+			h := hitAt(n.x, n.y, n.w, n.h, HitElement)
+			h.Key, h.Arg = "text", n.elem
+			out.Hits = append(out.Hits, h)
 		}
 	case "jk_scroll":
 		if n.bg != nil {
@@ -2229,8 +2269,7 @@ func (dl *DrawList) finish() {
 		return
 	}
 	for i := range dl.Images {
-		dl.Images[i].X -= minX
-		dl.Images[i].Y -= minY
+		dl.Images[i].move(-minX, -minY)
 	}
 	for i := range dl.Texts {
 		dl.Texts[i].X -= minX

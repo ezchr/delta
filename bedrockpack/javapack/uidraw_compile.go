@@ -52,6 +52,7 @@ type uiEmit struct {
 	small              int // text size: textSmall is a font delta:us*, textLarge delta:ul*
 	minDY              int
 	h                  int  // pixels high (0: a line)
+	skip               int  // clear rows of the glyph above those (a piece cut from its line's top)
 	uni                bool // unifont symbols: the client may give them other widths
 	// font: a glyph of a font of its own (a game icon), drawn where its font puts it.
 	font string
@@ -60,7 +61,7 @@ type uiEmit struct {
 func (e *uiEmit) drawDY() int { return e.dy + uiRow*(e.row-e.line) }
 
 func (e *uiEmit) overlapsY(o *uiEmit) bool {
-	t1, t2 := e.row*uiRow+e.dy, o.row*uiRow+o.dy
+	t1, t2 := e.row*uiRow+e.dy+e.skip, o.row*uiRow+o.dy+o.skip
 	h1, h2 := e.h, o.h
 	if h1 <= 0 {
 		h1 = uiRow
@@ -135,6 +136,23 @@ func (a *DrawAtlas) Compile(dl *DrawList) *Compiled {
 	return c
 }
 
+// nearPlain draws a picture at the nearest size it has and asks for this one; nil without any.
+func (a *DrawAtlas) nearPlain(pi *plainInfo, im DrawImage, order int) []*uiEmit {
+	if pi == nil {
+		return nil
+	}
+	es := plainEmits(pi, im, order, a.fine)
+	if es != nil {
+		a.wantPic(im)
+		if im.Tint != 0 {
+			for _, e := range es {
+				e.color = tintColor(e.color, im.Tint)
+			}
+		}
+	}
+	return es
+}
+
 // emits are the glyphs of everything a screen draws; pictures without any go to c.Missing.
 func (a *DrawAtlas) emits(dl *DrawList, c *Compiled) []*uiEmit {
 	var all []*uiEmit
@@ -155,21 +173,17 @@ func (a *DrawAtlas) emits(dl *DrawList, c *Compiled) []*uiEmit {
 			var es []*uiEmit
 			pi := a.plain[im.Tex]
 			exact := pi != nil && pi.sizes[[2]int{im.W, im.H}] != nil
+			_, bound := a.bound[im.Tex]
 			box := [4]int{im.X, im.Y, im.W, im.H}
 			if ni := a.nine[im.Tex]; ni != nil && !exact {
 				if ni.varied {
 					a.wantPic(im) // its middle is more than stretched rows: a picture next time
 				}
-				if !a.fine && (im.Y%uiRow)%2 == 1 {
-					// Its first band on an even offset; the others start at a line's top. The
-					// whole picture moves up a pixel, so its pieces stay together.
-					im.Y--
-				}
-				es = a.nineEmits(ni, im, order, pictures[box])
-			} else if pi != nil {
+				es = a.nineEmits(ni, im, order, a.fine && pictures[box])
+			} else if pi != nil && (exact || !bound) {
 				es = plainEmits(pi, im, order, a.fine)
-				if !exact || a.fine && pi.soft[[2]int{im.W, im.H}] || !a.fine && pi.sharp[sharpKey(im)] == nil {
-					a.wantPic(im) // drawn at the nearest size it has, or softer: made at this one next time
+				if !exact || pi.soft[[2]int{im.W, im.H}] || !a.fine && !pi.cutAt(im) {
+					a.wantPic(im) // drawn at the nearest size or place it has, or softer: made at this one next time
 				}
 			}
 			if es != nil {
@@ -181,6 +195,8 @@ func (a *DrawAtlas) emits(dl *DrawList, c *Compiled) []*uiEmit {
 				all = append(all, es...)
 			} else if e := a.boundEmit(im, order); e != nil {
 				all = append(all, e)
+			} else if near := a.nearPlain(pi, im, order); near != nil {
+				all = append(all, near...) // a bound picture in a box far bigger than its folder's glyphs
 			} else if e := a.iconEmit(im, order); e != nil {
 				all = append(all, e)
 			} else if e := a.packIconEmit(im, order); e != nil {
@@ -205,23 +221,24 @@ func (a *DrawAtlas) nineEmits(ni *nineInfo, im DrawImage, order int, onPicture b
 	}
 	row0, phase := im.Y/uiRow, im.Y%uiRow
 	midW := im.W - ni.l - ni.r
-	// Cut at the lines, so boxes in boxes share a grid; over or under a picture of the same box
-	// cut from its own top like the picture (bands), so those two share one. Pieces on different
-	// grids overlap and send the layers below them up a line each, past what the fonts reach
-	// (resolveLines).
+	// Cut at the screen's lines: every piece is a line's glyph drawn from that line's top, clear
+	// above the picture where it starts lower, so one font holds them all. The sidebar (fine),
+	// whose pictures are cut from their own tops, cuts a frame over or under one of the same box
+	// the same way, so the two share a grid: pieces on different grids overlap and send the
+	// layers below them up a line each, past what the fonts reach (resolveLines).
 	cut, below := phase, 0
 	if onPicture {
 		cut, below = 0, phase
 	}
 	for _, band := range bandsOf(ni, im.H, cut) {
 		row := row0 + band.row
-		caps := ni.caps[string(band.rows)]
+		caps := ni.caps[nineKey(band)]
 		add := func(x int, g glyphRef, col uint32) {
 			if g.r == 0 {
 				return
 			}
-			out = append(out, &uiEmit{x: x, row: row, bottom: row + (below+band.dy+len(band.rows)-1)/uiRow, dy: below + band.dy, h: len(band.rows), order: order,
-				text: string(g.r), advance: g.advance, color: col})
+			out = append(out, &uiEmit{x: x, row: row, bottom: row + (below+band.dy+len(band.rows)-1)/uiRow, dy: below, skip: band.dy,
+				h: len(band.rows), order: order, text: string(g.r), advance: g.advance, color: col})
 		}
 		if ni.l > 0 {
 			add(im.X, caps[0], 0xFFFFFF)
@@ -241,7 +258,7 @@ func (a *DrawAtlas) nineEmits(ni *nineInfo, im DrawImage, order int, onPicture b
 					for lw := 7; lw >= 0 && left > 0; lw-- {
 						w := 1 << lw
 						for left >= w {
-							if g, ok := a.bars[barKey{i, j - i, lw, alpha}]; ok {
+							if g, ok := a.bars[barKey{band.dy + i, j - i, lw, alpha}]; ok {
 								add(x, g, col)
 							}
 							x += w
@@ -297,25 +314,30 @@ func plainEmits(pi *plainInfo, im DrawImage, order int, fine bool) []*uiEmit {
 			return nil
 		}
 	}
-	x := im.X + (im.W-w)/2
-	y := im.Y + (im.H-h)/2
-	if !fine && (y%uiRow)%2 == 1 {
-		y-- // every band on the same even offset: the picture moves up a pixel, whole
+	// A nearest size is centred where the layout had the picture.
+	x, y := im.X, im.Y
+	if w != im.W {
+		x = centred(im.at[0], im.at[2], im.X, im.W, w)
+	}
+	if h != im.H {
+		y = centred(im.at[1], im.at[3], im.Y, im.H, h)
 	}
 	if y < 0 {
 		return nil
 	}
 	var out []*uiEmit
-	if ps := pi.sharp[[3]int{w, h, y % uiRow}]; ps != nil && !fine {
-		// Cut at the screen's lines for this height: every piece from its line's top.
+	if !fine {
+		// Cut at the screen's lines: every piece from its line's top, at the place it was cut for
+		// that is nearest.
+		ps, at := pi.near(w, h, y)
+		top := at % uiRow
 		for _, p := range ps {
-			row := y/uiRow + p.band
-			out = append(out, &uiEmit{x: x + p.x, row: row, bottom: row, h: uiRow, order: order, text: string(p.g.r), advance: p.g.advance, color: 0xFFFFFF})
+			row := at/uiRow + p.band
+			from, to := max(top, p.band*uiRow), min(top+h, (p.band+1)*uiRow)
+			out = append(out, &uiEmit{x: x + p.x, row: row, bottom: row, skip: from - p.band*uiRow, h: to - from, order: order, text: string(p.g.r),
+				advance: p.g.advance, color: 0xFFFFFF})
 		}
 		return out
-	}
-	if !fine {
-		y = loosePlace(y)
 	}
 	for _, p := range gs {
 		i, g := p.band, p.g
@@ -325,6 +347,39 @@ func plainEmits(pi *plainInfo, im DrawImage, order int, fine bool) []*uiEmit {
 			advance: g.advance, color: 0xFFFFFF})
 	}
 	return out
+}
+
+// centred is where something n pixels long starts to have the middle of the layout's at..at+size,
+// which is on the pixels from, from+whole.
+func centred(at, size float64, from, whole, n int) int {
+	if size <= 0 {
+		return from + (whole-n)/2
+	}
+	return int(math.Floor(at + (size-float64(n))/2 + 0.5))
+}
+
+// cutAt reports whether the picture has glyphs cut for im's size at im's place.
+func (pi *plainInfo) cutAt(im DrawImage) bool {
+	_, ok := pi.sharp[placeKey(im)]
+	return ok
+}
+
+// near is the picture w x h cut for the place nearest y, and that place; nil without any.
+func (pi *plainInfo) near(w, h, y int) (ps []bandPiece, at int) {
+	best := 1 << 30
+	for d := 0; d < uiRow; d++ {
+		cut, ok := pi.sharp[[3]int{w, h, d}]
+		if !ok {
+			continue
+		}
+		// The place d below a line's top nearest y: on y's line, the one above or the one below.
+		for _, to := range []int{y - y%uiRow + d - uiRow, y - y%uiRow + d, y - y%uiRow + d + uiRow} {
+			if to >= 0 && abs(to-y) < best {
+				best, ps, at = abs(to-y), cut, to
+			}
+		}
+	}
+	return ps, at
 }
 
 func abs(x int) int {
@@ -423,57 +478,62 @@ func (a *DrawAtlas) iconEmit(im DrawImage, order int) *uiEmit {
 	if !ok {
 		return nil
 	}
-	// The variant of about the box's size whose glyph top lands nearest the one that centres the
-	// picture (iconVariants), the nearest to the box's size first.
-	fit := min(im.W, im.H)
-	size, lift, line, bestErr := iconCell, iconCell-11, 0, 1<<30
-	try := func(v iconVariant) {
-		if v.size > fit+2 || v.size < min(fit, maxIconBox)*2/3 {
-			return
-		}
-		top2 := 2*im.Y + im.H - v.size // twice the top that centres it
-		l := (top2 + 2*(v.size+v.lift-11) + uiRow) / (2 * uiRow)
-		if l < 0 {
-			l = 0
-		}
-		e := abs(2*(l*uiRow+11-v.size-v.lift) - top2) // twice the error
-		e += 4 * abs(v.size-min(fit, maxIconBox)) // the box's own size before the exact place
-		if e < bestErr {
-			size, lift, line, bestErr = v.size, v.size+v.lift-11, l, e
-		}
-	}
 	n, _ := strconv.Atoi(strings.TrimPrefix(font, Namespace+":game"))
 	idx := n*gameFontSize + int(c-0xE000)
-	// The best of all sizes first: one this texture has no glyph of is noted (Wants), so the
-	// next conversion makes it; until then the best it has is drawn.
-	for _, v := range a.variants {
-		try(v)
+	// The glyph of the box's own size whose top is where the picture's is.
+	fit := min(im.W, im.H)
+	size := max(min(fit, maxIconBox), 1)
+	top := max(0, centred(im.at[1], im.at[3], im.Y, im.H, size))
+	line := top / uiRow
+	p := top - line*uiRow
+	if p+size > 2*uiRow && size >= 16-p {
+		line, p = line+1, p-uiRow // from the line below: the glyph stands above it, not over three
 	}
-	if bestErr < 1<<30 && (size != iconCell || lift != iconCell-11) {
-		if v := (iconVariant{size, lift - size + 11}); a.have != nil && !a.have[idx][v] {
-			a.want(idx, v)
+	p = max(p, 7-size) // the client refuses an ascent over the height
+	if p+size > 2*uiRow {
+		// One glyph over more than two lines is painted over by what lies under it on the lines
+		// below (Java draws line by line): cut into pieces like the packs' own next time.
+		a.wantPic(im)
+	}
+	want := iconVariant{size, iconCell - 5 - size - p}
+	lift, exact := -p, size >= 6 && (a.have[idx][want] || want == (iconVariant{iconCell, 0}))
+	if !exact {
+		if size >= 6 && a.have != nil {
+			a.want(idx, want) // the next conversion makes it
 		}
-	}
-	size, lift, line, bestErr = iconCell, iconCell-11, 0, 1<<30
-	try(iconVariant{iconCell, 0})
-	for _, v := range a.variants {
-		if a.have == nil || a.have[idx][v] {
+		// Until then the nearest it has: about the box's size, its top nearest the one that
+		// centres the picture.
+		bestErr := 1 << 30
+		try := func(v iconVariant) {
+			if v.size > fit+2 || v.size < min(fit, maxIconBox)*2/3 {
+				return
+			}
+			top2 := 2*im.Y + im.H - v.size // twice the top that centres it
+			l := max(0, (top2+2*(v.size+v.lift-11)+uiRow)/(2*uiRow))
+			e := abs(2*(l*uiRow+11-v.size-v.lift) - top2) // twice the error
+			e += 4 * abs(v.size-min(fit, maxIconBox))     // the box's own size before the exact place
+			if e < bestErr || e == bestErr && (v.size < size || v.size == size && v.lift+v.size-11 < lift) {
+				size, lift, line, bestErr = v.size, v.size+v.lift-11, l, e
+			}
+		}
+		try(iconVariant{iconCell, 0})
+		for v := range a.have[idx] {
 			try(v)
 		}
-	}
-	for _, k := range plainLifts {
-		try(iconVariant{iconCell, k})
-	}
-	if bestErr == 1<<30 { // a box far from every size: the plain glyph, centred as near as lines go
-		var k int
-		line, k = plainPlace(im.Y, im.H)
-		lift = iconCell + k - 11
+		for _, k := range plainLifts {
+			try(iconVariant{iconCell, k})
+		}
+		if bestErr == 1<<30 { // a box far from every size: the plain glyph, centred as near as lines go
+			var k int
+			line, k = plainPlace(im.Y, im.H)
+			size, lift = iconCell, iconCell+k-11
+		}
 	}
 	if size != iconCell || lift != iconCell-11 {
 		font, c = gameFontAt(idx, iconVariant{size, lift - size + 11})
 		adv = uint8(int(0.5+float64(int(adv)-1)*float64(size)/iconCell) + 1) // as the client rounds a scaled glyph
 	}
-	return &uiEmit{x: im.X + (im.W-size)/2, row: line, bottom: line + 1, line: line, dy: -lift, h: size, order: order, text: string(c), advance: int(adv),
+	return &uiEmit{x: centred(im.at[0], im.at[2], im.X, im.W, size), row: line, bottom: line + 1, line: line, dy: -lift, h: size, order: order, text: string(c), advance: int(adv),
 		color: 0xFFFFFF, font: font}
 }
 
@@ -601,11 +661,6 @@ func (a *DrawAtlas) line(row, width int, es []*uiEmit, hits []DrawHit) []DrawRun
 		if dy < 0 && !e.isText {
 			dy = 0
 		}
-		if !e.isText && !a.fine && (dy%uiRow)%2 == 1 {
-			// A picture's piece on every 2nd pixel of a line, where the fonts hold the sheets
-			// (DrawAtlas.fine): a pixel higher.
-			dy--
-		}
 		font := UIFont(min(dy, uiMaxDY))
 		switch f := faceOf(e.small); {
 		case f != nil && f.ten:
@@ -687,24 +742,8 @@ func (a *DrawAtlas) Wants() []string {
 	return out
 }
 
-// loosePlace is the nearest height to y the fonts hold every picture at: 0 or 4 pixels below a
-// line's top.
-func loosePlace(y int) int {
-	switch p := y % uiRow; {
-	case p < 2:
-		return y - p
-	case p < 7:
-		return y - p + 4
-	default:
-		return y - p + uiRow
-	}
-}
-
-// sharpKey is a picture's size and how far below a line's top it starts (plainEmits: an even offset).
-func sharpKey(im DrawImage) [3]int {
-	p := max(0, im.Y) % uiRow
-	return [3]int{im.W, im.H, p - p%2}
-}
+// placeKey is a picture's size and how far below a line's top it starts.
+func placeKey(im DrawImage) [3]int { return [3]int{im.W, im.H, max(0, im.Y) % uiRow} }
 
 func (a *DrawAtlas) wantPic(im DrawImage) {
 	if im.W <= 0 || im.H <= 0 {
@@ -714,7 +753,7 @@ func (a *DrawAtlas) wantPic(im DrawImage) {
 	if a.picWants == nil {
 		a.picWants = map[string]bool{}
 	}
-	a.picWants[im.Tex+"|"+strconv.Itoa(im.W)+"|"+strconv.Itoa(im.H)+"|"+strconv.Itoa(sharpKey(im)[2])] = true
+	a.picWants[im.Tex+"|"+strconv.Itoa(im.W)+"|"+strconv.Itoa(im.H)+"|"+strconv.Itoa(placeKey(im)[2])] = true
 	a.wantMu.Unlock()
 }
 

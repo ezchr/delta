@@ -2,10 +2,12 @@ package javapack
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"image"
 	"image/draw"
 	"image/png"
+	"maps"
 	"path"
 	"slices"
 	"sort"
@@ -549,7 +551,21 @@ func (b *builder) formIcons() {
 			}
 		}
 	}
+	// Every size some texture has: the screens' own and the ones forms asked for.
+	all := map[iconVariant]bool{}
 	for _, v := range variants {
+		all[v] = true
+	}
+	for _, vs := range have {
+		for v := range vs {
+			if v != (iconVariant{iconCell, 0}) {
+				all[v] = true
+			}
+		}
+	}
+	for _, v := range slices.SortedFunc(maps.Keys(all), func(a, b iconVariant) int {
+		return cmp.Or(cmp.Compare(a.size, b.size), cmp.Compare(a.lift, b.lift))
+	}) {
 		for i, f := range vanillaIconFiles() {
 			if !have[i][v] {
 				continue

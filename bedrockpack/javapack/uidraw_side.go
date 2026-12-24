@@ -719,7 +719,7 @@ func (a *SideAtlas) View(d *SideData) (v *SideView, why string) {
 		return nil, "too tall"
 	}
 	for i := range dl.Images {
-		dl.Images[i].Y += shift
+		dl.Images[i].move(0, shift)
 	}
 	for i := range dl.Texts {
 		dl.Texts[i].Y += shift + 1 // Bedrock's letters stand a pixel lower in their line than Java's
