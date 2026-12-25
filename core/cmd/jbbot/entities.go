@@ -217,6 +217,7 @@ func (b *bot) entityPacket(id int32, body []byte) {
 		r.VarInt()
 		x, y, z := r.Float64(), r.Float64(), r.Float64()
 		yaw, pitch := r.Float32(), r.Float32()
+		r.Float32() // head yaw
 		r.Bool()
 		if r.Err != nil || r.Len() != 0 {
 			entErr("entity_position_sync: %v", r.Err)

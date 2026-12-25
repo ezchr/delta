@@ -911,7 +911,7 @@ What a Java client does by itself for a living mob, and cannot for one drawn wit
 - Identity hook: the 1.26.70.3 signatures match once in both builds. Linux site 0x87d1de6, helper
   0x6d76d50; Windows site 0x1211950, helper 0x12105c0. The code around the site and the helper is
   unchanged apart from displacements, so the offsets are the same.
-- Tested (2026-12-22, Delta 0.4.5 wheels): Endstone 0.11.18 + BDS 1.26.71.1 on Linux and on Windows,
+- Tested (2026-12-22 the Delta 0.4.5 wheels, 2026-12-24 the 0.4.6 ones): Endstone 0.11.18 + BDS 1.26.71.1 on Linux and on Windows,
   account_mode = offline: hook installed from the bundled profile, jbbot joined over loopback
   NetherNet and loaded the converted pack; the layout helper of the wheel laid out the pack's HUD.
 - A Go shared library on Linux sees the environment its process was started with, not what Python's
