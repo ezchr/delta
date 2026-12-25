@@ -33,7 +33,10 @@ func (ui *hudUI) tiles(name, tex string, node map[string]any, src *image.NRGBA, 
 	switch tiled, _ := node["tiled"].(bool); {
 	case t != nil && t.isNine:
 		if fixed {
-			src = nineResize(src, t.nine, int(math.Round(gw)), int(math.Round(gh)))
+			// Smaller than its borders, or very large: the whole picture stretched.
+			if r := nineResize(src, t.nine, int(math.Round(gw)), int(math.Round(gh))); r != nil {
+				src = r
+			}
 		}
 	case fixed && !tiled && node["keep_ratio"] != false && node["fill"] != true && node["nineslice_size"] == nil:
 		// Bedrock keeps a picture's shape, in the middle of its box, unless told not to.
